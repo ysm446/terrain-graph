@@ -1074,9 +1074,15 @@ void Application::DrawGraphNode(const graph::Node& node) {
         ed::PinRect(ImVec2(labelMin.x, geometry.min.y), geometry.max);
         ed::EndPin();
     }
+    // ピンの行の下端へカーソルを置き直す。ループの後のカーソルは**最後に描いた出力ラベルの下**に
+    // あるので、そこから行数ぶん足すと出力の多いノードほど隙間が膨らむ。
     const size_t pinRowCount = std::max(node.inputs.size(), node.outputs.size());
-    ImGui::Dummy(
-        ImVec2(contentWidth, std::max(4.0f, static_cast<float>(pinRowCount) * 24.0f - 20.0f)));
+    const float pinRowsBottom =
+        (pinRowCount > 0)
+            ? rowY + static_cast<float>(pinRowCount - 1) * 24.0f + 2.0f + ImGui::GetTextLineHeightWithSpacing()
+            : rowY;
+    ImGui::SetCursorPos(ImVec2(rowStartX, pinRowsBottom));
+    ImGui::Dummy(ImVec2(contentWidth, 4.0f));
 
     // サムネイル。**繋ぎ替えずに中身が分かる**ようにするためのもの。ピンの行の下に置く（ユーザー指定 2026-11-24）。
     //   - レイヤーのノード（Heightmap / Shape / 加工…）: そのレイヤーまで
