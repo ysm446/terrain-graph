@@ -2615,11 +2615,13 @@ void Application::DrawSceneHierarchy() {
     // 値はプレビュー設定（雲を描画 / 背景を表示）と同じものなので、シーンに保存される。
     // 文字より少し小さくし、行の高さは変えない（縦は文字の中心に揃える）。
     const float eyeSize = ui::Scaled(14.0f);
-    const auto eye = [&](const char* id, bool* value, const char* tooltip) {
+    // 目の図形は当たり判定より小さく、色も控えめに描く（文字より目立たせない）。
+    constexpr float kEyeIconScale = 0.8f;
+    const auto eye =[&](const char* id, bool* value, const char* tooltip) {
         const float rowY = ImGui::GetCursorPosY();
         ImGui::SetCursorPosY(rowY + (ImGui::GetTextLineHeight() - eyeSize) * 0.5f);
         // 表示フラグはアンドゥの写しに入らないので段は積まず、未保存の判定だけ映す。
-        if (ui::EyeToggle(id, value, eyeSize)) RefreshSceneDirty();
+        if (ui::EyeToggle(id, value, eyeSize, kEyeIconScale, true)) RefreshSceneDirty();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip("%s", tooltip);
         ImGui::SameLine();
         ImGui::SetCursorPosY(rowY);
@@ -2663,7 +2665,7 @@ void Application::DrawSceneHierarchy() {
             const float rowY = ImGui::GetCursorPosY();
             ImGui::SetCursorPosY(rowY + (ImGui::GetTextLineHeight() - eyeSize) * 0.5f);
             bool shown = !OutputHidden(node->id);
-            if (ui::EyeToggle("##outputDisplay", &shown, eyeSize)) {
+            if (ui::EyeToggle("##outputDisplay", &shown, eyeSize, kEyeIconScale, true)) {
                 ToggleOutputDisplay(node->id, ImGui::GetIO().KeyCtrl);
             }
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) {

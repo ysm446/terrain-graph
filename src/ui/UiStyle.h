@@ -232,7 +232,11 @@ void DrawAssetIcon(AssetIcon icon, const ImVec2& min, const ImVec2& max);
 // **字形ではなく図形で描く。** フォントは日本語が出せるシステムフォントを
 // 読むだけで、目のような記号の字形を持っていない（design-guide.md の
 // 「記号を使うとき」を参照）。
-bool EyeToggle(const char* id, bool* value, float size);
+//
+// iconScale は当たり判定（size 角）に対する図形の大きさの比。subdued を立てると、
+// オンを補助文字の色、オフをそれより薄い色で描き、ホバー中だけ本文の色へ持ち上げる
+// （行が多く並ぶシーン階層で、目が文字より目立たないようにする）。
+bool EyeToggle(const char* id, bool* value, float size, float iconScale = 1.0f, bool subdued = false);
 
 // リファレンス表示（ワイヤーフレーム）のオン / オフ。四角を三角形に割った網の図形で描く
 // （字形ではなく図形。EyeToggle と同じ理由）。色の付け方も EyeToggle と同じ。値が変わったら true。

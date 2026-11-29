@@ -420,11 +420,17 @@ bool IconToggle(const char* id, bool* value, float size, ImVec2& outMin, ImU32& 
 
 }  // namespace
 
-bool EyeToggle(const char* id, bool* value, float size) {
+bool EyeToggle(const char* id, bool* value, float size, float iconScale, bool subdued) {
     ImVec2 min;
     ImU32 color = 0;
     const bool changed = IconToggle(id, value, size, min, color);
-    DrawEye(ImGui::GetWindowDrawList(), ImVec2(min.x + size * 0.5f, min.y + size * 0.5f), size,
+    if (subdued && !ImGui::IsItemHovered()) {
+        // オンは補助文字の色、オフはその色を半分の濃さに。色はテーマから引く（直書きしない）。
+        ImVec4 c = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+        if (!*value) c.w *= 0.5f;
+        color = ImGui::GetColorU32(c);
+    }
+    DrawEye(ImGui::GetWindowDrawList(), ImVec2(min.x + size * 0.5f, min.y + size * 0.5f), size * iconScale,
             *value, color);
 
     return changed;
@@ -534,6 +540,10 @@ void ApplyTheme(float dpiScale) {
     style.TabRounding = 4.0f;
     // 選択中のタブの上辺に線を引かない（立体っぽく見えるので。ユーザー指定 2026-11-24）。板の明度だけで示す。
     style.TabBarOverlineSize = 0.0f;
+    // タブの帯の左端の ▼（区画のメニュー / 区画ごとのドラッグ）を出さない。折りたたみと紛らわしく、
+    // 区画はタブのドラッグで動かせるので要らない（ユーザー指定 2026-11-29）。浮いたウィンドウの
+    // 折りたたみボタンも同じ設定で消える。
+    style.WindowMenuButtonPosition = ImGuiDir_None;
     style.ScrollbarRounding = 6.0f;
 
     style.WindowBorderSize = 1.0f;
@@ -787,8 +797,17 @@ void DrawHelpMarker(const char* help, float size) {
     const ImU32 color = ImGui::GetColorU32(hovered ? ImGuiCol_Text : ImGuiCol_TextDisabled);
     draw->AddCircle(center, radius, color, 0, Scaled(1.0f));
     // 「?」は ASCII の字形なので、どのフォントでも出る。
-    const ImVec2 glyph = ImGui::CalcTextSize("?");
-    draw->AddText(ImVec2(center.x - glyph.x * 0.5f, center.y - glyph.y * 0.5f), color, "?");
+    // 行の高さで中心を取ると字の上下の余白の差でずれるので、字形の墨の範囲で円の中心に合わせる。
+    // 本文の大きさのままだと円からはみ出すので、少し小さく描く。
+    ImFont* font = ImGui::GetFont();
+    const float fontSize = ImGui::GetFontSize() * 0.8f;
+    const ImFontGlyph* glyph = font->GetFontBaked(fontSize)->FindGlyph('?');
+    ImVec2 pos(center.x, center.y);
+    if (glyph != nullptr) {
+        pos.x -= (glyph->X0 + glyph->X1) * 0.5f;
+        pos.y -= (glyph->Y0 + glyph->Y1) * 0.5f;
+    }
+    draw->AddText(font, fontSize, ImVec2(IM_ROUND(pos.x), IM_ROUND(pos.y)), color, "?");
     if (hovered) {
         WrappedTooltip(help);
     }
