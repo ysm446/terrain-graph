@@ -79,6 +79,13 @@ bool ComboFilterActive();
 // 余白になる。vertical が真なら左右の境界（size は左の幅）、偽なら上下の境界（size は上の高さ）。
 // 前後の ItemSpacing は呼び出し側で詰めること。離したときに true を返す。
 bool FlushSplitter(const char* id, bool vertical, float* size, float minSize, float maxSize, float length);
+// 線 1 本ぶんの場所しか取らない境界。掴む帯（kSplitterGrabWidth）は線を中心に両隣の区画へ重ねる。
+// 呼び出し側は線の太さ（Scaled(1)）だけ区画の間を空け、**両隣の区画を描き終えてから**呼ぶ
+// （後から出した子領域が手前になり、隣の区画より先にマウスを受けるため）。
+// lineStart は線の始点（上下の境界なら左端、左右の境界なら上端）のスクリーン座標。
+// カーソルは帯の位置へ動くので、後ろに項目を続けるなら呼び出し側で戻すこと。離したときに true を返す。
+bool OverlaySplitter(const char* id, bool vertical, float* size, float minSize, float maxSize, float length,
+                     const ImVec2& lineStart);
 inline constexpr float kTextInputWidth = 190.0f;
 
 // グレー基調のテーマを適用する。ImGui のコンテキストを作った直後に 1 回だけ呼ぶ。

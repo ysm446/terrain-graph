@@ -706,19 +706,141 @@ void Application::PrepareEditorView() {
 }
 
 // グラフエディタのビューポート。プレビュー中のノードまでの地形を、メインとは別のカメラで見る。
-void Application::DrawEditorViewport(float width) {
-    const float height = std::clamp(ui::Scaled(m_editorViewportHeight), ui::Scaled(120.0f),
-                                    std::max(ui::Scaled(120.0f), ImGui::GetContentRegionAvail().y * 0.6f));
+// グラフエディタの左上の区画。「ビューポート」と「チャンネル」をタブで切り替える。
+void Application::DrawEditorViewArea(float width, float height) {
+    // どちらのタブでも、エディタの評価（途中のノード・単独で開いた地形）は続ける。
+    m_editorViewVisible = true;
+    bool channels = false;
+    if (ImGui::BeginTabBar("editorViewTabs")) {
+        static const ui::LocalizedText kViewportTab{"ビューポート###EditorViewportTab", "Viewport###EditorViewportTab"};
+        static const ui::LocalizedText kChannelTab{"チャンネル###EditorChannelTab", "Channels###EditorChannelTab"};
+        if (ImGui::BeginTabItem(kViewportTab.Get())) ImGui::EndTabItem();
+        // 開発用（--channel-preview）では、最初からチャンネルを前に出す。
+        const ImGuiTabItemFlags channelFlags = (m_options.channelPreview >= 0 && m_frameCounter < 4)
+            ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+        if (ImGui::BeginTabItem(kChannelTab.Get(), nullptr, channelFlags)) {
+            channels = true;
+            ImGui::EndTabItem();
+        }
+        ui::DrawCurrentTabBarBorder();
+        ImGui::EndTabBar();
+    }
+    // タブの帯と中身の間は詰める（3D の絵が帯にぴったり付く）。
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - ImGui::GetStyle().ItemSpacing.y);
+    const float contentHeight = height - (ImGui::GetCursorPosY() - ImGui::GetCursorStartPos().y);
+    if (contentHeight < ui::Scaled(48.0f)) return;
+    if (channels) {
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
+        ImGui::BeginChild("editorChannelPane", ImVec2(width, contentHeight), ImGuiChildFlags_AlwaysUseWindowPadding,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::PopStyleColor();
+        DrawChannelPreviewContent();
+        ImGui::EndChild();
+    } else {
+        m_channelPreview.probeHovered = false;
+        DrawEditorViewport(width, contentHeight);
+    }
+}
+
+// ビューポートに重ねるボタン。メインのビューポートと同じ流儀（見ている場所から目を離さずに切り替える）。
+void Application::DrawEditorViewportOverlay(const ImVec2& viewportMin, const ImVec2& viewportMax) {
+    const float margin = ui::Scaled(10.0f);
+    ImGui::SetCursorScreenPos(ImVec2(viewportMin.x + margin, viewportMin.y + margin));
+    // ボタンの地はメニューバーと同じ暗さ（メインのビューポートのボタンと同じ）。既定以外は文字を強調する。
+    const auto overlayButton = [](const char* label, bool highlighted) {
+        if (highlighted) ImGui::PushStyleColor(ImGuiCol_Text, ui::WarnColor());
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
+        const bool clicked = ImGui::Button(label);
+        ImGui::PopStyleColor();
+        if (highlighted) ImGui::PopStyleColor();
+        return clicked;
+    };
+
+    // --- ライティング ---
+    static const ui::LocalizedText kLightingNames[] = {
+        {"スタジオ", "Studio"}, {"フラット", "Flat"}, {"シーンの光", "Scene Lighting"}};
+    renderer::PreviewRenderer::EditorLighting& lighting = m_renderer.EditorLightingMode();
+    ImGui::PushID("editorLighting");
+    if (overlayButton(kLightingNames[static_cast<int>(lighting)].Get(), false)) ImGui::OpenPopup("##menu");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", ui::Tr("このビューポートの光。スタジオ: 斜め上からの固定の光と影（シーンの時刻に左右されない）\n"
+                                       "フラット: 影のない一様な光（色とマスクの確認用）\n"
+                                       "シーンの光: メインのビューポートと同じ太陽と空",
+                                       "Lighting of this viewport. Studio: a fixed light from above with shadows "
+                                       "(independent of the scene's time of day)\n"
+                                       "Flat: uniform light without shadows (for checking colors and masks)\n"
+                                       "Scene Lighting: the same sun and sky as the main viewport"));
+    if (ImGui::BeginPopup("##menu")) {
+        for (int i = 0; i < 3; ++i) {
+            const auto mode = static_cast<renderer::PreviewRenderer::EditorLighting>(i);
+            if (ImGui::Selectable(kLightingNames[i].Get(), lighting == mode)) lighting = mode;
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopID();
+
+    // --- 表示モード ---
+    static const ui::LocalizedText kViewNames[] = {
+        {"シェーディング", "Shaded"}, {"ベースカラー", "Base Color"}, {"法線", "Normal"},
+        {"ラフネス", "Roughness"}, {"ハイト", "Height"}, {"ワイヤーフレーム", "Wireframe"}, {"クレイ", "Clay"}};
+    static const renderer::DebugView kViews[] = {
+        renderer::DebugView::Shaded, renderer::DebugView::BaseColor, renderer::DebugView::NormalWorld,
+        renderer::DebugView::Roughness, renderer::DebugView::Height, renderer::DebugView::Wireframe,
+        renderer::DebugView::Clay};
+    renderer::DebugView& debugView = m_renderer.EditorDebug();
+    int view = 0;
+    for (int i = 0; i < IM_ARRAYSIZE(kViews); ++i) if (kViews[i] == debugView) view = i;
+    ImGui::SameLine();
+    ImGui::PushID("editorView");
+    if (overlayButton(kViewNames[view].Get(), view != 0)) ImGui::OpenPopup("##menu");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", ui::Tr("このビューポートに何を表示するか（メインのビューポートとは別）",
+                                       "What this viewport shows (separate from the main viewport)"));
+    if (ImGui::BeginPopup("##menu")) {
+        for (int i = 0; i < IM_ARRAYSIZE(kViews); ++i)
+            if (ImGui::Selectable(kViewNames[i].Get(), view == i)) debugView = kViews[i];
+        ImGui::EndPopup();
+    }
+    ImGui::PopID();
+
+    // --- プレビュー中のノード ---
+    // **プレビュー対象は選択とは別。** どれが出ているかをここに出す。途中のノードを見ている間は強調し、
+    // 押すと出力へ戻る。
+    const graph::Node* previewNode = m_graph.FindNode(m_previewGraphNode);
+    const graph::Pin* previewPin = m_graph.FindPin(m_previewGraphPin);
+    char previewLabel[192];
+    if (previewNode != nullptr && previewPin != nullptr && previewNode->outputs.size() > 1)
+        std::snprintf(previewLabel, sizeof(previewLabel), ui::Tr("プレビュー: %s（%s）", "Preview: %s (%s)"),
+                      NodeDisplayName(*previewNode), previewPin->label.c_str());
+    else
+        std::snprintf(previewLabel, sizeof(previewLabel), ui::Tr("プレビュー: %s", "Preview: %s"),
+                      previewNode != nullptr ? NodeDisplayName(*previewNode) : "Output");
+    ImGui::SameLine();
+    ImGui::PushID("editorPreviewTarget");
+    if (overlayButton(previewLabel, previewNode != nullptr) && previewNode != nullptr) SetPreviewGraphNode(0);
+    ImGui::PopID();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", previewNode != nullptr
+            ? ui::Tr("途中のノードを表示中。クリックで出力へ戻す", "Showing an intermediate node. Click to return to the output")
+            : ui::Tr("出力ピンをクリック（またはノードをダブルクリック）で、ここに出す出力を切り替える。\n"
+                     "Mask の出力を選ぶと、そのマスクが白黒で貼られる",
+                     "Click an output pin (or double-click a node) to switch the output shown here.\n"
+                     "Choosing a Mask output shows that mask in black and white"));
+    (void)viewportMax;
+}
+
+// グラフエディタのビューポート。プレビュー中のノードまでの地形を、メインとは別のカメラで見る。
+void Application::DrawEditorViewport(float width, float height) {
     const auto snap = [](float value) {
         const int clamped = std::clamp(static_cast<int>(value), 64, 4096);
         return static_cast<uint32_t>((clamped / 8) * 8);
     };
     m_requestedEditorWidth = snap(width);
     m_requestedEditorHeight = snap(height);
-    m_editorViewVisible = true;
 
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 size(width, height);
+    ImGui::SetNextItemAllowOverlap();
     ImGui::InvisibleButton("##editorViewport", size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle |
                            ImGuiButtonFlags_MouseButtonRight);
@@ -727,23 +849,68 @@ void Application::DrawEditorViewport(float width) {
         drawList->AddImage(static_cast<ImTextureID>(m_renderer.EditorOutputHandle().ptr), origin,
                            ImVec2(origin.x + size.x, origin.y + size.y));
     }
-    // 操作はモデルプレビューと同じ（左ドラッグで回す、中ドラッグか Shift で平行移動、ホイールで寄る）。
+    // **操作はメインのビューポートと同じ**（ユーザー指定 2026-12-20）。Alt + 左 / 中 / 右ドラッグで軌道 / 平行移動 /
+    // ドリー、ホイールでカーソルの下の点へズーム、右ドラッグでフライ（WASD / Q / E、ホイールで速さ）、
+    // F で中心へ、A で全体を収める。
     renderer::Camera& camera = m_renderer.EditorCamera();
-    if (ImGui::IsItemActive()) {
-        const ImVec2 delta = ImGui::GetIO().MouseDelta;
-        constexpr float kOrbitRadiansPerPixel = 0.006f;
-        if (ImGui::IsMouseDown(ImGuiMouseButton_Middle) || ImGui::IsMouseDown(ImGuiMouseButton_Right) ||
-            ImGui::GetIO().KeyShift) {
-            camera.Pan(delta.x, delta.y);
-        } else {
-            camera.Orbit(delta.x * kOrbitRadiansPerPixel, delta.y * kOrbitRadiansPerPixel);
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool viewActive = ImGui::IsItemActive();
+    const bool viewHovered = ImGui::IsItemHovered();
+    const ImGuiID viewInputId = ImGui::GetItemID();
+    const ImVec2 viewMax(origin.x + size.x, origin.y + size.y);
+    // このビューが見ている地形を包む球（単独で開いた地形は、その地形の大きさ）。
+    float sceneRadius = m_renderer.BoundingRadius();
+    if (EditorPreviewActive() && m_editorPreview->detached && m_editorPreview->planeSize > 0.0f)
+        sceneRadius = m_editorPreview->planeSize * 0.5f * 1.41421356f + m_editorPreview->heightMeters * 0.5f;
+    const bool flying = HandleFlyCamera(camera, m_editorFly, std::max(sceneRadius * 0.01f, 0.5f), viewActive, !io.KeyAlt);
+    // メインのビューポートと同じ座標軸ギズモを左下に出す。
+    DrawAxisGizmo(camera, origin, viewMax);
+    DrawEditorViewportOverlay(origin, viewMax);
+    // カーソルを絵の下へ戻す。SetCursorScreenPos だけで終えると ImGui が「項目を置かずに領域を広げた」と
+    // 判定するので、絵と同じ大きさの Dummy を置いて戻す。
+    ImGui::SetCursorScreenPos(origin);
+    ImGui::Dummy(size);
+    if (viewActive && io.KeyAlt) {
+        // Alt をビューポートの持ち物にする（メインのビューポートと同じ理由。離した拍子にメニューへ移らせない）。
+        ImGui::SetKeyOwner(ImGuiMod_Alt, viewInputId);
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            camera.Orbit(io.MouseDelta.x * 0.006f, io.MouseDelta.y * 0.006f);
+        } else if (ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
+            camera.Pan(io.MouseDelta.x, io.MouseDelta.y);
+        } else if (ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+            camera.Dolly(io.MouseDelta.x);
         }
     }
-    if (ImGui::IsItemHovered()) {
-        const ImGuiIO& io = ImGui::GetIO();
-        if (io.MouseWheel != 0.0f) camera.Zoom(io.MouseWheel);
-        // ダブルクリックで、メインのビューポートと同じ視点に戻す。
-        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) camera.SetState(m_renderer.GetCamera().State());
+    // ボタンの上では視点を動かさない。ビューポートの項目は重なりを許しているので（SetNextItemAllowOverlap）、
+    // 上に載ったボタンへカーソルが行くと viewHovered が偽になる。IsAnyItemHovered はビューポート自身でも
+    // 真になるので、ここでは使わない。
+    const bool overView = viewHovered;
+    if (overView && !m_editorFly.held && io.MouseWheel != 0.0f) {
+        // カーソルの下の点へ寄る・離れる。高さ 0 の水平面（地形の中ほど）で受け、当たらなければ注視点へ。
+        bool zoomed = false;
+        DirectX::XMVECTOR determinant;
+        const DirectX::XMMATRIX inverse =
+            DirectX::XMMatrixInverse(&determinant, camera.ViewMatrix() * camera.ProjectionMatrix());
+        if (DirectX::XMVectorGetX(determinant) != 0.0f && size.x > 0.0f && size.y > 0.0f) {
+            const float ndcX = ((io.MousePos.x - origin.x) / size.x) * 2.0f - 1.0f;
+            const float ndcY = 1.0f - ((io.MousePos.y - origin.y) / size.y) * 2.0f;
+            DirectX::XMFLOAT3 nearPoint, farPoint;
+            DirectX::XMStoreFloat3(&nearPoint, DirectX::XMVector3TransformCoord(DirectX::XMVectorSet(ndcX, ndcY, 0.0f, 1.0f), inverse));
+            DirectX::XMStoreFloat3(&farPoint, DirectX::XMVector3TransformCoord(DirectX::XMVectorSet(ndcX, ndcY, 1.0f, 1.0f), inverse));
+            const float dy = farPoint.y - nearPoint.y;
+            const float t = std::abs(dy) > 1.0e-9f ? -nearPoint.y / dy : -1.0f;
+            if (t > 0.0f && t <= 1.0f) {
+                camera.ZoomAbout(DirectX::XMFLOAT3{nearPoint.x + (farPoint.x - nearPoint.x) * t, 0.0f,
+                                                   nearPoint.z + (farPoint.z - nearPoint.z) * t}, io.MouseWheel);
+                zoomed = true;
+            }
+        }
+        if (!zoomed) camera.Zoom(io.MouseWheel);
+    }
+    if (overView && !flying && !io.WantTextInput && !io.KeyShift && !io.KeyAlt && !io.KeyCtrl) {
+        constexpr DirectX::XMFLOAT3 kCenter{0.0f, 0.0f, 0.0f};
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) camera.Focus(kCenter);
+        else if (ImGui::IsKeyPressed(ImGuiKey_A, false)) camera.Frame(kCenter, sceneRadius);
     }
     // 評価が追いついていない間は、右上に印を出す。
     if (!EditorPreviewSettled()) {
@@ -3100,6 +3267,10 @@ void Application::DrawGraphPanel() {
         // 撮影のときはメインのバックバッファに写るよう、メインウィンドウの中に描く。
         ImGuiWindowClass windowClass;
         windowClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
+        // タスクバーにこのウィンドウのボタンを出す（ユーザー指定 2026-12-20。メインウィンドウの後ろへ回ったときに
+        // 探せるように）。メインウィンドウの持ち物にもしない（持ち物はタスクバーに出ない）。
+        windowClass.ViewportFlagsOverrideClear = ImGuiViewportFlags_NoTaskBarIcon;
+        windowClass.ParentViewportId = 0;
         ImGui::SetNextWindowClass(&windowClass);
     }
     if (m_graphEditorFocus) {
@@ -3111,7 +3282,11 @@ void Application::DrawGraphPanel() {
     const ImVec2 panelPadding = ImGui::GetStyle().WindowPadding;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
     const bool panelOpen = ImGui::Begin(ui::Tr("グラフエディタ###GraphEditor", "Graph Editor###GraphEditor"),
-                                        &m_showGraphEditor, ImGuiWindowFlags_NoCollapse);
+                                        &m_showGraphEditor,
+                                        // 撮影のときは保存した位置を使わない（別のモニタへ動かしてあると、メインの
+                                        // バックバッファに写らない）。既定の位置でメインウィンドウの中に出し、位置も保存しない。
+                                        ImGuiWindowFlags_NoCollapse |
+                                            (Headless() ? ImGuiWindowFlags_NoSavedSettings : ImGuiWindowFlags_None));
     ImGui::PopStyleVar();
     if (!panelOpen) {
         ImGui::End();
@@ -3196,12 +3371,42 @@ void Application::DrawGraphPanel() {
     const float usableWidth = available.x - ui::Scaled(ui::kSplitterGrabWidth);
     const bool sideBySide =
         usableWidth >= minEditorWidth + minPropertyWidth && available.x > available.y * 1.2f;
+    // 上の区画（ビューポート / チャンネル）を描く。高さは設定に覚える。小さくすると畳む。
+    // グラフとの境界は線 1 本ぶんだけ空け、掴む帯はグラフを描いた後に重ねる（viewSplitter）。
+    ImVec2 viewLineStart(0.0f, 0.0f);
+    const auto viewArea = [&](float width, float maxHeight) {
+        const float tabHeight = ImGui::GetFrameHeight();
+        float viewHeight = std::clamp(ui::Scaled(m_settings.Ui().graphViewportHeight), tabHeight, std::max(tabHeight, maxHeight));
+        ImGui::BeginChild("graphViewArea", ImVec2(width, viewHeight), ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        DrawEditorViewArea(width, viewHeight);
+        ImGui::EndChild();
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - itemSpacingY);
+        viewLineStart = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(width, ui::Scaled(1.0f)));
+        ImGui::SetCursorPosY(ImGui::GetCursorPosY() - itemSpacingY);
+    };
+    const auto viewSplitter = [&](float width, float maxHeight) {
+        const float tabHeight = ImGui::GetFrameHeight();
+        float viewHeight = std::clamp(ui::Scaled(m_settings.Ui().graphViewportHeight), tabHeight, std::max(tabHeight, maxHeight));
+        const float previousHeight = viewHeight;
+        const bool released = ui::OverlaySplitter("graphViewSplitter", false, &viewHeight, tabHeight,
+                                                  std::max(tabHeight, maxHeight), width, viewLineStart);
+        if (viewHeight != previousHeight) m_settings.Ui().graphViewportHeight = viewHeight / std::max(ui::Scaled(1.0f), 0.01f);
+        if (released) m_settings.Save();
+    };
     if (sideBySide) {
         const float propertyWidth = std::clamp(ui::Scaled(m_settings.Ui().graphPropertyWidth),
                                                minPropertyWidth, usableWidth - minEditorWidth);
         float editorWidth = usableWidth - propertyWidth;
-        ImGui::BeginChild("graphEditorPane", ImVec2(editorWidth, available.y));
+        // 左の列: 上にビューポート、下にグラフ。
+        ImGui::BeginChild("graphLeftColumn", ImVec2(editorWidth, available.y), ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        viewArea(editorWidth, available.y - ui::Scaled(160.0f));
+        ImGui::BeginChild("graphEditorPane", ImVec2(editorWidth, 0.0f));
         DrawGraphEditor();
+        ImGui::EndChild();
+        viewSplitter(editorWidth, available.y - ui::Scaled(160.0f));
         ImGui::EndChild();
 
         ImGui::SameLine(0.0f, 0.0f);
@@ -3214,11 +3419,20 @@ void Application::DrawGraphPanel() {
         if (released) m_settings.Save();
         ImGui::SameLine(0.0f, 0.0f);
     } else {
-        float editorHeight = ui::Scaled(m_graphEditorHeight);
-        const float maxHeight = std::max(ui::Scaled(160.0f), available.y - ui::Scaled(120.0f));
+        // 縦長の枠では、上からビューポート・グラフ・プロパティを積む。
+        viewArea(available.x, available.y - ui::Scaled(280.0f));
+        const float remaining = ImGui::GetContentRegionAvail().y;
+        const float maxHeight = std::max(ui::Scaled(160.0f), remaining - ui::Scaled(120.0f));
+        float editorHeight = std::min(ui::Scaled(m_graphEditorHeight), maxHeight);
         ImGui::BeginChild("graphEditorPane", ImVec2(0.0f, editorHeight));
         DrawGraphEditor();
         ImGui::EndChild();
+        {
+            // 掴む帯を重ねたら、カーソルをグラフの下へ戻す（後ろに境界とプロパティが続く）。
+            const ImVec2 afterEditor = ImGui::GetCursorScreenPos();
+            viewSplitter(available.x, available.y - ui::Scaled(280.0f));
+            ImGui::SetCursorScreenPos(afterEditor);
+        }
 
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() - itemSpacingY);
         ui::FlushSplitter("graphSplitter", false, &editorHeight, ui::Scaled(160.0f), maxHeight, available.x);
@@ -3230,51 +3444,11 @@ void Application::DrawGraphPanel() {
     // 地はプレビュー設定などのウィンドウと同じ（WindowBg）にする（ユーザー指定 2026-11-24）。
     // 子領域の既定（ChildBg）だと一段明るく、ほかのプロパティの窓と色が揃わない。
     // 色は BeginChild の時点で読まれるので、すぐ戻す（中の子領域は既定の色のまま）。
-    // プロパティの上に、プレビューのビューポートを置く（プロパティと一緒にはスクロールさせない）。
-    ImGui::BeginGroup();
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
-    DrawEditorViewport(ImGui::GetContentRegionAvail().x);
-    ImGui::PopStyleVar();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, panelPadding);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
     ImGui::BeginChild("graphPropertyPane", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
-
-    // **プレビュー対象は選択とは別。** どれが画面に出ているかをここに出し、
-    // 出力へ戻す手段も置く（出力ピンのクリックで切り替わる、と気づけるように）。
-    {
-        const graph::Node* previewNode = m_graph.FindNode(m_previewGraphNode);
-        const char* previewName =
-            (previewNode != nullptr) ? NodeDisplayName(*previewNode) : "Output";
-        // 出力が 2 つ以上あるノードは、どちらを見ているのかも出す。
-        const graph::Pin* previewPin = m_graph.FindPin(m_previewGraphPin);
-        if (ui::BeginPropertyTable("graphPreviewRow")) {
-            ui::PropertyLabel(ui::Tr("プレビュー", "Preview"));
-            if (previewPin != nullptr && previewNode != nullptr &&
-                previewNode->outputs.size() > 1) {
-                ImGui::Text(ui::Tr("%s（%s）", "%s (%s)"), previewName, previewPin->label.c_str());
-            } else {
-                ImGui::TextUnformatted(previewName);
-            }
-            // 切り替え方は行の右の「?」に載せる（行を取らない）。
-            ImGui::SameLine();
-            ui::HelpMarker(ui::Tr("出力ピンをクリック（またはノードをダブルクリック）で、"
-                           "ビューポートに出す出力を切り替える。Output ノードは選ぶだけで出力へ戻る。"
-                           "Mask の出力を選ぶと、そのマスクが白黒で貼られる",
-                           "Click an output pin (or double-click a node) to switch the output shown in the viewport. "
-                           "Selecting the Output node returns to the output. "
-                           "Choosing a Mask output shows that mask in black and white"));
-            ui::PropertyEnd();
-            ui::EndPropertyTable();
-        }
-        if (previewNode != nullptr) {
-            if (ui::Button(ui::Tr("出力へ戻す", "Back to Output"), ui::kWideButtonWidth)) {
-                SetPreviewGraphNode(0);
-            }
-        }
-        ImGui::Spacing();
-    }
 
     // 枠（グループ）を 1 つだけ選んでいるときは、その名前を出す。
     if (m_selectedGraphNode == 0 && m_selectedGraphGroup != 0) {
@@ -3332,7 +3506,6 @@ void Application::DrawGraphPanel() {
     }
     DrawNodeProperties(selected);
     ImGui::EndChild();
-    ImGui::EndGroup();
 
     ImGui::End();
 }

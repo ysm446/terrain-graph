@@ -1390,6 +1390,38 @@ bool FlushSplitter(const char* id, bool vertical, float* size, float minSize, fl
     return released;
 }
 
+bool OverlaySplitter(const char* id, bool vertical, float* size, float minSize, float maxSize, float length,
+                     const ImVec2& lineStart) {
+    if (size == nullptr || length <= 0.0f) return false;
+    const float grab = Scaled(kSplitterGrabWidth);
+    const float thickness = Scaled(1.0f);
+    const float offset = (grab - thickness) * 0.5f;
+    const ImVec2 bandSize = vertical ? ImVec2(grab, length) : ImVec2(length, grab);
+    ImGui::SetCursorScreenPos(vertical ? ImVec2(lineStart.x - offset, lineStart.y) : ImVec2(lineStart.x, lineStart.y - offset));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    bool released = false;
+    if (ImGui::BeginChild(id, bandSize, ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+                          ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::InvisibleButton("##grab", bandSize);
+        const bool hovered = ImGui::IsItemHovered();
+        const bool active = ImGui::IsItemActive();
+        released = ImGui::IsItemDeactivated();
+        if (hovered || active) ImGui::SetMouseCursor(vertical ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
+        if (active) {
+            const ImVec2 delta = ImGui::GetIO().MouseDelta;
+            *size = std::clamp(*size + (vertical ? delta.x : delta.y), minSize, std::max(minSize, maxSize));
+        }
+        const ImU32 color = ImGui::GetColorU32(active ? ImGuiCol_SeparatorActive :
+                                               hovered ? ImGuiCol_SeparatorHovered : ImGuiCol_Border);  // 区画の境界は枠線の色
+        const ImVec2 lineEnd = vertical ? ImVec2(lineStart.x, lineStart.y + length) : ImVec2(lineStart.x + length, lineStart.y);
+        ImGui::GetWindowDrawList()->AddLine(lineStart, lineEnd, color, thickness);
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleVar();
+    return released;
+}
+
 bool HorizontalSplitter(const char* id, float* height, float minHeight, float maxHeight,
                         float width) {
     if (height == nullptr || width <= 0.0f) {

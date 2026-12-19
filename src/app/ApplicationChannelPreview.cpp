@@ -82,7 +82,9 @@ void Application::PrepareChannelPreview(ID3D12GraphicsCommandList* commandList) 
     state.requested = false;
     if (!requested) return;
 
-    const compositor::MaterialTextureSet& textures = m_renderer.Evaluator().Textures();
+    // グラフエディタで見ているノードまでの結果（別の評価器が受け持っていればそちら）。
+    const compositor::MaterialTextureSet& textures =
+        (EditorPreviewActive() ? m_editorPreview->evaluator : m_renderer.Evaluator()).Textures();
     if (!textures.IsValid()) return;
     ID3D12PipelineState* pipeline = m_pipelineCache.GetCompute(L"ChannelPreview.hlsl", L"CsMain");
     if (pipeline == nullptr) return;
@@ -171,24 +173,12 @@ void Application::DestroyChannelPreview() {
     m_channelPreview = ChannelPreviewState{};
 }
 
-void Application::DrawChannelPreviewPanel() {
+void Application::DrawChannelPreviewContent() {
     ChannelPreviewState& state = m_channelPreview;
-    // 初めて出すときは、ビューポートと同じ枠へタブで入れる（ini に配置が無いときだけ）。
-    // 前面はビューポートのままにする。
-    if (m_viewportDockId != 0) ImGui::SetNextWindowDockID(m_viewportDockId, ImGuiCond_FirstUseEver);
-    // 開発用（--channel-preview）。撮影で確かめられるよう、このパネルを前面にしてチャンネルを選ぶ。
-    if (m_options.channelPreview >= 0) {
-        ImGui::SetNextWindowFocus();
-        state.mode = m_options.channelPreview;
-    }
-    const bool open = ImGui::Begin(ui::Tr("チャンネル###Channels", "Channels###Channels"), nullptr,
-                                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-                                       ImGuiWindowFlags_NoFocusOnAppearing);
-    if (!open) {
-        state.probeHovered = false;
-        ImGui::End();
-        return;
-    }
+    // 開発用（--channel-preview）。撮影で確かめられるよう、チャンネルを選ぶ。
+    if (m_options.channelPreview >= 0) state.mode = m_options.channelPreview;
+    // 実寸とレイヤーの名前は、絵と同じ評価のスタックから引く。
+    const compositor::MaterialStack& stack = EditorPreviewActive() ? m_editorPreview->stack : m_graphStack;
 
     if (ui::BeginPropertyTable("channelPreviewRows")) {
         ui::PropertyCombo(ui::Tr("チャンネル", "Channel"), &state.mode, ui::Tr(kChannelPreviewLabels).data(), ChannelModeCount,
@@ -208,7 +198,7 @@ void Application::DrawChannelPreviewPanel() {
     // 水際からの距離の等値線は、見えている範囲に合わせて間隔を決める（絵の幅におよそ 30 本。1-2-5 の刻み）。
     // 固定の間隔だと、全体を見たときに線が詰まって縞（モアレ）になる。
     {
-        const float visibleMeters = std::max(m_graphStack.SizeMeters(), 1.0f) / std::max(state.zoom, 1.0f);
+        const float visibleMeters = std::max(stack.SizeMeters(), 1.0f) / std::max(state.zoom, 1.0f);
         const float target = visibleMeters / 30.0f;
         const float decade = std::pow(10.0f, std::floor(std::log10(std::max(target, 1e-3f))));
         const float fraction = target / decade;
@@ -235,7 +225,7 @@ void Application::DrawChannelPreviewPanel() {
                              "One color per Surface (numbered from the bottom). Overlaps blend by weight"));
     }
     if (state.probeHovered && state.probeValueValid) {
-        const float size = m_renderer.PlaneSize();
+        const float size = stack.SizeMeters();
         const float x = (state.probeU - 0.5f) * size;
         const float z = (state.probeV - 0.5f) * size;
         const float* v = state.probeValue;
@@ -248,7 +238,7 @@ void Application::DrawChannelPreviewPanel() {
             case ChannelAo: std::snprintf(value, sizeof(value), "AO %.3f", v[2]); break;
             case ChannelHeight:
                 std::snprintf(value, sizeof(value), ui::Tr("ハイト %.4f（%.1f m）", "Height %.4f (%.1f m)"), v[0],
-                              v[0] * m_graphStack.HeightMeters());
+                              v[0] * stack.HeightMeters());
                 break;
             case ChannelWaterCover: std::snprintf(value, sizeof(value), ui::Tr("水面の被覆 %.2f", "Water cover %.2f"), v[2]); break;
             case ChannelRapids: std::snprintf(value, sizeof(value), ui::Tr("早瀬 %.2f", "Rapids %.2f"), v[3]); break;
@@ -257,7 +247,7 @@ void Application::DrawChannelPreviewPanel() {
                 // ID は Surface を下から数えた番号（MaterialEvaluator と揃える）。名前を引いて添える。
                 const auto surfaceName = [&](int id) -> const char* {
                     int count = 0;
-                    for (const compositor::MaterialLayer& layer : m_graphStack.Layers()) {
+                    for (const compositor::MaterialLayer& layer : stack.Layers()) {
                         if (layer.kind == compositor::LayerKind::Surface && ++count == id) return layer.name.c_str();
                     }
                     return ui::Tr("なし", "none");
@@ -361,7 +351,6 @@ void Application::DrawChannelPreviewPanel() {
         // このフレームの絵を焼いてもらう（PrepareChannelPreview）。
         state.requested = true;
     }
-    ImGui::End();
 }
 
 }  // namespace tg

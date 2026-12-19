@@ -180,7 +180,7 @@ struct MeshConstants {
     float terrainSizeMeters;
     // 中景の段の倍率（1 なら中景なし）。HLSL 側と同じく 16 バイトの行に収める。
     float nearStageRatio;
-    float nearStagePad[3];
+    float uniformAmbient[3];  // 一様な環境光。どれかが正なら環境マップの代わりに使う
     // Surface の ID ごと: ベースカラーの SRV、法線の SRV、近景の 1 周の長さ（m。float のビット）、フラグ。
     uint32_t nearLayers[compositor::kNearLayerCount][4];
 };
@@ -378,12 +378,15 @@ void PreviewRenderer::ReadExposureMeter(rhi::Device& device) {
 
 // ライトから見たビュー×投影。プレビューの被写体を囲む平行投影で足りる。
 XMMATRIX PreviewRenderer::LightViewProjection() const {
+    return LightViewProjection(EffectiveLight().Direction());  // サーフェスから光源へ
+}
+
+XMMATRIX PreviewRenderer::LightViewProjection(const XMFLOAT3& direction) const {
     // 影の範囲は被写体の大きさに追従させる（平面のサイズと変位量で変わる）。
     const float radius = BoundingRadius();
     const float shadowRadius = std::max(kShadowRadiusMin, radius * kShadowRadiusRatio);
     const float shadowDistance = std::max(kShadowDistanceMin, radius * kShadowDistanceRatio);
 
-    const XMFLOAT3 direction = EffectiveLight().Direction();  // サーフェスから光源へ
     const XMVECTOR lightDirection = XMVector3Normalize(XMLoadFloat3(&direction));
     const XMVECTOR eye = XMVectorScale(lightDirection, shadowDistance);
     // 真上・真下からのときに上方向が縮退しないよう、軸を入れ替える。
@@ -1446,7 +1449,10 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
     // 軒並み最大の分割になり、GPU が応答しなくなる（デバイスが失われる）。影と本描画で形を揃えるため、
     // 本描画も素のメッシュ（頂点でのディスプレイスメント）で描く。
     const bool useTessellation = false;
-    if (m_debugView == DebugView::Wireframe) meshPipelineDesc.fillMode = D3D12_FILL_MODE_WIREFRAME;
+    // 表示モードとライティングは、メインのビューポートとは別に持つ。
+    const DebugView debugView = m_editorDebugView;
+    const bool sceneLighting = m_editorLighting == EditorLighting::Scene;
+    if (debugView == DebugView::Wireframe) meshPipelineDesc.fillMode = D3D12_FILL_MODE_WIREFRAME;
     ID3D12PipelineState* meshPipeline = pipelineCache.GetGraphics(meshPipelineDesc);
     ID3D12PipelineState* tonemapPipeline = pipelineCache.GetCompute(L"TonemapPass.hlsl", L"CsMain");
     if (meshPipeline == nullptr || tonemapPipeline == nullptr) return;
@@ -1466,6 +1472,22 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
     constants.viewportSize[1] = static_cast<float>(target.height);
     // 地形だけを見るビューなので、雲の影は落とさない。
     constants.atmosphere.clouds = 0;
+    constants.debugView = static_cast<uint32_t>(debugView);
+    // シーンと切り離したライティング。明るさはシーンの露出の逆数で決め、露出がどう変わっても
+    // 同じ明るさに見えるようにする（トーンマップはシーンと同じ露出を掛ける）。
+    XMFLOAT3 lightDirection = constants.lightDirection;
+    if (!sceneLighting) {
+        const float inverseExposure = 1.0f / std::max(m_exposure.Exposure(), 1.0e-9f);
+        const bool flat = m_editorLighting == EditorLighting::Flat;
+        // スタジオ: 斜め上からの白い光 + 弱い一様な環境光。フラット: 一様な環境光だけ。
+        XMStoreFloat3(&lightDirection, XMVector3Normalize(XMVectorSet(-0.45f, 0.72f, -0.52f, 0.0f)));
+        constants.lightDirection = lightDirection;
+        constants.lightColor = XMFLOAT3{1.0f, 1.0f, 1.0f};
+        constants.lightIlluminance = flat ? 0.0f : 3.14159265f * 3.6f * inverseExposure;
+        const float ambient = (flat ? 4.5f : 1.1f) * inverseExposure;
+        constants.uniformAmbient[0] = constants.uniformAmbient[1] = constants.uniformAmbient[2] = ambient;
+        constants.atmosphericMode = 0;
+    }
     if (ownScale) {
         const float planeScale = m_planeSize / kPlaneMeshSize;
         const XMMATRIX model = XMMatrixScaling(planeScale, 1.0f, planeScale);
@@ -1494,7 +1516,9 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
     constants.shadowCascadeCount = 0;
     std::fill_n(constants.cascadeShadowIndices, kShadowCascadeCount, kNoShadowIndex);
     constants.shadowIndex = kNoShadowIndex;
-    if (m_shadowEnabled && m_shadowMap.IsValid() && m_showTerrain) {
+    // スタジオは常に影を落とす（起伏を読むため）。フラットは落とさない。シーンの光はシーンの設定に従う。
+    const bool castShadow = sceneLighting ? m_shadowEnabled : m_editorLighting == EditorLighting::Studio;
+    if (castShadow && m_shadowMap.IsValid() && m_showTerrain) {
         rhi::GraphicsPipelineDesc shadowPipelineDesc;
         shadowPipelineDesc.shaderPath = L"MeshPbr.hlsl";
         shadowPipelineDesc.vertexEntry = L"VsMain";
@@ -1505,7 +1529,7 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
         const auto shadowCb = device.Upload().Allocate(sizeof(MeshConstants), 256);
         if (shadowPipeline != nullptr && shadowCb.IsValid()) {
             const uint32_t shadowResolution = std::max(m_shadowResolutionApplied, 8u);
-            XMStoreFloat4x4(&constants.lightViewProjection, LightViewProjection());
+            XMStoreFloat4x4(&constants.lightViewProjection, LightViewProjection(lightDirection));
             MeshConstants shadowConstants = constants;
             shadowConstants.viewProjection = constants.lightViewProjection;
             std::memcpy(shadowCb.cpu, &shadowConstants, sizeof(shadowConstants));
@@ -1566,7 +1590,7 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
     // --- 背景 --------------------------------------------------------------
     // 大気の合成は通さない。照明に使っている環境（ぼかしたもの）を背景に置き、光の向きと色の手掛かりにする。
     const Environment& environment = GetEnvironment();
-    if (environment.IsReady() && IsShadedView(m_debugView)) {
+    if (environment.IsReady() && IsShadedView(debugView) && sceneLighting) {
         rhi::GraphicsPipelineDesc skyboxPipelineDesc;
         skyboxPipelineDesc.shaderPath = L"Skybox.hlsl";
         skyboxPipelineDesc.vertexEntry = L"VsMain";
@@ -1609,7 +1633,7 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
         target.sceneColor.SrvIndex(), target.output.UavIndex(),
         target.width,                 target.height,
         m_exposure.Exposure(),        static_cast<uint32_t>(m_tonemap),
-        IsShadedView(m_debugView) ? 0u : 1u};
+        IsShadedView(debugView) ? 0u : 1u};
     commandList->SetComputeRootSignature(pipelineCache.GlobalRootSignature());
     commandList->SetPipelineState(tonemapPipeline);
     commandList->SetComputeRoot32BitConstants(0, sizeof(tonemapConstants) / sizeof(uint32_t),

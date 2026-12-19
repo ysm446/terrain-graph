@@ -195,6 +195,8 @@ bool Application::Initialize(const StartupOptions& options) {
     // 設定の行のラベルがカタログに載るので、出力が使う人の設定で変わらないように。
     if (Headless()) ui::SetLanguage(ui::Language::Japanese);
     // 開発用の上書き。設定には書かないので、次の起動では設定の言語に戻る。
+    if (m_options.editorLighting >= 0)
+        m_renderer.EditorLightingMode() = static_cast<renderer::PreviewRenderer::EditorLighting>(m_options.editorLighting);
     if (m_options.language == "en") ui::SetLanguage(ui::Language::English);
     if (m_options.language == "ja") ui::SetLanguage(ui::Language::Japanese);
     if (m_options.showSettings) m_showSettings = true;
@@ -1108,8 +1110,8 @@ void Application::DrawUi() {
             ImGui::SetItemTooltip("%s", ui::Tr("アセットが入っている枠を、同じ枠のタブ（グラフなど）ごと畳む",
                                          "Collapse the frame holding Assets, together with the other tabs in it (such as Graph)"));
             ImGui::Separator();
-            if (ImGui::MenuItem(ui::Tr("グラフエディタ", "Graph Editor"), nullptr, &m_showGraphEditor) && m_showGraphEditor)
-                m_graphEditorFocus = true;
+            // 開いていれば前へ出す（後ろへ回ったウィンドウを呼び戻す）。閉じるのはウィンドウの ×。
+            if (ImGui::MenuItem(ui::Tr("グラフエディタ", "Graph Editor"), "Ctrl+G")) ShowGraphEditor();
             ImGui::MenuItem(ui::Tr("マテリアルプレビュー", "Material Preview"), nullptr, &m_showMaterialSphere);
             ImGui::MenuItem(ui::Tr("モデルプレビュー", "Model Preview"), nullptr, &m_showModelPreview);
             ImGui::MenuItem(ui::Tr("テクスチャプレビュー", "Texture Preview"), nullptr, &m_showTexturePreview);
@@ -1151,13 +1153,13 @@ void Application::DrawUi() {
     // 下のパネルを畳んでいる間は、「アセット」と同じ枠にタブで入っているパネルも出さない
     // （HiddenWithAssetBand）。枠のタブが 1 つでも残ると、帯の高さがビューポートへ戻らない。
     // ビューポートの後に描く（同じ枠のタブで、前面はビューポートのまま）。
-    if (!HiddenWithAssetBand("###Channels")) DrawChannelPreviewPanel();
     // タブが重なる枠では、**最初に submit したパネルが前面のタブになり、
     // タブは submit した順に並ぶ**（ini に配置が無いとき）。
     if (!HiddenWithAssetBand("###SceneHierarchy")) DrawSceneHierarchy();
     // グラフエディタは別ウィンドウ。開発用の撮影では、グラフを見る指定があるときだけ最初から開く。
     if (m_frameCounter <= 1 && Headless() &&
-        (m_options.selectNode != 0 || m_options.focusWindow == "Graph" || m_options.focusWindow == "GraphEditor")) {
+        (m_options.selectNode != 0 || m_options.focusWindow == "Graph" || m_options.focusWindow == "GraphEditor" ||
+         m_options.channelPreview >= 0)) {
         m_showGraphEditor = true;
     }
     m_editorViewVisible = false;
@@ -1309,7 +1311,6 @@ void Application::BuildDefaultLayout(ImGuiID dockspaceId) {
 
     ImGui::DockBuilderDockWindow("###Viewport", center);
     // 合成結果のチャンネルを 1 枚の絵で見るパネル。ビューポートと同じ枠のタブ（前面はビューポート）。
-    ImGui::DockBuilderDockWindow("###Channels", center);
     // アセット帯の左にフォルダ階層、右にその内容を表示する。
     ImGui::DockBuilderDockWindow("###Assets", bottom);
     // 右カラムへタブで重ねる。縦に積むと 1 枚あたりが短くなり、

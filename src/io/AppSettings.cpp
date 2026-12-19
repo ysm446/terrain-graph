@@ -92,6 +92,10 @@ void AppSettings::Load() {
             propertyWidth != ui->end() && propertyWidth->is_number()) {
             m_ui.graphPropertyWidth = std::clamp(propertyWidth->get<float>(), 60.0f, 4000.0f);
         }
+        if (const auto viewportHeight = ui->find("graphViewportHeight");
+            viewportHeight != ui->end() && viewportHeight->is_number()) {
+            m_ui.graphViewportHeight = std::clamp(viewportHeight->get<float>(), 0.0f, 4000.0f);
+        }
         if (const auto listHeight = ui->find("layerListHeight");
             listHeight != ui->end() && listHeight->is_number()) {
             m_ui.layerListHeight = std::clamp(listHeight->get<float>(), 100.0f, 800.0f);
@@ -182,6 +186,7 @@ bool AppSettings::Save() const {
     ui["layerListHeight"] = m_ui.layerListHeight;
     ui["assetFolderWidth"] = m_ui.assetFolderWidth;
     ui["graphPropertyWidth"] = m_ui.graphPropertyWidth;
+    ui["graphViewportHeight"] = m_ui.graphViewportHeight;
 
     json display;
     display["vsync"] = m_display.vsync;

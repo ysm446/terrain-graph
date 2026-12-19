@@ -184,6 +184,9 @@ void Application::HandleShortcuts() {
         // 下のパネルを畳む / 戻す（ウィンドウメニューと同じ）。
         m_settings.Display().showAssetBand = !m_settings.Display().showAssetBand;
         m_settings.Save();
+    } else if (ImGui::IsKeyPressed(ImGuiKey_G, false) && !io.WantTextInput && !io.KeyShift) {
+        // グラフエディタを開く / 前へ出す（ウィンドウメニューと同じ）。
+        ShowGraphEditor();
     } else if (ImGui::IsKeyPressed(ImGuiKey_O, false) && !io.WantTextInput) {
         RequestOpenProject();
     } else if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {

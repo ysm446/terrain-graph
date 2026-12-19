@@ -115,7 +115,9 @@ struct MeshConstants
     // 中景の段の倍率。近景だけの距離から先は、距離がこの倍になるごとに模様の 1 周もこの倍にする。
     // 1 なら中景なし（近景の 1 段だけ）。
     float nearStageRatio;
-    float3 nearStagePad;
+    // 一様な環境光（放射輝度）。どれかが正なら、環境マップの代わりにこれで照らす
+    // （グラフエディタのビューポートの、シーンと切り離したライティング）。
+    float3 uniformAmbient;
     // Surface の ID ごと: x = ベースカラーの SRV（無ければ近景なし）、y = 法線の SRV、
     // z = 近景の 1 周の長さ（m。float のビット）、w = フラグ（bit0: 法線の緑を反転）
     uint4 nearLayers[32];
@@ -1279,9 +1281,17 @@ PsOutput PsMain(VsOutput input)
     const float3 irradiance = SampleAmbientIrradiance(g_mesh.irradianceIndex, g_mesh.clearIrradianceIndex, normal,
                                                       input.worldPosition.y, g_mesh.ambientLow, g_mesh.ambientHigh,
                                                       g_mesh.ambientOcclusion);
-    radiance += ShadeIblSplitSum(normal, viewDirection, diffuseColor, f0, roughness, irradiance,
-                                 g_mesh.prefilteredIndex, g_mesh.brdfLutIndex, g_mesh.prefilteredMipCount) *
-                g_mesh.iblIntensity * ambientOcclusion;
+    if (any(g_mesh.uniformAmbient > 0.0f))
+    {
+        // 向きによらない環境光。映り込みは付けない（空の色をアセットの見え方に混ぜない）。
+        radiance += diffuseColor * g_mesh.uniformAmbient * ambientOcclusion;
+    }
+    else
+    {
+        radiance += ShadeIblSplitSum(normal, viewDirection, diffuseColor, f0, roughness, irradiance,
+                                     g_mesh.prefilteredIndex, g_mesh.brdfLutIndex, g_mesh.prefilteredMipCount) *
+                    g_mesh.iblIntensity * ambientOcclusion;
+    }
 
     PsOutput output;
     // シーンカラーは R16G16B16A16_FLOAT。half の上限（65504）を超えると Inf になり、

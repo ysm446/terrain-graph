@@ -117,6 +117,8 @@ struct StartupOptions {
     bool showSettings = false;
     // 開発用。UI の言語をこの起動だけ切り替える（"ja" / "en"。設定には書かない）。空なら設定のまま。
     std::string language;
+    // 開発用。グラフエディタのビューポートのライティング（--editor-lighting studio|flat|scene）。負なら既定のまま。
+    int editorLighting = -1;
     // 遠隔操作の口をこの起動だけ開く（--remote-control。設定には書かない）。
     // remotePipe はパイプの名前（--remote-pipe。指定すると開く）。空なら設定の名前。
     bool remoteControl = false;
@@ -413,7 +415,8 @@ private:
     // 一覧のサムネイルをダブルクリックするか、ウィンドウメニューから開く。
     void DrawTexturePreviewWindow();
     // 「チャンネル」パネル（合成結果のチャンネルを 1 枚の絵で見る）。ApplicationChannelPreview.cpp。
-    void DrawChannelPreviewPanel();
+    // グラフエディタの「チャンネル」タブの中身（グラフエディタで見ているノードまでの合成結果）。
+    void DrawChannelPreviewContent();
     void PrepareChannelPreview(ID3D12GraphicsCommandList* commandList);
     void DestroyChannelPreview();
     // アプリの設定ウィンドウ（ウィンドウ > 設定）。プロジェクトに保存しない設定を置く。
@@ -863,11 +866,14 @@ private:
     bool m_editorCameraInitialized = false;
     uint32_t m_requestedEditorWidth = 0, m_requestedEditorHeight = 0;
     // グラフエディタのビューポートの高さ（96 DPI 基準）。
-    float m_editorViewportHeight = 300.0f;
     // フレームの外で、描画先と評価器を用意する（作り直しは GPU 待機を伴う）。
     void PrepareEditorView();
     void SyncEditorPreviewStack(graph::GraphId target);
-    void DrawEditorViewport(float width);
+    void DrawEditorViewport(float width, float height);
+    // グラフエディタの左上の区画（「ビューポート」「チャンネル」のタブ）。
+    void DrawEditorViewArea(float width, float height);
+    // ビューポートに重ねるボタン（ライティング・表示・プレビュー中のノード）。
+    void DrawEditorViewportOverlay(const ImVec2& viewportMin, const ImVec2& viewportMax);
     // プレビュー用の評価が済んでいるか（撮影と遠隔操作の待ちに使う）。
     bool EditorPreviewSettled() const;
     graph::GraphId m_selectedGraphNode = 0;
@@ -889,6 +895,9 @@ private:
     } m_fly;
     // フライの入力。ビューポートの不可視ボタンの直後に呼ぶ。フライ中なら true。
     bool HandleFlyCamera(bool itemActive, bool enabled);
+    bool HandleFlyCamera(renderer::Camera& camera, FlyCamera& fly, float baseSpeed, bool itemActive, bool enabled);
+    // グラフエディタのビューポートのフライの状態。
+    FlyCamera m_editorFly;
     // フライの速さ（m/s、Shift を含まない）。地形の大きさから決める基準 × 倍率。
     float FlySpeed() const;
     // エディタで選ばれているノード全部。コピーはこれを見る

@@ -365,48 +365,53 @@ float Application::FlySpeed() const {
 // - ホイールで速さを変える（放しても覚えておく）。
 // 押してから動かさずに放したら右クリック（パスのメニューなど）として扱う（m_fly.flew が偽）。
 bool Application::HandleFlyCamera(bool itemActive, bool enabled) {
+    return HandleFlyCamera(m_renderer.GetCamera(), m_fly, FlySpeed() / std::max(m_fly.speedScale, 1e-6f), itemActive, enabled);
+}
+
+// カメラとフライの状態を指定する版（メインのビューポートとグラフエディタのビューポートで共通）。
+// baseSpeed は倍率を掛ける前の速さ（m/s）。
+bool Application::HandleFlyCamera(renderer::Camera& camera, FlyCamera& fly, float baseSpeed, bool itemActive, bool enabled) {
     const ImGuiIO& io = ImGui::GetIO();
-    renderer::Camera& camera = m_renderer.GetCamera();
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
-        m_fly.held = itemActive && enabled;
-        m_fly.active = false;
-        m_fly.flew = false;
-        m_fly.dragPixels = 0.0f;
+        fly.held = itemActive && enabled;
+        fly.active = false;
+        fly.flew = false;
+        fly.dragPixels = 0.0f;
         POINT cursor{};
-        if (m_fly.held && ::GetCursorPos(&cursor)) {
-            m_fly.anchorX = cursor.x;
-            m_fly.anchorY = cursor.y;
+        if (fly.held && ::GetCursorPos(&cursor)) {
+            fly.anchorX = cursor.x;
+            fly.anchorY = cursor.y;
         }
     }
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Right) || !enabled) {
-        m_fly.held = false;
-        m_fly.active = false;
+        fly.held = false;
+        fly.active = false;
         return false;
     }
-    if (!m_fly.held) return false;
+    if (!fly.held) return false;
 
     // 見回す量。フライになった後は Win32 のカーソルの位置で測り、押した位置へ戻す。
     float dx = io.MouseDelta.x, dy = io.MouseDelta.y;
     const ImGuiKey moveKeys[] = {ImGuiKey_W, ImGuiKey_A, ImGuiKey_S, ImGuiKey_D, ImGuiKey_Q, ImGuiKey_E};
     bool anyKey = false;
     for (const ImGuiKey key : moveKeys) anyKey |= ImGui::IsKeyDown(key);
-    if (!m_fly.active) {
-        m_fly.dragPixels += std::abs(dx) + std::abs(dy);
+    if (!fly.active) {
+        fly.dragPixels += std::abs(dx) + std::abs(dy);
         // 少し動かすか移動のキーを押したらフライ。それまでは右クリックの候補。
-        if (m_fly.dragPixels > 3.0f || anyKey) {
-            m_fly.active = true;
-            m_fly.flew = true;
+        if (fly.dragPixels > 3.0f || anyKey) {
+            fly.active = true;
+            fly.flew = true;
         } else {
             return false;
         }
     } else {
         POINT cursor{};
         if (::GetCursorPos(&cursor)) {
-            dx = static_cast<float>(cursor.x - m_fly.anchorX);
-            dy = static_cast<float>(cursor.y - m_fly.anchorY);
+            dx = static_cast<float>(cursor.x - fly.anchorX);
+            dy = static_cast<float>(cursor.y - fly.anchorY);
         }
     }
-    ::SetCursorPos(m_fly.anchorX, m_fly.anchorY);
+    ::SetCursorPos(fly.anchorX, fly.anchorY);
     ImGui::SetMouseCursor(ImGuiMouseCursor_None);
 
     // 見回す。0.003 rad / px（Alt + 左ドラッグの軌道より少し遅い）。
@@ -414,8 +419,8 @@ bool Application::HandleFlyCamera(bool itemActive, bool enabled) {
 
     // 速さ。ホイールで 1 刻み 1.25 倍（0.01〜100 倍）。
     if (io.MouseWheel != 0.0f) {
-        m_fly.speedScale = std::clamp(m_fly.speedScale * std::pow(1.25f, io.MouseWheel), 0.01f, 100.0f);
-        m_fly.speedShownUntil = ImGui::GetTime() + 1.5;
+        fly.speedScale = std::clamp(fly.speedScale * std::pow(1.25f, io.MouseWheel), 0.01f, 100.0f);
+        fly.speedShownUntil = ImGui::GetTime() + 1.5;
     }
 
     // 移動。前は見ている向き（上下も含む）、右は水平、上下はワールドの Y。
@@ -434,7 +439,7 @@ bool Application::HandleFlyCamera(bool itemActive, bool enabled) {
         DirectX::XMFLOAT3 move{basis.forward.x * forward + rx * right, basis.forward.y * forward + up,
                                basis.forward.z * forward + rz * right};
         const float length = std::sqrt(move.x * move.x + move.y * move.y + move.z * move.z);
-        const float step = FlySpeed() * (io.KeyShift ? 4.0f : 1.0f) * io.DeltaTime / std::max(length, 1e-5f);
+        const float step = baseSpeed * fly.speedScale * (io.KeyShift ? 4.0f : 1.0f) * io.DeltaTime / std::max(length, 1e-5f);
         camera.Translate(DirectX::XMFLOAT3{move.x * step, move.y * step, move.z * step});
     }
     return true;

@@ -346,6 +346,12 @@ public:
                           const compositor::MaterialEvaluator& evaluator, bool maskPreview,
                           float planeSize = 0.0f, float displacementScale = 0.0f);
     Camera& EditorCamera() { return m_editorCamera; }
+    // グラフエディタのビューポートのライティング。シーンの時刻や天気に左右されずにアセットを見るため、
+    // 既定はシーンと切り離す。Scene はメインのビューポートと同じ太陽・空。
+    enum class EditorLighting { Studio, Flat, Scene };
+    EditorLighting& EditorLightingMode() { return m_editorLighting; }
+    // グラフエディタのビューポートの表示モード（メインのビューポートとは別に持つ）。
+    DebugView& EditorDebug() { return m_editorDebugView; }
     bool HasEditorOutput() const { return m_editorView.output.IsValid(); }
     D3D12_GPU_DESCRIPTOR_HANDLE EditorOutputHandle() const { return m_editorView.output.srv.gpu; }
     uint32_t EditorWidth() const { return m_editorView.width; }
@@ -471,6 +477,8 @@ private:
     LightSettings ComputeAtmosphericLight() const;
     // ライトから見たビュー×投影。プレビューの被写体を囲む平行投影。
     DirectX::XMMATRIX LightViewProjection() const;
+    // 向き（サーフェスから光源へ）を指定する版。
+    DirectX::XMMATRIX LightViewProjection(const DirectX::XMFLOAT3& direction) const;
     void ReleaseTargets(rhi::Device& device);
     // 自動露出の測光。シーンカラーのヒストグラムから EV100 を求め、読み戻しバッファへ写す。
     void MeterExposure(rhi::Device& device, rhi::PipelineCache& pipelineCache, ID3D12GraphicsCommandList* commandList);
@@ -590,6 +598,8 @@ private:
     };
     ViewTargets m_editorView;
     Camera m_editorCamera;
+    EditorLighting m_editorLighting = EditorLighting::Studio;
+    DebugView m_editorDebugView = DebugView::Shaded;
     // Render が最後に組んだ地形の定数（MeshConstants）の写し。RenderEditorView がビューごとの値だけ差し替える。
     std::vector<uint8_t> m_sceneConstants;
     bool m_holdEvaluation = false;
