@@ -714,7 +714,7 @@ bool Device::CheckDeviceRemoved() {
     return true;
 }
 
-void Device::EndFrame(bool vsync) {
+void Device::EndFrame(bool vsync, const std::function<void()>& afterSubmit) {
     if (!m_frameOpen) {
         return;
     }
@@ -748,6 +748,10 @@ void Device::EndFrame(bool vsync) {
     ID3D12CommandList* lists[] = {m_commandList.Get()};
     m_commandQueue->ExecuteCommandLists(1, lists);
     m_frameTimestampPending[m_frameIndex] = true;
+
+    if (afterSubmit) {
+        afterSubmit();
+    }
 
     const UINT syncInterval = vsync ? 1u : 0u;
     const UINT presentFlags = (!vsync && m_allowTearing) ? DXGI_PRESENT_ALLOW_TEARING : 0u;

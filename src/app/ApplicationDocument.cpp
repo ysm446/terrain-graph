@@ -261,6 +261,8 @@ void Application::SweepPaintMasks() {
 
     collectNodes(m_graph.Nodes());
     if (m_componentPreview >= 0) collectNodes(m_previewOriginalGraph.Nodes());
+    for (const DocumentSnapshot& snapshot : m_previewOriginalUndo.UndoStack()) collectNodes(snapshot.graphNodes);
+    for (const DocumentSnapshot& snapshot : m_previewOriginalUndo.RedoStack()) collectNodes(snapshot.graphNodes);
     collectNodes(m_committed.graphNodes);
     for (const DocumentSnapshot& snapshot : m_undoHistory.UndoStack()) {
         collectNodes(snapshot.graphNodes);

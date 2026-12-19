@@ -30,7 +30,9 @@ compositor::MaterialLayer* Application::CurrentPaintLayer() {
     }
 
     // 選択中ノードのレイヤーがペイントの対象。
+    // 単独で開いた地形はメインのビューポートに出ていないので、そこでは塗らない。
     graph::Node* node = m_graph.FindMutableNode(m_selectedGraphNode);
+    if (node != nullptr && node->component == 0 && DetachedTerrain()) return nullptr;
     auto* settings =
         (node != nullptr) ? std::get_if<graph::LayerNodeSettings>(&node->settings) : nullptr;
     compositor::MaterialLayer* layer = (settings != nullptr) ? &settings->layer : nullptr;
@@ -801,7 +803,7 @@ void Application::DrawHeightGuide(const ImVec2& viewportMin, const ImVec2& viewp
     const float scale = m_renderer.DisplacementScale();
     // 地形の実寸を持つノード（Heightmap）があれば、その最低標高で高さを標高にする。
     // 無ければ底からの高さ（最低標高 0 と同じ）。
-    const graph::TerrainScale* terrainScale = m_graph.FindChainScale(m_previewGraphNode);
+    const graph::TerrainScale* terrainScale = SceneGraph().FindChainScale(DetachedTerrain() ? 0 : m_previewGraphNode);
     const float baseElevation = terrainScale != nullptr ? terrainScale->baseElevationMeters : 0.0f;
 
     // 実寸の書式。地形の大きさ（数百 m〜数 km）は桁区切りの整数、素材の大きさ（数 m 以下）は小数。

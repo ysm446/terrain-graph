@@ -255,9 +255,10 @@ json Tools() {
                 {"full", {{"type", "boolean"}, {"description", "全ノードを入れる"}}}}),
         true);
     add("screenshot",
-        "画面を撮って画像で返す。target: viewport（UI なしの 3D ビュー、既定）か window（UI 込みのウィンドウ全体）。"
+        "画面を撮って画像で返す。target: viewport（UI なしの 3D ビュー、既定。シーン全体で、常に出力ノードの結果）、"
+        "window（UI 込みのウィンドウ全体）、editor（グラフエディタのビューポート。select の preview で選んだノードまでの地形）。"
         "既定では評価が落ち着くまで待ってから撮る。見る場所は set_camera で決める。",
-        Schema({{"target", {{"type", "string"}, {"enum", {"viewport", "window"}}}},
+        Schema({{"target", {{"type", "string"}, {"enum", {"viewport", "window", "editor"}}}},
                 {"max_size", {{"type", "integer"}, {"description", "viewport の長辺の上限 px（既定 1600、0 で原寸）"}}},
                 {"wait", {{"type", "boolean"}, {"description", "評価が落ち着くまで待つ（既定 true）"}}},
                 {"timeout_seconds", {{"type", "number"}}},
@@ -298,6 +299,12 @@ json Tools() {
         "シーンを保存する（Ctrl+S と同じ。ファイルを上書きする）。**使う人が保存を頼んだときだけ使う。**"
         "まだ保存先の無いシーンは保存できない。",
         Schema(), false);
+    add("open_graph",
+        "地形グラフ / 雲グラフのアセット（.tgterrain / .tgcloud）をグラフエディタで開く（アセットブラウザのダブルクリックと同じ）。"
+        "シーンに置いていない地形グラフは単独で開き、シーンには反映されない（get_status の previewingGraph に出る。"
+        "screenshot の editor で見る）。シーンに置いてあるグラフを開けば、シーンの編集へ戻る。"
+        "単独で開いたグラフに未保存の編集があると、別のグラフは開けない。",
+        Schema({{"path", {{"type", "string"}, {"description", "アセットの絶対パス"}}}}, json::array({"path"})), false);
     add("list_assets", "読み込み済みのマテリアル・モデル・テクスチャ（id・名前・パス）。ノードの設定では参照をこの id で書く。",
         Schema({{"kind", {{"type", "string"}, {"enum", {"all", "material", "model", "texture"}}}}}), true);
     add("get_log", "アプリのログ（ステータスバーに流れる通知）。since より後の通し番号のものだけ。",

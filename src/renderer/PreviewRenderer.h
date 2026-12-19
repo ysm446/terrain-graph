@@ -330,6 +330,30 @@ public:
 
     Camera& GetCamera() { return m_camera; }
     const Camera& GetCamera() const { return m_camera; }
+
+    // --- グラフエディタのビュー --------------------------------------------
+    // グラフエディタ（別ウィンドウ）に出す、地形だけの 2 つ目のビュー。カメラと描画先を別に持ち、
+    // 渡された評価器の合成結果（プレビュー中のノードまで）を貼る。雲・大気の合成・配置モデル・
+    // 道路メッシュ・雪煙・被写界深度は描かない。光・露出・表示モードは本体のビューと同じ。
+    // 描画先の作り直し。**フレームの外で呼ぶこと。**
+    bool ResizeEditorView(rhi::Device& device, uint32_t width, uint32_t height);
+    void ReleaseEditorView(rhi::Device& device);
+    // planeSize が正なら、地形の実寸（一辺と標高差。m）をその値で描く（シーンの地形とは別のグラフを見るとき）。
+    // **Render の後に呼ぶこと**（Render が組んだ定数を写して使う）。シーン全域の影のテクスチャを
+    // 地形だけで描き直すので、そのフレームで影を読むほかの描画より後に置く。
+    void RenderEditorView(rhi::Device& device, rhi::PipelineCache& pipelineCache,
+                          ID3D12GraphicsCommandList* commandList,
+                          const compositor::MaterialEvaluator& evaluator, bool maskPreview,
+                          float planeSize = 0.0f, float displacementScale = 0.0f);
+    Camera& EditorCamera() { return m_editorCamera; }
+    bool HasEditorOutput() const { return m_editorView.output.IsValid(); }
+    D3D12_GPU_DESCRIPTOR_HANDLE EditorOutputHandle() const { return m_editorView.output.srv.gpu; }
+    uint32_t EditorWidth() const { return m_editorView.width; }
+    uint32_t EditorHeight() const { return m_editorView.height; }
+    bool SaveEditorOutputToPng(rhi::Device& device, const std::filesystem::path& path, uint32_t maxSize = 0);
+    // 本体の評価を新しく始めるのを待たせる（グラフエディタのプレビューの評価を先に通すため）。
+    // 走っている評価の受け取りは止めない。
+    void SetEvaluationHold(bool hold) { m_holdEvaluation = hold; }
     CameraBookmarks& GetCameraBookmarks() { return m_cameraBookmarks; }
     const CameraBookmarks& GetCameraBookmarks() const { return m_cameraBookmarks; }
     ExposureSettings& Exposure() { return m_exposure; }
@@ -558,6 +582,17 @@ private:
 
     uint32_t m_width = 0;
     uint32_t m_height = 0;
+
+    // グラフエディタのビュー（地形だけの 2 つ目のビュー）。
+    struct ViewTargets {
+        rhi::GpuTexture sceneColor, materialUv, depth, output;
+        uint32_t width = 0, height = 0;
+    };
+    ViewTargets m_editorView;
+    Camera m_editorCamera;
+    // Render が最後に組んだ地形の定数（MeshConstants）の写し。RenderEditorView がビューごとの値だけ差し替える。
+    std::vector<uint8_t> m_sceneConstants;
+    bool m_holdEvaluation = false;
 };
 
 }  // namespace tg::renderer

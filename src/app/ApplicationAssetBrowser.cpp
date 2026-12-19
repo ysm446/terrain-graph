@@ -823,14 +823,17 @@ void Application::ProcessAssetWork() {
         else if (ext == ".tgterrain" || ext == ".tgcloud") {
             const int component = ext == ".tgcloud" ? 1 : 0;
             const char* name = component ? ui::Tr("雲グラフ", "cloud graph") : ui::Tr("地形グラフ", "terrain graph");
+            // 一時プレビュー中でも、未保存の編集が無ければ黙って終えてから進む（警告は中で出す）。
+            // シーンの部品が元へ戻るので、配置済みかどうかを見る前に済ませる。
+            const bool canProceed = LeaveCleanComponentPreview();
             bool placed = false;
             if (m_sceneComponents.is_array()) for (const auto& entry : m_sceneComponents) {
                 std::error_code error;
                 if (fs::equivalent(path, m_workspace.Resolve(entry.value("asset", nlohmann::json::object())), error)) placed = true;
             }
-            if (m_componentPreview >= 0) TG_LOG_WARN(ui::Tr("先にプレビュー中の編集を保存または終了してください", "Save or finish the edit being previewed first"));
+            if (!canProceed) {}
             else if (!m_sceneComponents.is_array()) TG_LOG_WARN(ui::Tr("先にシーンを部品へ分離してください", "Split the scene into components first"));
-            else if (placed) { m_editComponent = -1; OpenComponentEditor(component); }
+            else if (placed) { m_editComponent = -1; OpenComponentEditor(component); ShowGraphEditor(); }
             else {
                 RefreshSceneDirty();
                 if (m_sceneDirty & (component ? kDirtyCloud : kDirtyTerrain)) {
@@ -839,7 +842,7 @@ void Application::ProcessAssetWork() {
                 } else if (!io::LoadSharedAsset(m_workspace, path, m_device, m_pipelineCache, refs)) {
                     TG_LOG_ERROR(ui::Tr("%sを開けませんでした: %s", "Could not open the %s: %s"), name, ToUtf8Display(path).c_str());
                 } else {
-                    m_editComponent = -1; OpenComponentEditor(component);
+                    m_editComponent = -1; OpenComponentEditor(component); ShowGraphEditor();
                     m_compiledGraphRevision = 0; m_graphStack.MarkDirty();
                     for (auto& slot : m_cloudMasks) slot.graphRevision = 0;
                     // 別のグラフになるので履歴は捨てる。配置したグラフはファイルから読んだままなので
@@ -857,7 +860,13 @@ void Application::ProcessAssetWork() {
         const auto path = m_pendingAssetOpen; m_pendingAssetOpen.clear();
         const auto ext = Extension(path);
         if (ext == ".tgterrain" || ext == ".tgcloud") {
-            if (m_componentPreview >= 0) { TG_LOG_WARN(ui::Tr("先にプレビュー中の編集を保存または終了してください", "Save or finish the edit being previewed first")); return; }
+            // いまプレビュー中のアセットなら、グラフエディタを前に出すだけ。別のアセットなら、
+            // 未保存の編集が無いかぎりプレビューを終えて開き直す（開くたびに終了ボタンを押させない）。
+            if (m_componentPreview >= 0) {
+                std::error_code same;
+                if (fs::equivalent(path, m_componentPreviewPath, same)) { ShowGraphEditor(); return; }
+                if (!LeaveCleanComponentPreview()) return;
+            }
             const int component = ext == ".tgcloud" ? 1 : 0;
             bool placed = false;
             if (m_sceneComponents.is_array()) for (const auto& entry : m_sceneComponents) {
@@ -874,10 +883,15 @@ void Application::ProcessAssetWork() {
                 m_componentPreview = component; m_componentPreviewPath = path;
                 m_previewSavedFingerprint = io::FingerprintScene(refs);
                 RefreshSceneDirty();
+                // シーンのアンドゥ履歴は控えておき、閉じたら戻す（開いている間の履歴は開いたグラフのもの）。
+                m_previewOriginalUndo = std::move(m_undoHistory);
                 m_undoHistory.Clear(); m_committed = CaptureDocument();
+                if (m_editorPreview) { m_editorPreview->sources.clear(); m_editorPreview->graphRevision = 0; }
+                m_editorCameraFramePending = component == 0;
             }
-            m_editComponent = -1; OpenComponentEditor(component);
-            m_compiledGraphRevision = 0; m_graphStack.MarkDirty();
+            m_editComponent = -1; OpenComponentEditor(component); ShowGraphEditor();
+            // 単独で開いた地形はエディタの評価器だけが評価する。本体（シーン）は評価し直さない。
+            if (!DetachedTerrain()) { m_compiledGraphRevision = 0; m_graphStack.MarkDirty(); }
             for (auto& slot : m_cloudMasks) slot.graphRevision = 0;
             return;
         }

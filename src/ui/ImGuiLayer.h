@@ -36,6 +36,9 @@ public:
 
     void BeginFrame();
     void EndFrame(ID3D12GraphicsCommandList* commandList);
+    // メインウィンドウの外へ出したパネル（OS の別ウィンドウ）を描く。EndFrame の後、
+    // メインのコマンドリストを投入してから Present の前に呼ぶ（Device::EndFrame の afterSubmit）。
+    void RenderPlatformWindows();
 
     // Window のメッセージフックから呼ぶ。true ならウィンドウ側では処理しない。
     bool HandleMessage(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);

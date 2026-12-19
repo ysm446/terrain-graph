@@ -405,6 +405,7 @@ void PreviewRenderer::Shutdown(rhi::Device& device) {
     m_atmosphere.Shutdown(device);
     m_plane.Release(device);
     ReleaseTargets(device);
+    ReleaseEditorView(device);
     device.DeferRelease(m_meterHistogram);
     device.DeferRelease(m_meterResult);
     device.DeferRelease(m_meterReadback);
@@ -808,8 +809,11 @@ void PreviewRenderer::Render(rhi::Device& device, rhi::PipelineCache& pipelineCa
 
     // レイヤースタックに変更があれば評価を投入し、終わった評価があれば結果を受け取る。
     // 評価はコンピュートキューで走るので、このフレームは前回の結果を描く。
-    m_evaluator.Update(device, pipelineCache, commandList, stack, textures, materials,
-                       paintMasks);
+    // グラフエディタのプレビューの評価を先に通す間は、新しい評価を始めない（結果の受け取りは続ける）。
+    if (!(m_holdEvaluation && m_evaluator.Textures().IsValid() && m_evaluator.WillRecordEvaluation(stack))) {
+        m_evaluator.Update(device, pipelineCache, commandList, stack, textures, materials,
+                           paintMasks);
+    }
 
     rhi::GraphicsPipelineDesc meshPipelineDesc;
     meshPipelineDesc.shaderPath = L"MeshPbr.hlsl";
@@ -1085,6 +1089,9 @@ void PreviewRenderer::Render(rhi::Device& device, rhi::PipelineCache& pipelineCa
     }
     std::memcpy(cb.cpu, &constants, sizeof(constants));
     constants.debugView = sceneDebugView;
+    // グラフエディタのビューが、同じ光・水面・表示の設定で描けるように写しておく。
+    m_sceneConstants.resize(sizeof(constants));
+    std::memcpy(m_sceneConstants.data(), &constants, sizeof(constants));
 
     commandList->SetGraphicsRootSignature(pipelineCache.GlobalRootSignature());
     commandList->SetPipelineState(meshPipeline);
@@ -1319,6 +1326,297 @@ void PreviewRenderer::Render(rhi::Device& device, rhi::PipelineCache& pipelineCa
 
     // ImGui から SRV として読むため、ピクセルシェーダ可視の状態へ移す。
     TransitionIfNeeded(commandList, m_output, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+}
+
+// --- グラフエディタのビュー ------------------------------------------------
+
+void PreviewRenderer::ReleaseEditorView(rhi::Device& device) {
+    rhi::GpuTexture* targets[] = {&m_editorView.sceneColor, &m_editorView.materialUv, &m_editorView.depth,
+                                  &m_editorView.output};
+    for (rhi::GpuTexture* target : targets) {
+        if (target->IsValid()) device.DeferRelease(*target);
+    }
+    m_editorView.width = 0;
+    m_editorView.height = 0;
+}
+
+bool PreviewRenderer::SaveEditorOutputToPng(rhi::Device& device, const std::filesystem::path& path, uint32_t maxSize) {
+    return m_editorView.output.IsValid() && rhi::SaveTextureToPng(device, m_editorView.output, path, maxSize);
+}
+
+bool PreviewRenderer::ResizeEditorView(rhi::Device& device, uint32_t width, uint32_t height) {
+    if (width == 0 || height == 0) return false;
+    if (width == m_editorView.width && height == m_editorView.height) return true;
+    ReleaseEditorView(device);
+
+    // 形式と初期状態は本体のビュー（Resize）と同じ。パイプラインを共有するため。
+    rhi::TextureDesc colorDesc;
+    colorDesc.width = width;
+    colorDesc.height = height;
+    colorDesc.format = kSceneColorFormat;
+    colorDesc.allowRenderTarget = true;
+    colorDesc.createSrv = true;
+    colorDesc.initialState = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    colorDesc.debugName = L"EditorSceneColor";
+
+    rhi::TextureDesc materialUvDesc = colorDesc;
+    materialUvDesc.format = kMaterialUvFormat;
+    materialUvDesc.clearColor[3] = 0.0f;
+    materialUvDesc.debugName = L"EditorMaterialUv";
+
+    rhi::TextureDesc depthDesc;
+    depthDesc.width = width;
+    depthDesc.height = height;
+    depthDesc.format = DXGI_FORMAT_R32_TYPELESS;
+    depthDesc.dsvFormat = kDepthFormat;
+    depthDesc.srvFormat = DXGI_FORMAT_R32_FLOAT;
+    depthDesc.allowDepthStencil = true;
+    depthDesc.createSrv = true;
+    depthDesc.clearDepth = 1.0f;
+    depthDesc.initialState = D3D12_RESOURCE_STATE_DEPTH_WRITE;
+    depthDesc.debugName = L"EditorSceneDepth";
+
+    rhi::TextureDesc outputDesc;
+    outputDesc.width = width;
+    outputDesc.height = height;
+    outputDesc.format = kOutputFormat;
+    outputDesc.allowUnorderedAccess = true;
+    outputDesc.allowRenderTarget = true;
+    outputDesc.createSrv = true;
+    outputDesc.initialState = D3D12_RESOURCE_STATE_UNORDERED_ACCESS;
+    outputDesc.debugName = L"EditorOutput";
+
+    if (!device.Allocator().CreateTexture2D(colorDesc, m_editorView.sceneColor) ||
+        !device.Allocator().CreateTexture2D(materialUvDesc, m_editorView.materialUv) ||
+        !device.Allocator().CreateTexture2D(depthDesc, m_editorView.depth) ||
+        !device.Allocator().CreateTexture2D(outputDesc, m_editorView.output)) {
+        ReleaseEditorView(device);
+        return false;
+    }
+
+    // RTV 付きの出力は、最初に Discard で初期化する（本体のビューと同じ理由）。
+    // 最初のフレームから ImGui が読めるよう、読み出しの状態で渡す。
+    device.ExecuteImmediate([&](ID3D12GraphicsCommandList* commandList) {
+        PIXBeginEvent(commandList, PIX_COLOR(120, 180, 255), "EditorViewResizeInit");
+        TransitionIfNeeded(commandList, m_editorView.output, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        commandList->ClearRenderTargetView(m_editorView.output.rtv.cpu, black, 0, nullptr);
+        TransitionIfNeeded(commandList, m_editorView.output, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        PIXEndEvent(commandList);
+    });
+
+    m_editorView.width = width;
+    m_editorView.height = height;
+    m_editorCamera.SetViewportSize(width, height);
+    return true;
+}
+
+void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& pipelineCache,
+                                       ID3D12GraphicsCommandList* commandList,
+                                       const compositor::MaterialEvaluator& evaluator, bool maskPreview,
+                                       float planeSize, float displacementScale) {
+    // 別の実寸で描くときは、この関数の間だけ地形の大きさを差し替える（包む球と影の範囲が従う）。
+    struct ScaleRestore {
+        float& plane; float& displacement; float planeValue, displacementValue;
+        ~ScaleRestore() { plane = planeValue; displacement = displacementValue; }
+    } scaleRestore{m_planeSize, m_displacementScale, m_planeSize, m_displacementScale};
+    const bool ownScale = planeSize > 0.0f;
+    if (ownScale) {
+        m_planeSize = planeSize;
+        m_displacementScale = displacementScale;
+    }
+    ViewTargets& target = m_editorView;
+    const Mesh& mesh = m_plane;
+    if (!target.sceneColor.IsValid() || !target.output.IsValid() || !mesh.IsValid() ||
+        m_sceneConstants.size() != sizeof(MeshConstants)) {
+        return;
+    }
+
+    rhi::GraphicsPipelineDesc meshPipelineDesc;
+    meshPipelineDesc.shaderPath = L"MeshPbr.hlsl";
+    meshPipelineDesc.vertexEntry = L"VsMain";
+    meshPipelineDesc.pixelEntry = L"PsMain";
+    meshPipelineDesc.rtvFormat = kSceneColorFormat;
+    meshPipelineDesc.rtvFormat1 = kMaterialUvFormat;
+    meshPipelineDesc.dsvFormat = kDepthFormat;
+    meshPipelineDesc.layout = rhi::VertexLayout::MeshStandard;
+    meshPipelineDesc.cullMode = D3D12_CULL_MODE_BACK;
+    // **テセレーションは使わない。** 影はシーン全域の 1 枚をライトから描くので、カメラの視錐台で
+    // パッチが間引かれない。分割量はカメラからの見え方で決まるため、カメラの後ろや近くのパッチが
+    // 軒並み最大の分割になり、GPU が応答しなくなる（デバイスが失われる）。影と本描画で形を揃えるため、
+    // 本描画も素のメッシュ（頂点でのディスプレイスメント）で描く。
+    const bool useTessellation = false;
+    if (m_debugView == DebugView::Wireframe) meshPipelineDesc.fillMode = D3D12_FILL_MODE_WIREFRAME;
+    ID3D12PipelineState* meshPipeline = pipelineCache.GetGraphics(meshPipelineDesc);
+    ID3D12PipelineState* tonemapPipeline = pipelineCache.GetCompute(L"TonemapPass.hlsl", L"CsMain");
+    if (meshPipeline == nullptr || tonemapPipeline == nullptr) return;
+
+    m_editorCamera.SetSceneRadius(BoundingRadius());
+    const XMMATRIX view = m_editorCamera.ViewMatrix();
+    const XMMATRIX viewProjection = XMMatrixMultiply(view, m_editorCamera.ProjectionMatrix());
+
+    // 光・水面・環境・表示モードは本体のビューが組んだ値のまま。ビューと合成結果だけ差し替える。
+    MeshConstants constants;
+    std::memcpy(&constants, m_sceneConstants.data(), sizeof(constants));
+    XMStoreFloat4x4(&constants.viewProjection, viewProjection);
+    XMStoreFloat4x4(&constants.view, view);
+    XMStoreFloat4x4(&constants.tessellationViewProjection, viewProjection);
+    constants.cameraPosition = m_editorCamera.Position();
+    constants.viewportSize[0] = static_cast<float>(target.width);
+    constants.viewportSize[1] = static_cast<float>(target.height);
+    // 地形だけを見るビューなので、雲の影は落とさない。
+    constants.atmosphere.clouds = 0;
+    if (ownScale) {
+        const float planeScale = m_planeSize / kPlaneMeshSize;
+        const XMMATRIX model = XMMatrixScaling(planeScale, 1.0f, planeScale);
+        XMStoreFloat4x4(&constants.model, model);
+        XMStoreFloat4x4(&constants.normalMatrix, XMMatrixTranspose(XMMatrixInverse(nullptr, model)));
+        constants.terrainSizeMeters = m_planeSize;
+        constants.displacementScale = m_displacementScale;
+    }
+
+    const compositor::MaterialTextureSet& materialTextures = evaluator.Textures();
+    const bool useMaterial = m_useMaterialTextures && materialTextures.IsValid();
+    constants.useMaterialTextures = useMaterial ? 1u : 0u;
+    constants.materialBaseColorIndex = materialTextures.baseColor.SrvIndex();
+    constants.materialNormalIndex = materialTextures.normal.SrvIndex();
+    constants.materialSurfaceIndex = materialTextures.surface.SrvIndex();
+    constants.materialHeightIndex = materialTextures.height.SrvIndex();
+    constants.materialWaterIndex = materialTextures.water.SrvIndex();
+    constants.materialFlowIndex = materialTextures.flow.SrvIndex();
+    // 近景マテリアルの表は本体の評価器のもの。別の評価器の結果には当てない。
+    if (&evaluator != &m_evaluator) constants.nearFadeEnd = 0.0f;
+    constants.maskPreviewHatch = (m_maskSaturationHatch && maskPreview) ? 1u : 0u;
+
+    // --- 影 ----------------------------------------------------------------
+    // カスケードは本体のカメラに合わせてあるので使わない。シーン全域の 1 枚を、このビューの
+    // 合成結果を押し出した地形で描き直す（本体のビューはこのフレームではもう読まない）。
+    constants.shadowCascadeCount = 0;
+    std::fill_n(constants.cascadeShadowIndices, kShadowCascadeCount, kNoShadowIndex);
+    constants.shadowIndex = kNoShadowIndex;
+    if (m_shadowEnabled && m_shadowMap.IsValid() && m_showTerrain) {
+        rhi::GraphicsPipelineDesc shadowPipelineDesc;
+        shadowPipelineDesc.shaderPath = L"MeshPbr.hlsl";
+        shadowPipelineDesc.vertexEntry = L"VsMain";
+        shadowPipelineDesc.dsvFormat = kShadowDsvFormat;
+        shadowPipelineDesc.layout = rhi::VertexLayout::MeshStandard;
+        shadowPipelineDesc.cullMode = D3D12_CULL_MODE_NONE;
+        ID3D12PipelineState* shadowPipeline = pipelineCache.GetGraphics(shadowPipelineDesc);
+        const auto shadowCb = device.Upload().Allocate(sizeof(MeshConstants), 256);
+        if (shadowPipeline != nullptr && shadowCb.IsValid()) {
+            const uint32_t shadowResolution = std::max(m_shadowResolutionApplied, 8u);
+            XMStoreFloat4x4(&constants.lightViewProjection, LightViewProjection());
+            MeshConstants shadowConstants = constants;
+            shadowConstants.viewProjection = constants.lightViewProjection;
+            std::memcpy(shadowCb.cpu, &shadowConstants, sizeof(shadowConstants));
+
+            PIXBeginEvent(commandList, PIX_COLOR(220, 200, 120), "EditorViewShadow");
+            TransitionIfNeeded(commandList, m_shadowMap, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+            const D3D12_CPU_DESCRIPTOR_HANDLE shadowDsv = m_shadowMap.dsv.cpu;
+            commandList->OMSetRenderTargets(0, nullptr, FALSE, &shadowDsv);
+            commandList->ClearDepthStencilView(shadowDsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+            const auto shadowViewport = CD3DX12_VIEWPORT(0.0f, 0.0f, static_cast<float>(shadowResolution),
+                                                         static_cast<float>(shadowResolution));
+            const auto shadowScissor = CD3DX12_RECT(0, 0, static_cast<LONG>(shadowResolution),
+                                                    static_cast<LONG>(shadowResolution));
+            commandList->RSSetViewports(1, &shadowViewport);
+            commandList->RSSetScissorRects(1, &shadowScissor);
+            commandList->SetGraphicsRootSignature(pipelineCache.GlobalRootSignature());
+            commandList->SetPipelineState(shadowPipeline);
+            commandList->SetGraphicsRootConstantBufferView(1, shadowCb.gpuAddress);
+            mesh.Draw(commandList, useTessellation);
+            TransitionIfNeeded(commandList, m_shadowMap,
+                               D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |
+                               D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+            PIXEndEvent(commandList);
+            constants.shadowIndex = m_shadowMap.SrvIndex();
+        }
+    }
+
+    // --- 地形 --------------------------------------------------------------
+    PIXBeginEvent(commandList, PIX_COLOR(80, 200, 120), "EditorViewScene");
+    TransitionIfNeeded(commandList, target.sceneColor, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    TransitionIfNeeded(commandList, target.materialUv, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    TransitionIfNeeded(commandList, target.depth, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    const D3D12_CPU_DESCRIPTOR_HANDLE rtv = target.sceneColor.rtv.cpu;
+    const D3D12_CPU_DESCRIPTOR_HANDLE dsv = target.depth.dsv.cpu;
+    const D3D12_CPU_DESCRIPTOR_HANDLE meshRtvs[] = {rtv, target.materialUv.rtv.cpu};
+    commandList->OMSetRenderTargets(_countof(meshRtvs), meshRtvs, FALSE, &dsv);
+    const float clearColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    const float clearUv[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    commandList->ClearRenderTargetView(rtv, clearColor, 0, nullptr);
+    commandList->ClearRenderTargetView(target.materialUv.rtv.cpu, clearUv, 0, nullptr);
+    commandList->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, nullptr);
+    const auto viewport = CD3DX12_VIEWPORT(0.0f, 0.0f, static_cast<float>(target.width),
+                                           static_cast<float>(target.height));
+    const auto scissor = CD3DX12_RECT(0, 0, static_cast<LONG>(target.width), static_cast<LONG>(target.height));
+    commandList->RSSetViewports(1, &viewport);
+    commandList->RSSetScissorRects(1, &scissor);
+
+    const rhi::UploadAllocation cb = device.Upload().Allocate(sizeof(MeshConstants), 256);
+    if (cb.IsValid() && m_showTerrain) {
+        std::memcpy(cb.cpu, &constants, sizeof(constants));
+        commandList->SetGraphicsRootSignature(pipelineCache.GlobalRootSignature());
+        commandList->SetPipelineState(meshPipeline);
+        commandList->SetGraphicsRootConstantBufferView(1, cb.gpuAddress);
+        mesh.Draw(commandList, useTessellation);
+    }
+    PIXEndEvent(commandList);
+
+    // --- 背景 --------------------------------------------------------------
+    // 大気の合成は通さない。照明に使っている環境（ぼかしたもの）を背景に置き、光の向きと色の手掛かりにする。
+    const Environment& environment = GetEnvironment();
+    if (environment.IsReady() && IsShadedView(m_debugView)) {
+        rhi::GraphicsPipelineDesc skyboxPipelineDesc;
+        skyboxPipelineDesc.shaderPath = L"Skybox.hlsl";
+        skyboxPipelineDesc.vertexEntry = L"VsMain";
+        skyboxPipelineDesc.pixelEntry = L"PsMain";
+        skyboxPipelineDesc.rtvFormat = kSceneColorFormat;
+        skyboxPipelineDesc.dsvFormat = kDepthFormat;
+        skyboxPipelineDesc.layout = rhi::VertexLayout::None;
+        skyboxPipelineDesc.cullMode = D3D12_CULL_MODE_NONE;
+        skyboxPipelineDesc.depthTest = true;
+        skyboxPipelineDesc.depthWrite = false;
+        ID3D12PipelineState* skyboxPipeline = pipelineCache.GetGraphics(skyboxPipelineDesc);
+        const rhi::UploadAllocation skyboxCb = device.Upload().Allocate(sizeof(SkyboxConstants), 256);
+        if (skyboxPipeline != nullptr && skyboxCb.IsValid()) {
+            PIXBeginEvent(commandList, PIX_COLOR(120, 160, 220), "EditorViewBackground");
+            commandList->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+            SkyboxConstants skyboxConstants = {};
+            XMStoreFloat4x4(&skyboxConstants.inverseViewProjection, XMMatrixInverse(nullptr, viewProjection));
+            skyboxConstants.cameraPosition = m_editorCamera.Position();
+            skyboxConstants.intensity = EnvironmentIntensity();
+            skyboxConstants.environmentIndex = environment.PrefilteredSrvIndex();
+            skyboxConstants.mipLevel = std::min(
+                kSkyboxBlurMip, static_cast<float>(environment.PrefilteredMipCount() - 1));
+            std::memcpy(skyboxCb.cpu, &skyboxConstants, sizeof(skyboxConstants));
+            commandList->SetGraphicsRootSignature(pipelineCache.GlobalRootSignature());
+            commandList->SetPipelineState(skyboxPipeline);
+            commandList->SetGraphicsRootConstantBufferView(1, skyboxCb.gpuAddress);
+            commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            commandList->IASetVertexBuffers(0, 0, nullptr);
+            commandList->IASetIndexBuffer(nullptr);
+            commandList->DrawInstanced(3, 1, 0, 0);
+            PIXEndEvent(commandList);
+        }
+    }
+
+    // --- トーンマップ ------------------------------------------------------
+    PIXBeginEvent(commandList, PIX_COLOR(200, 120, 80), "EditorViewTonemap");
+    TransitionIfNeeded(commandList, target.sceneColor, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    TransitionIfNeeded(commandList, target.output, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+    const TonemapConstants tonemapConstants{
+        target.sceneColor.SrvIndex(), target.output.UavIndex(),
+        target.width,                 target.height,
+        m_exposure.Exposure(),        static_cast<uint32_t>(m_tonemap),
+        IsShadedView(m_debugView) ? 0u : 1u};
+    commandList->SetComputeRootSignature(pipelineCache.GlobalRootSignature());
+    commandList->SetPipelineState(tonemapPipeline);
+    commandList->SetComputeRoot32BitConstants(0, sizeof(tonemapConstants) / sizeof(uint32_t),
+                                              &tonemapConstants, 0);
+    commandList->Dispatch(rhi::DispatchCount(target.width), rhi::DispatchCount(target.height), 1);
+    TransitionIfNeeded(commandList, target.output, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    PIXEndEvent(commandList);
 }
 
 // ハイトの範囲の枠（height 0 / 0.5 / 1 の位置）。

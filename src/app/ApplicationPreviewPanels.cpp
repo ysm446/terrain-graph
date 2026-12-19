@@ -48,7 +48,8 @@ void Application::DrawMaterialPanel() {
             // **グラフに Heightmap ノードがあるときは、その実寸に従う。**
             // 地形の大きさは見え方の設定ではなく読み込んだデータの性質なので、
             // 決める場所はノード側の 1 か所だけにする。
-            const bool scaleFromGraph = (m_graph.FindChainScale(m_previewGraphNode) != nullptr);
+            const graph::GraphId scenePreviewNode = DetachedTerrain() ? 0 : m_previewGraphNode;
+            const bool scaleFromGraph = (SceneGraph().FindChainScale(scenePreviewNode) != nullptr);
             if (!scaleFromGraph) {
                 ui::PropertyFloat(ui::Tr("平面のサイズ", "Plane Size"), &m_renderer.PlaneSize(), 0.5f, 32768.0f,
                                   defaults.planeSize,
@@ -69,7 +70,7 @@ void Application::DrawMaterialPanel() {
                     // 同じ値を 2 か所から編集できると、どちらが効くのか分からなくなる。
                     ui::PropertyValue(ui::Tr("平面のサイズ", "Plane Size"), "%.1f m", m_renderer.PlaneSize());
                     ui::PropertyValue(ui::Tr("変位量", "Displacement"), "%.1f m", m_renderer.DisplacementScale());
-                    if (const graph::TerrainScale* scale = m_graph.FindChainScale(m_previewGraphNode)) {
+                    if (const graph::TerrainScale* scale = SceneGraph().FindChainScale(scenePreviewNode)) {
                         ui::PropertyValue(ui::Tr("最低標高", "Base Elevation"), "%.1f m", scale->baseElevationMeters);
                     }
                 } else {

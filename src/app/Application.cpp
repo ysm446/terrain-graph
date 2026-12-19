@@ -232,6 +232,7 @@ void Application::Shutdown() {
     DestroyGraphEditor();
     DestroyReferenceViewer();
     for (auto& slot : m_cloudMasks) if (slot.evaluator.Resolution() != 0) slot.evaluator.Destroy(m_device);
+    if (m_editorPreview) { m_editorPreview->evaluator.Destroy(m_device); m_editorPreview.reset(); }
     m_paintMasks.Destroy(m_device);
     for (auto& [id, preview] : m_modelPreviews) preview->Destroy(m_device);
     m_modelPreviews.clear();
@@ -450,7 +451,9 @@ int Application::Run() {
         ProcessSelectedAssetSave();
         ProcessModelWork();
         // 経路探索用の地形（Path ノードの Base）の焼き直しも GPU 待機を伴うため、フレームの外で。
-        ProcessPendingPathRoutes();
+        // シーンに置いていない地形を単独で開いている間は、シーン側の処理（経路・配置・道路・水・雪煙）を
+        // 止める。m_graph の地形は開いたアセットのもので、シーンは開く前のまま描き続ける。
+        if (!DetachedTerrain()) ProcessPendingPathRoutes();
         // 遠隔操作。読み込みや保存の要求の後に回す（それらの終わりを待つ要求があるため）。
         UpdateRemoteServer();
         ProcessRemoteJobs(RemotePhase::BeforeFrame);
@@ -498,8 +501,10 @@ int Application::Run() {
         const graph::CompiledCloud& compiledCloud = CompiledCloudNow();
         if (!PrepareCloudMask(m_cloudMasks[0], compiledCloud.maskNode, compiledCloud.layer ? compiledCloud.maskPin : 0)) return 1;
         if (!PrepareCloudMask(m_cloudMasks[1], compiledCloud.typeMaskNode, compiledCloud.weather ? compiledCloud.typeMaskPin : 0)) return 1;
-        PrepareSnowPlumes();
-        PrepareWater();
+        if (!DetachedTerrain()) {
+            PrepareSnowPlumes();
+            PrepareWater();
+        }
         renderer::AtmosphereSettings cloudSettings = m_renderer.AtmosphericSettings();
         if (compiledCloud.hasOutput) {
             const auto& cloud = compiledCloud.cloud;
@@ -609,15 +614,19 @@ int Application::Run() {
             m_requestedViewportHeight != m_renderer.Height()) {
             m_renderer.Resize(m_device, m_requestedViewportWidth, m_requestedViewportHeight);
         }
+        // グラフエディタのビューポートの描画先と評価器も、フレームの外で用意する。
+        PrepareEditorView();
 
         m_imgui.BeginFrame();
         ApplyCelestialSettings();
         DrawUi();
         SyncGraphStack();
-        SyncOutputDisplay();
-        PrepareModelScatters();
-        PrepareRoadBaseTerrain();
-        PrepareRoadMeshes();
+        if (!DetachedTerrain()) {
+            SyncOutputDisplay();
+            PrepareModelScatters();
+            PrepareRoadBaseTerrain();
+            PrepareRoadMeshes();
+        }
 
         ID3D12GraphicsCommandList* commandList =
             m_device.BeginFrame(m_settings.Display().clearColor);
@@ -656,6 +665,7 @@ int Application::Run() {
         const compositor::PaintContext paintContext =
             m_renderer.PrepareUvBufferForRead(commandList);
         if (!m_renderer.Evaluator().IsEvaluating() &&
+            !(m_editorPreview && m_editorPreview->evaluator.IsEvaluating()) &&
             m_paintMasks.Process(m_device, m_pipelineCache, commandList, paintContext)) {
             // マスクの中身が変わったので合成をやり直す。
             m_graphStack.MarkDirty();
@@ -695,6 +705,23 @@ int Application::Run() {
                 break;
             }
         }
+        // グラフエディタのプレビュー（途中のノードまで）。**本体より先に通す**（見ているノードの結果を
+        // 早く出すため）。本体が走っている間は始めず、こちらが始まる・走っている間は本体の新しい評価を待たせる。
+        bool editorPreviewBusy = false;
+        if (EditorPreviewActive()) {
+            EditorPreviewSlot& preview = *m_editorPreview;
+            const bool willRecord = preview.evaluator.WillRecordEvaluation(preview.stack);
+            const bool blocked = willRecord && (mainEvaluator.IsEvaluating() || activePointSlot != nullptr ||
+                                                activeRoadBaseSlot != nullptr);
+            if (!blocked) {
+                preview.evaluator.Update(m_device, m_pipelineCache, commandList, preview.stack, m_textureLibrary,
+                                         m_materialLibrary, m_paintMasks);
+                if (willRecord) pointEvaluationBlocked = true;
+            }
+            editorPreviewBusy = willRecord || preview.evaluator.IsEvaluating() ||
+                                preview.evaluator.HasPendingPostprocess() || !preview.Current();
+        }
+        m_renderer.SetEvaluationHold(editorPreviewBusy);
         for (auto& [id, slot] : m_modelPoints) {
             if (slot->evaluator.WillRecordEvaluation(slot->stack)) {
                 if (pointEvaluationBlocked || activeRoadBaseSlot != nullptr ||
@@ -763,16 +790,33 @@ int Application::Run() {
                                m_renderer.Exposure().Exposure(), m_renderer.Tonemap());
         }
 
+        // グラフエディタのビューポート。シーン全域の影を描き直すので、影を読むほかの描画の後に置く。
+        // プレビューの評価がまだ無い間（と、出力を見ているとき）は本体の結果を貼る。
+        if (m_showGraphEditor && m_editorViewVisible && m_renderer.HasEditorOutput()) {
+            const bool ownResult = EditorPreviewActive() && m_editorPreview->evaluator.Textures().IsValid();
+            // 単独で開いた地形は、結果が出るまで何も描かない（シーンの地形を代わりに出さない）。
+            // 実寸もそのグラフのものを渡す。
+            const bool detached = DetachedTerrain();
+            if (ownResult || !detached) {
+                m_renderer.RenderEditorView(m_device, m_pipelineCache, commandList,
+                                            ownResult ? m_editorPreview->evaluator : m_renderer.Evaluator(),
+                                            ownResult && m_editorMaskPreview,
+                                            ownResult && detached ? m_editorPreview->planeSize : 0.0f,
+                                            ownResult && detached ? m_editorPreview->heightMeters : 0.0f);
+            }
+        }
+
         // レンダラがターゲットを差し替えているので、ImGui を描く前に戻す。
         m_device.BindBackBuffer(commandList);
         // フレームの途中で GPU のデバイスが失われていたら ImGui を描かない（フォントのテクスチャの更新が
         // 作れなかったバッファに触って落ちる）。理由と DRED は CheckDeviceRemoved が記録する。
-        if (m_device.CheckDeviceRemoved()) ImGui::EndFrame();
+        const bool deviceRemoved = m_device.CheckDeviceRemoved();
+        if (deviceRemoved) ImGui::EndFrame();
         else m_imgui.EndFrame(commandList);
 
         // UI 込みの書き出しは、バックバッファが描き終わったこのフレームで写す。
         // **合成の評価は非同期なので、走っている最中は撮らない**（前回の絵が写る）。
-        const bool evaluationIdle = !m_renderer.Evaluator().IsEvaluating() &&
+        const bool evaluationIdle = !m_renderer.Evaluator().IsEvaluating() && EditorPreviewSettled() &&
             m_cloudMasks[0].Idle() && m_cloudMasks[1].Idle() &&
             std::all_of(m_snowPlumeMasks.begin(), m_snowPlumeMasks.end(),
                         [](const auto& entry) { return entry.second->mask.Idle(); });
@@ -786,7 +830,11 @@ int Application::Run() {
             RequestScreenshot(m_unscaledScreenshot.stage == UnscaledScreenshotStage::Restoring);
         }
 
-        m_device.EndFrame(m_options.benchmarkFrames == 0 && m_settings.Display().vsync);
+        // メインウィンドウの外へ出したパネル（グラフエディタなど）は、メインのコマンドリストを
+        // 投入した後に描く。ImGui を描かなかったフレーム（デバイス消失）では描かない。
+        m_device.EndFrame(m_options.benchmarkFrames == 0 && m_settings.Display().vsync, [&] {
+            if (!deviceRemoved) m_imgui.RenderPlatformWindows();
+        });
 
         // デバッグレイヤーが溜めた検証エラーをログ（とステータスバー）へ流す。
         // 汲まないとデバッガを繋がない限り誰の目にも触れない。
@@ -1060,6 +1108,8 @@ void Application::DrawUi() {
             ImGui::SetItemTooltip("%s", ui::Tr("アセットが入っている枠を、同じ枠のタブ（グラフなど）ごと畳む",
                                          "Collapse the frame holding Assets, together with the other tabs in it (such as Graph)"));
             ImGui::Separator();
+            if (ImGui::MenuItem(ui::Tr("グラフエディタ", "Graph Editor"), nullptr, &m_showGraphEditor) && m_showGraphEditor)
+                m_graphEditorFocus = true;
             ImGui::MenuItem(ui::Tr("マテリアルプレビュー", "Material Preview"), nullptr, &m_showMaterialSphere);
             ImGui::MenuItem(ui::Tr("モデルプレビュー", "Model Preview"), nullptr, &m_showModelPreview);
             ImGui::MenuItem(ui::Tr("テクスチャプレビュー", "Texture Preview"), nullptr, &m_showTexturePreview);
@@ -1079,7 +1129,7 @@ void Application::DrawUi() {
     // ドックスペースの ID には版を付ける。**パネルを増減したら版を上げること。**
     // ID が変われば ini に配置が無い状態になり、既定レイアウトが組み直される。
     // 上げないと、新しいパネルがどこにも入らず浮いたままになる。
-    const ImGuiID dockspaceId = ImGui::GetID("TerrainGraphDockSpace_v21");
+    const ImGuiID dockspaceId = ImGui::GetID("TerrainGraphDockSpace_v22");
 
     // ステータスバーもメニューバーと同じく、先に作って作業領域を狭めておく。
     DrawStatusBar();
@@ -1104,9 +1154,31 @@ void Application::DrawUi() {
     if (!HiddenWithAssetBand("###Channels")) DrawChannelPreviewPanel();
     // タブが重なる枠では、**最初に submit したパネルが前面のタブになり、
     // タブは submit した順に並ぶ**（ini に配置が無いとき）。
-    // 作業の起点はグラフなので、右カラムの他のパネルより先に描く。
     if (!HiddenWithAssetBand("###SceneHierarchy")) DrawSceneHierarchy();
-    if (!HiddenWithAssetBand("###Graph")) DrawGraphPanel();
+    // グラフエディタは別ウィンドウ。開発用の撮影では、グラフを見る指定があるときだけ最初から開く。
+    if (m_frameCounter <= 1 && Headless() &&
+        (m_options.selectNode != 0 || m_options.focusWindow == "Graph" || m_options.focusWindow == "GraphEditor")) {
+        m_showGraphEditor = true;
+    }
+    m_editorViewVisible = false;
+    if (m_showGraphEditor && !HiddenWithAssetBand("###GraphEditor")) DrawGraphPanel();
+    // グラフエディタを閉じたら、プレビューは出力へ戻す（メインのビューポートが途中のノードを出さないように）。
+    if (!m_showGraphEditor && m_previewGraphNode != 0) {
+        m_previewGraphNode = 0;
+        m_previewGraphPin = 0;
+    }
+    // 単独で開いた地形は、グラフエディタを閉じたら終える（シーンのグラフへ戻す）。未保存の編集が
+    // あるうちは閉じさせず、保存か破棄を選んでもらう。
+    if (!m_showGraphEditor && DetachedTerrain() && !Headless() && m_pendingPreviewFinish == 0) {
+        RefreshSceneDirty();
+        if (IsAssetDirty(m_componentPreviewPath)) {
+            ShowGraphEditor();
+            TG_LOG_WARN(ui::Tr("未保存の編集があります。「保存」か「破棄して閉じる」を選んでください",
+                               "There are unsaved edits. Choose Save or Discard & Close"));
+        } else {
+            m_pendingPreviewFinish = 2;
+        }
+    }
     // 下のパネルは畳める。出さなければドックノードが空になり、中央（ビューポート）が
     // その高さをもらう。ウィンドウはドック先を覚えているので、戻せば同じ所へ入る。
     if (m_settings.Display().showAssetBand) {
@@ -1131,12 +1203,11 @@ void Application::DrawUi() {
     DrawSettingsWindow();
     DrawExportWindow();
 
-    if (m_focusDefaultTabs > 0) {
-        --m_focusDefaultTabs;
-    }
-    // 開発用。既定のタブの前面指定（最初の数フレーム）が済んでから前面にする。
+    // 開発用。最初の数フレームでウィンドウが出そろってから前面にする。
     if (!m_options.focusWindow.empty() && m_frameCounter == 10) {
-        ImGui::SetWindowFocus(("###" + m_options.focusWindow).c_str());
+        // 「Graph」は、グラフのパネルが右カラムにあった頃の名前。グラフエディタを指す。
+        const std::string focusName = m_options.focusWindow == "Graph" ? "GraphEditor" : m_options.focusWindow;
+        ImGui::SetWindowFocus(("###" + focusName).c_str());
     }
 
     // 入力・ドラッグ中は作業用コピーだけを更新。フォーカスが外れたら一度反映する。
@@ -1243,21 +1314,16 @@ void Application::BuildDefaultLayout(ImGuiID dockspaceId) {
     ImGui::DockBuilderDockWindow("###Assets", bottom);
     // 右カラムへタブで重ねる。縦に積むと 1 枚あたりが短くなり、
     // どれもスクロールしないと全体が見えなくなる。
-    // **グラフは右カラムに置く。** 中央のタブにするとビューポートと排他になり、
-    // ノードを選んだ結果をプレビューで確かめられない。盤面は狭くなるが、
-    // 「繋ぎ替えて見た目を確かめる」の往復を優先する。
+    // **グラフはここに置かない。** メインウィンドウはシーン全体を見る場所で、グラフの編集は
+    // 別ウィンドウのグラフエディタ（DrawGraphPanel）で行う。
     ImGuiID hierarchy = 0;
     ImGui::DockBuilderSplitNode(right, ImGuiDir_Up, 0.22f, &hierarchy, &right);
     ImGui::DockBuilderDockWindow("###SceneHierarchy", hierarchy);
-    ImGui::DockBuilderDockWindow("###Graph", right);
     ImGui::DockBuilderDockWindow("###PreviewSettings", right);
     ImGui::DockBuilderDockWindow("###Lighting", right);
 
     ImGui::DockBuilderFinish(dockspaceId);
 
-    // 前面のタブは右カラムが「グラフ」。アセットの帯は先に描く「テクスチャ」。
-    // この時点ではまだウィンドウが無いので、実際の指定は各パネルの Begin 直前で行う。
-    m_focusDefaultTabs = 3;
 }
 
 void Application::PushStatus(LogLevel level, const char* text) {

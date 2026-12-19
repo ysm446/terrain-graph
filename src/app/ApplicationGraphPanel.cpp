@@ -521,9 +521,17 @@ void Application::SyncGraphStack() {
         m_previewGraphNode = 0;
         m_previewGraphPin = 0;
     }
+    // グラフエディタのビューポートが出ている間は、プレビューはそちらが受け持つ。
+    // 本体（メインのビューポート）はシーン全体なので、常に出力ノードのチェーンを描く。
+    m_editorViewSplit = m_showGraphEditor && m_editorViewVisible;
+    const graph::GraphId previewTarget = target;
+    if (m_editorViewSplit) target = 0;
+    const graph::GraphId targetPin = m_editorViewSplit ? 0 : m_previewGraphPin;
     // 地形の実寸はチェーンの根にある Heightmap ノードが持つ。
     // **読み込むときに一度決めたら、以後はプレビュー側で触らない。**
-    if (const graph::TerrainScale* scale = m_graph.FindChainScale(target)) {
+    // **シーンに置いていない地形を単独で開いている間は、本体（シーン）には何も渡さない。**
+    const bool detached = DetachedTerrain();
+    if (const graph::TerrainScale* scale = detached ? nullptr : m_graph.FindChainScale(target)) {
         m_renderer.PlaneSize() = scale->sizeMeters;
         m_renderer.DisplacementScale() = scale->heightMeters;
     }
@@ -531,32 +539,40 @@ void Application::SyncGraphStack() {
     // ノードが実寸を持たないときはプレビュー設定がジオメトリを決めるので、
     // そちらに合わせる（押し出した形と陰影の起伏を一致させる）。
     // レイヤー列が変わらなくても実寸だけ動くことがあるため、早期 return より前に置く。
-    m_graphStack.SetTerrainScale(m_renderer.PlaneSize(), m_renderer.DisplacementScale());
+    if (!detached) m_graphStack.SetTerrainScale(m_renderer.PlaneSize(), m_renderer.DisplacementScale());
 
     // 描画側は「いまマスクを見ているか」を知らないと斜線を引けない。毎フレーム写す。
-    m_renderer.MaskPreviewActive() = false;
-    if (const graph::Node* node = m_graph.FindNode(target); node != nullptr) {
+    bool maskPreview = false;
+    if (const graph::Node* node = m_graph.FindNode(previewTarget); node != nullptr) {
         for (const graph::Pin& pin : node->outputs) {
             const bool isPreviewed =
                 (pin.id == m_previewGraphPin) ||
                 (m_previewGraphPin == 0 && pin.id == node->outputs.front().id);
             if (isPreviewed && pin.valueType == graph::ValueType::Mask) {
-                m_renderer.MaskPreviewActive() = true;
+                maskPreview = true;
             }
         }
     }
+    m_editorMaskPreview = maskPreview;
+    if (detached) {
+        // 本体のスタックは開く前のまま。開いたグラフはエディタの評価器だけが評価する。
+        SyncEditorPreviewStack(previewTarget);
+        return;
+    }
+    m_renderer.MaskPreviewActive() = maskPreview && !m_editorViewSplit;
 
     if (m_compiledGraphRevision == m_graph.TerrainRevision() && m_compiledGraphTarget == target &&
-        m_compiledGraphTargetPin == m_previewGraphPin) {
+        m_compiledGraphTargetPin == targetPin) {
+        SyncEditorPreviewStack(previewTarget);
         return;
     }
     m_compiledGraphRevision = m_graph.TerrainRevision();
     m_compiledGraphTarget = target;
-    m_compiledGraphTargetPin = m_previewGraphPin;
+    m_compiledGraphTargetPin = targetPin;
     // 出力のチェーンを見ているときは、配置の点もこの評価で作る（元ごとに評価器を持たない）。
     // 途中のノードをプレビューしている間は、チェーンが途中で切れるので元ごとの評価器に任せる。
     graph::CompiledGraph compiled = (target != 0)
-                                        ? m_graph.CompileLayersTo(target, m_previewGraphPin)
+                                        ? m_graph.CompileLayersTo(target, targetPin)
                                         : m_graph.CompileLayersWithPoints();
     m_mainPointSources.clear();
     for (const compositor::MaterialLayer& layer : compiled.layers) {
@@ -576,12 +592,174 @@ void Application::SyncGraphStack() {
     while (m_graphMaskOpSources.size() > kKeepRevisions) {
         m_graphMaskOpSources.erase(m_graphMaskOpSources.begin());
     }
+    SyncEditorPreviewStack(previewTarget);
+}
+
+// グラフエディタのビューポート用に、プレビュー中のノードまでをコンパイルする。
+// 評価器は PrepareEditorView がフレームの外で作る（無ければ、次のフレームまで本体の結果を出す）。
+void Application::SyncEditorPreviewStack(graph::GraphId target) {
+    const bool detached = DetachedTerrain();
+    if (!m_editorPreview || (!detached && (!m_editorViewSplit || target == 0))) return;
+    EditorPreviewSlot& slot = *m_editorPreview;
+    // 地形の実寸。単独で開いたグラフは、自分の Heightmap ノードのものを使う（シーンの地形とは別）。
+    float planeSize = m_renderer.PlaneSize(), heightMeters = m_renderer.DisplacementScale();
+    if (const graph::TerrainScale* scale = detached ? m_graph.FindChainScale(target) : nullptr) {
+        planeSize = scale->sizeMeters;
+        heightMeters = scale->heightMeters;
+    }
+    slot.planeSize = planeSize;
+    slot.heightMeters = heightMeters;
+    slot.stack.SetTerrainScale(planeSize, heightMeters);
+    const bool recompile = slot.graphRevision != m_graph.TerrainRevision() || slot.target != target ||
+                           slot.pin != m_previewGraphPin || slot.detached != detached;
+    // グラフは同じでも、本体のスタックが汚れた（ペイント、画像の読み込みなど）なら評価し直す。
+    if (!recompile && slot.mainRevision != m_graphStack.Revision()) slot.stack.MarkDirty();
+    slot.mainRevision = m_graphStack.Revision();
+    if (!recompile) return;
+    slot.graphRevision = m_graph.TerrainRevision();
+    slot.target = target;
+    slot.pin = m_previewGraphPin;
+    slot.detached = detached;
+    graph::CompiledGraph compiled = target != 0 ? m_graph.CompileLayersTo(target, m_previewGraphPin)
+                                                : m_graph.CompileLayers();
+    slot.stack.Layers() = std::move(compiled.layers);
+    slot.stack.MaskOps() = std::move(compiled.maskOps);
+    slot.stack.MarkDirty();
+
+    constexpr size_t kKeepRevisions = 4;
+    GraphMaskOpSources sources;
+    sources.revision = slot.stack.Revision();
+    sources.ops = std::move(compiled.maskOpSources);
+    sources.layers = std::move(compiled.layerSources);
+    slot.sources.push_back(std::move(sources));
+    while (slot.sources.size() > kKeepRevisions) slot.sources.erase(slot.sources.begin());
+}
+
+bool Application::EditorPreviewActive() const {
+    if (!m_editorPreview || m_editorPreview->target != m_previewGraphNode) return false;
+    if (DetachedTerrain()) return m_editorPreview->detached;
+    return m_editorViewSplit && m_previewGraphNode != 0 && !m_editorPreview->detached;
+}
+
+bool Application::EditorPreviewSettled() const {
+    const bool detached = DetachedTerrain();
+    // 評価器はビューポートが見えている間だけ持つ。見えていなければ待つものは無い。
+    if (detached ? !(m_showGraphEditor && m_editorViewVisible) : (!m_editorViewSplit || m_previewGraphNode == 0)) return true;
+    if (!EditorPreviewActive()) return false;
+    const EditorPreviewSlot& slot = *m_editorPreview;
+    return !slot.evaluator.IsEvaluating() && !slot.evaluator.HasPendingPostprocess() && slot.Current();
+}
+
+// フレームの外で呼ぶ。グラフエディタのビューポートの描画先と、プレビュー用の評価器を用意する。
+void Application::PrepareEditorView() {
+    // m_editorViewVisible は前のフレームの DrawUi が立てたもの。
+    const bool visible = m_showGraphEditor && m_editorViewVisible;
+    if (visible && m_requestedEditorWidth > 0 && m_requestedEditorHeight > 0) {
+        if (m_requestedEditorWidth != m_renderer.EditorWidth() || m_requestedEditorHeight != m_renderer.EditorHeight()) {
+            m_renderer.ResizeEditorView(m_device, m_requestedEditorWidth, m_requestedEditorHeight);
+        }
+        if (!m_editorCameraInitialized) {
+            // 最初はメインのビューポートと同じ所から見る。以後は別々に動かす。
+            m_renderer.EditorCamera().SetState(m_renderer.GetCamera().State());
+            m_editorCameraInitialized = true;
+        }
+    } else if (!m_showGraphEditor && m_renderer.HasEditorOutput()) {
+        m_renderer.ReleaseEditorView(m_device);
+    }
+
+    // 途中のノードを見ている間と、シーンに置いていない地形を単独で開いている間だけ評価器を持つ
+    // （シーンの地形の出力を見ているときは本体の結果をそのまま貼る）。
+    // 解像度は本体に合わせるが、メモリを倍にしないよう 2048 までにする。
+    if (visible && m_editorCameraFramePending && m_editorPreview && m_editorPreview->detached &&
+        m_editorPreview->planeSize > 0.0f) {
+        // 単独で開いた地形は、シーンの地形と大きさが違うことがある。全体が入る所から見る。
+        // 向きはそのまま、地形の中心を斜め上から見下ろす。クリップ面は被写体の大きさから決め直す
+        // （メインの視点が固定のクリップ面を持っていると、離れた拍子に地形が丸ごと切れる）。
+        renderer::CameraState state = m_renderer.EditorCamera().State();
+        state.target = DirectX::XMFLOAT3{0.0f, 0.0f, 0.0f};
+        state.distance = m_editorPreview->planeSize * 0.9f + m_editorPreview->heightMeters * 0.5f;
+        state.pitch = 0.5f;
+        state.autoClip = true;
+        m_renderer.EditorCamera().SetState(state);
+        m_editorCameraFramePending = false;
+    }
+    if (visible && (m_previewGraphNode != 0 || DetachedTerrain())) {
+        const uint32_t resolution = std::min(m_renderer.MaterialResolution(), 2048u);
+        if (!m_editorPreview) {
+            m_editorPreview = std::make_unique<EditorPreviewSlot>();
+            if (!m_editorPreview->evaluator.Create(m_device, resolution, true)) {
+                TG_LOG_ERROR(ui::Tr("グラフエディタのプレビュー用の評価器を作れませんでした",
+                                    "Could not create the evaluator for the graph editor preview"));
+                m_editorPreview.reset();
+                return;
+            }
+            m_editorPreview->evaluator.SetMeshFootprints(&m_meshFootprints);
+        } else if (m_editorPreview->evaluator.Resolution() != resolution) {
+            m_editorPreview->evaluator.Resize(m_device, resolution);
+            m_editorPreview->evaluator.Invalidate();
+        }
+    } else if (m_editorPreview && !m_showGraphEditor) {
+        // グラフエディタを閉じたら手放す（Destroy は走っている評価を待つ）。
+        m_editorPreview->evaluator.Destroy(m_device);
+        m_editorPreview.reset();
+    }
+}
+
+// グラフエディタのビューポート。プレビュー中のノードまでの地形を、メインとは別のカメラで見る。
+void Application::DrawEditorViewport(float width) {
+    const float height = std::clamp(ui::Scaled(m_editorViewportHeight), ui::Scaled(120.0f),
+                                    std::max(ui::Scaled(120.0f), ImGui::GetContentRegionAvail().y * 0.6f));
+    const auto snap = [](float value) {
+        const int clamped = std::clamp(static_cast<int>(value), 64, 4096);
+        return static_cast<uint32_t>((clamped / 8) * 8);
+    };
+    m_requestedEditorWidth = snap(width);
+    m_requestedEditorHeight = snap(height);
+    m_editorViewVisible = true;
+
+    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const ImVec2 size(width, height);
+    ImGui::InvisibleButton("##editorViewport", size,
+                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle |
+                           ImGuiButtonFlags_MouseButtonRight);
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    if (m_renderer.HasEditorOutput()) {
+        drawList->AddImage(static_cast<ImTextureID>(m_renderer.EditorOutputHandle().ptr), origin,
+                           ImVec2(origin.x + size.x, origin.y + size.y));
+    }
+    // 操作はモデルプレビューと同じ（左ドラッグで回す、中ドラッグか Shift で平行移動、ホイールで寄る）。
+    renderer::Camera& camera = m_renderer.EditorCamera();
+    if (ImGui::IsItemActive()) {
+        const ImVec2 delta = ImGui::GetIO().MouseDelta;
+        constexpr float kOrbitRadiansPerPixel = 0.006f;
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Middle) || ImGui::IsMouseDown(ImGuiMouseButton_Right) ||
+            ImGui::GetIO().KeyShift) {
+            camera.Pan(delta.x, delta.y);
+        } else {
+            camera.Orbit(delta.x * kOrbitRadiansPerPixel, delta.y * kOrbitRadiansPerPixel);
+        }
+    }
+    if (ImGui::IsItemHovered()) {
+        const ImGuiIO& io = ImGui::GetIO();
+        if (io.MouseWheel != 0.0f) camera.Zoom(io.MouseWheel);
+        // ダブルクリックで、メインのビューポートと同じ視点に戻す。
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) camera.SetState(m_renderer.GetCamera().State());
+    }
+    // 評価が追いついていない間は、右上に印を出す。
+    if (!EditorPreviewSettled()) {
+        const char* text = ui::Tr("評価中…", "Evaluating…");
+        const ImVec2 textSize = ImGui::CalcTextSize(text);
+        const float pad = ui::Scaled(6.0f);
+        drawList->AddText(ImVec2(origin.x + size.x - textSize.x - pad, origin.y + pad),
+                          ImGui::GetColorU32(ImGuiCol_Text), text);
+    }
 }
 
 D3D12_GPU_DESCRIPTOR_HANDLE Application::GraphLayerThumbnail(graph::GraphId nodeId) const {
     const compositor::MaterialEvaluator& evaluator = m_renderer.Evaluator();
     const uint64_t revision = evaluator.EvaluatedRevision();
-    for (const GraphMaskOpSources& sources : m_graphMaskOpSources) {
+    // 単独で開いている間、本体の評価はシーンの（別の）グラフのもの。ノードの ID が重なるので引かない。
+    if (!DetachedTerrain()) for (const GraphMaskOpSources& sources : m_graphMaskOpSources) {
         if (sources.revision != revision) {
             continue;
         }
@@ -594,6 +772,17 @@ D3D12_GPU_DESCRIPTOR_HANDLE Application::GraphLayerThumbnail(graph::GraphId node
         }
         break;
     }
+    // 出力のチェーンに無いノードは、グラフエディタのプレビューの評価から引く。
+    if (m_editorPreview) {
+        const compositor::MaterialEvaluator& preview = m_editorPreview->evaluator;
+        for (const GraphMaskOpSources& sources : m_editorPreview->sources) {
+            if (sources.revision != preview.EvaluatedRevision()) continue;
+            for (size_t i = sources.layers.size(); i-- > 0;) {
+                if (sources.layers[i] == nodeId) return preview.LayerThumbnailHandle(i);
+            }
+            break;
+        }
+    }
     return D3D12_GPU_DESCRIPTOR_HANDLE{0};
 }
 
@@ -601,7 +790,7 @@ D3D12_GPU_DESCRIPTOR_HANDLE Application::GraphMaskThumbnail(graph::GraphId nodeI
                                                             size_t outputIndex) const {
     const compositor::MaterialEvaluator& evaluator = m_renderer.Evaluator();
     const uint64_t revision = evaluator.EvaluatedRevision();
-    for (const GraphMaskOpSources& sources : m_graphMaskOpSources) {
+    if (!DetachedTerrain()) for (const GraphMaskOpSources& sources : m_graphMaskOpSources) {
         if (sources.revision != revision) {
             continue;
         }
@@ -611,6 +800,17 @@ D3D12_GPU_DESCRIPTOR_HANDLE Application::GraphMaskThumbnail(graph::GraphId nodeI
             }
         }
         break;
+    }
+    if (m_editorPreview) {
+        const compositor::MaterialEvaluator& preview = m_editorPreview->evaluator;
+        for (const GraphMaskOpSources& sources : m_editorPreview->sources) {
+            if (sources.revision != preview.EvaluatedRevision()) continue;
+            for (size_t i = 0; i < sources.ops.size(); ++i) {
+                if (sources.ops[i].nodeId == nodeId && sources.ops[i].outputIndex == outputIndex)
+                    return preview.MaskOpThumbnailHandle(i);
+            }
+            break;
+        }
     }
     for (const auto& slot : m_cloudMasks) {
         if (!slot.pin || !slot.Ready()) continue;
@@ -2784,7 +2984,7 @@ void Application::DrawSceneHierarchy() {
         // 出口ノードの表示フラグで隠しているときは、目が開いていても見えない理由を添える。
         bool flagHidden = false;
         std::vector<const graph::Node*> outputs;
-        for (const graph::Node& node : m_graph.Nodes()) {
+        for (const graph::Node& node : SceneGraph().Nodes()) {
             if (node.component != component || !graph::IsDisplayOutputKind(node.kind)) continue;
             outputs.push_back(&node);
             flagHidden |= OutputHidden(node.id);
@@ -2806,15 +3006,17 @@ void Application::DrawSceneHierarchy() {
         bool& outputsOpen = m_hierarchyOutputsOpen[component ? 1 : 0];
         fold("##foldOutputs", outputs.empty() ? nullptr : &outputsOpen);
         std::filesystem::path placed;
-        if (components) for (const auto& entry : m_sceneComponents)
+        if (components) for (const auto& entry : SceneComponents())
             if (io::ProjectWorkspace::String(entry, "role") == (component ? "cloud" : "terrain"))
                 placed = m_workspace.Resolve(entry.value("asset", nlohmann::json::object()));
         if (row("##graphRow", placed,
                 component ? ui::Tr("雲グラフ", "Cloud Graph") : ui::Tr("地形グラフ", "Terrain Graph"),
                 m_editComponent == component, dirty,
                 ui::Tr("ダブルクリックで編集。右クリックで改名・新規作成・入れ替え",
-                       "Double-click to edit. Right-click to rename, create new, or replace")))
+                       "Double-click to edit. Right-click to rename, create new, or replace"))) {
             OpenComponentEditor(components ? component : -1);
+            ShowGraphEditor();
+        }
         // 新規作成と入れ替え。差し替える部品に未保存の編集があれば一時プレビューへ回る。
         if (components && ImGui::BeginPopupContextItem("componentMenu")) {
             renameMenuItem(placed);
@@ -2888,30 +3090,56 @@ void Application::DrawSceneHierarchy() {
 }
 
 void Application::DrawGraphPanel() {
-    // 既定レイアウトを組んだ直後は、右カラムの前面タブをこのパネルにする。
-    if (m_focusDefaultTabs > 0) {
+    // グラフエディタ。メインウィンドウ（シーン全体を見る場所）とは別の、OS のウィンドウとして出す。
+    const ImGuiViewport* mainViewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowSize(ImVec2(ui::Scaled(1280.0f), ui::Scaled(760.0f)), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos(ImVec2(mainViewport->Pos.x + ui::Scaled(120.0f), mainViewport->Pos.y + ui::Scaled(90.0f)),
+                            ImGuiCond_FirstUseEver);
+    if (!Headless()) {
+        // メインウィンドウに重なっていても別ウィンドウにする（別のモニタへ動かせる）。
+        // 撮影のときはメインのバックバッファに写るよう、メインウィンドウの中に描く。
+        ImGuiWindowClass windowClass;
+        windowClass.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
+        ImGui::SetNextWindowClass(&windowClass);
+    }
+    if (m_graphEditorFocus) {
         ImGui::SetNextWindowFocus();
+        m_graphEditorFocus = false;
     }
     // パネルの余白は取らない。グラフとプロパティを 1 本の線で区切り、繋がった 1 枚に見せる
     // （グラフのキャンバスがパネルの端まで届く）。文字や行を置く所だけ、元の余白ぶん字下げする。
     const ImVec2 panelPadding = ImGui::GetStyle().WindowPadding;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
-    const bool panelOpen = ImGui::Begin(ui::Tr("グラフ###Graph", "Graph###Graph"));
+    const bool panelOpen = ImGui::Begin(ui::Tr("グラフエディタ###GraphEditor", "Graph Editor###GraphEditor"),
+                                        &m_showGraphEditor, ImGuiWindowFlags_NoCollapse);
     ImGui::PopStyleVar();
     if (!panelOpen) {
         ImGui::End();
         return;
     }
+    // 別ウィンドウか、メインウィンドウの中（ドッキング中）かが変わったら記録する。
+    if (const bool separate = ImGui::GetWindowViewport() != mainViewport; separate != m_graphEditorSeparate) {
+        m_graphEditorSeparate = separate;
+        TG_LOG_INFO(separate ? ui::Tr("グラフエディタを別ウィンドウで表示しました", "Showing the graph editor in a separate window")
+                             : ui::Tr("グラフエディタをメインウィンドウの中に表示しました", "Showing the graph editor inside the main window"));
+    }
 
     if (m_componentPreview >= 0) {
         ImGui::Indent(panelPadding.x);
-        ui::HintText("%s", ui::Tr("未配置のアセットをシーン内で一時プレビュー中",
-                                  "Temporarily previewing an unplaced asset in the scene"));
+        if (DetachedTerrain())
+            ui::HintText("%s: %s%s", ui::Tr("シーンに置いていない地形グラフを編集中（シーンには反映されません）",
+                                            "Editing a terrain graph that is not placed in the scene (the scene is not affected)"),
+                         ToUtf8Display(m_componentPreviewPath.filename()).c_str(),
+                         IsAssetDirty(m_componentPreviewPath) ? ui::Tr("（未保存）", " (unsaved)") : "");
+        else
+            ui::HintText("%s", ui::Tr("未配置のアセットをシーン内で一時プレビュー中",
+                                      "Temporarily previewing an unplaced asset in the scene"));
         if (ui::Button(ui::Tr("保存", "Save"))) RequestSaveProject(false);
         ImGui::SameLine();
         if (ui::Button(ui::Tr("元を保存して配置", "Save and Place"), ui::kWideButtonWidth)) m_pendingPreviewFinish = 1;
         ImGui::SameLine();
-        if (ui::Button(ui::Tr("破棄して戻る", "Discard & Return"), ui::kWideButtonWidth)) m_pendingPreviewFinish = 2;
+        if (ui::Button(DetachedTerrain() ? ui::Tr("破棄して閉じる", "Discard & Close") : ui::Tr("破棄して戻る", "Discard & Return"),
+                       ui::kWideButtonWidth)) m_pendingPreviewFinish = 2;
         ImGui::Unindent(panelPadding.x);
     }
     if (m_sceneComponents.is_array()) {
@@ -3002,6 +3230,11 @@ void Application::DrawGraphPanel() {
     // 地はプレビュー設定などのウィンドウと同じ（WindowBg）にする（ユーザー指定 2026-11-24）。
     // 子領域の既定（ChildBg）だと一段明るく、ほかのプロパティの窓と色が揃わない。
     // 色は BeginChild の時点で読まれるので、すぐ戻す（中の子領域は既定の色のまま）。
+    // プロパティの上に、プレビューのビューポートを置く（プロパティと一緒にはスクロールさせない）。
+    ImGui::BeginGroup();
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+    DrawEditorViewport(ImGui::GetContentRegionAvail().x);
+    ImGui::PopStyleVar();
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, panelPadding);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_WindowBg));
     ImGui::BeginChild("graphPropertyPane", ImVec2(0.0f, 0.0f), ImGuiChildFlags_AlwaysUseWindowPadding);
@@ -3099,6 +3332,7 @@ void Application::DrawGraphPanel() {
     }
     DrawNodeProperties(selected);
     ImGui::EndChild();
+    ImGui::EndGroup();
 
     ImGui::End();
 }

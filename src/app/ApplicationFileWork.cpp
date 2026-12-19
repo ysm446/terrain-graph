@@ -82,8 +82,15 @@ void Application::RequestComponentSave(int item) {
 void Application::RefreshSceneDirty() {
     io::ProjectRefs refs{m_textureLibrary, m_materialLibrary, m_paintMasks,
                          m_skyLibrary,     m_renderer,       m_graph, &m_models, &m_sceneComponents, -1, &m_sceneAtmosphere};
-    const io::SceneFingerprint now = io::FingerprintScene(refs);
+    io::SceneFingerprint now = io::FingerprintScene(refs);
     m_currentFingerprint = now;
+    if (DetachedTerrain()) {
+        // 単独で開いている地形はシーンの外。シーンの未保存の印は、控えてある元のグラフと部品で決める
+        // （開いたアセットの未保存は IsAssetDirty が m_currentFingerprint から見る）。
+        io::ProjectRefs original{m_textureLibrary, m_materialLibrary, m_paintMasks, m_skyLibrary, m_renderer,
+                                 m_previewOriginalGraph, &m_models, &m_previewOriginalComponents, -1, &m_sceneAtmosphere};
+        now = io::FingerprintScene(original);
+    }
     unsigned dirty = 0;
     if (now.terrain != m_savedFingerprint.terrain || (m_paintDirty & 1u)) dirty |= kDirtyTerrain;
     if (now.cloud != m_savedFingerprint.cloud || (m_paintDirty & 2u)) dirty |= kDirtyCloud;
@@ -360,13 +367,24 @@ void Application::FinishComponentPreview(bool place) {
             return;
         }
     }
-    if (!place) { m_graph = std::move(m_previewOriginalGraph); m_sceneComponents = m_previewOriginalComponents; }
+    if (!place) {
+        // 版は戻さない（開いていたグラフの版で控えた結果を、元のグラフが同じ版になったときに使い回さないため）。
+        const uint64_t revision = m_graph.Revision(), terrainRevision = m_graph.TerrainRevision();
+        m_graph = std::move(m_previewOriginalGraph); m_sceneComponents = m_previewOriginalComponents;
+        m_graph.AdvanceRevisionsPast(revision, terrainRevision);
+    }
     m_previewOriginalGraph = graph::NodeGraph{}; m_previewOriginalComponents = nullptr;
     m_hiddenOutputs.clear();
     m_referenceOutputs.clear();
     const int previewed = m_componentPreview;
     m_componentPreview = -1; m_componentPreviewPath.clear();
     m_undoHistory.Clear(); m_documentDirty = false; m_committed = CaptureDocument();
+    // 破棄して戻したときは、開く前のシーンのアンドゥ履歴も戻す。
+    if (!place) m_undoHistory = std::move(m_previewOriginalUndo);
+    m_previewOriginalUndo.Clear();
+    // エディタの評価器が持っている結果は、開いていたグラフのもの。サムネイルに使い回さない。
+    if (m_editorPreview) { m_editorPreview->sources.clear(); m_editorPreview->graphRevision = 0; m_editorPreview->detached = false; }
+    m_previewGraphNode = 0; m_previewGraphPin = 0;
     // 配置したグラフはファイルから読んだままなので保存済み。シーン本体は参照が変わるので未保存になる。
     // 破棄して戻したときは、元グラフの未保存の編集をそのまま未保存として扱う。
     if (place) MarkSceneSaved(previewed == 1 ? kDirtyCloud : kDirtyTerrain);
@@ -379,11 +397,25 @@ void Application::FinishComponentPreview(bool place) {
     m_editComponent = -1; OpenComponentEditor(component);
 }
 
+bool Application::LeaveCleanComponentPreview() {
+    if (m_componentPreview < 0) return true;
+    RefreshSceneDirty();
+    if (IsAssetDirty(m_componentPreviewPath)) {
+        ShowGraphEditor();  // 保存・破棄のボタンはグラフエディタにある
+        TG_LOG_WARN(ui::Tr("プレビュー中のグラフに未保存の編集があります。グラフエディタで保存するか破棄してください",
+                           "The previewed graph has unsaved edits. Save or discard them in the Graph Editor"));
+        return false;
+    }
+    FinishComponentPreview(false);
+    return m_componentPreview < 0;
+}
+
 void Application::ResetProject() {
     m_savedAssetStates.clear(); m_assetStates.clear();
     m_selectedAssets.clear(); m_pendingSelectedAssetSave.clear();
     m_componentPreview = -1; m_componentPreviewPath.clear();
     m_previewOriginalGraph = graph::NodeGraph{}; m_previewOriginalComponents = nullptr;
+    m_previewOriginalUndo.Clear();
     m_sceneComponents = nlohmann::json::array();
     m_sceneAtmosphere = nullptr;
     m_editComponent = 0;
@@ -458,6 +490,9 @@ void Application::UpdateWindowTitle() {
 
 void Application::ProcessPendingFileWork() {
     if (m_pendingPreviewFinish) { FinishComponentPreview(m_pendingPreviewFinish == 1); m_pendingPreviewFinish = 0; }
+    // 別のシーンやルートを開くときは、未保存の編集が無いかぎり単独の編集を黙って終える。
+    if (m_componentPreview >= 0 && (!m_pendingRoot.empty() || !m_pendingProjectOpen.empty() || m_pendingProjectNew))
+        LeaveCleanComponentPreview();
     if (m_componentPreview >= 0 && (!m_pendingRoot.empty() || !m_pendingProjectOpen.empty() || m_pendingProjectNew)) {
         m_pendingRoot.clear(); m_pendingProjectOpen.clear(); m_pendingProjectNew = false; m_pendingSceneCreate.clear();
         TG_LOG_WARN(ui::Tr("先にグラフの一時プレビューを終了してください", "Finish the temporary graph preview first"));
@@ -608,6 +643,8 @@ void Application::ProcessPendingFileWork() {
         // 変更の無い部品は書き直さない。共有アセットへの余計な上書きとバックアップを避ける。
         RefreshSceneDirty();
         refs.componentWrite = static_cast<int>(m_sceneDirty & (kDirtyTerrain | kDirtyCloud | kDirtyAtmosphere));
+        // 単独で開いている地形は、シーンの未保存の印に映らない。そのグラフだけを書く。
+        if (DetachedTerrain()) refs.componentWrite = io::kWriteTerrain;
         if (io::SaveProject(path, m_device, refs, &m_workspace)) {
             if (m_componentPreview >= 0) {
                 m_assetRefresh = true;

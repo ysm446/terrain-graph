@@ -422,6 +422,7 @@ std::string RemoteJobLabel(const std::string& method, const json& params) {
     if (method == "redo") return ui::Tr("やり直す", "Redo");
     if (method == "save_scene") return ui::Tr("シーンを保存", "Saving scene");
     if (method == "list_assets") return ui::Tr("アセットの一覧を読む", "Listing assets");
+    if (method == "open_graph") return ui::Tr("グラフを開く", "Opening graph");
     if (method == "get_log") return ui::Tr("ログを読む", "Reading log");
     return method;
 }
@@ -504,6 +505,18 @@ bool RemoteCommands::Step(Job& job, Phase phase) {
     if (method == "get_graph") return once([&](std::string& error) { return Graph(job.params, error); });
     if (method == "list_node_kinds") return once([&](std::string&) { return NodeKinds(job.params); });
     if (method == "list_assets") return once([&](std::string&) { return Assets(job.params); });
+    // アセットブラウザのダブルクリックと同じ入口。読み込みは次のフレームの前に行われる。
+    if (method == "open_graph") return once([&](std::string& error) {
+        const std::filesystem::path path = FromUtf8(job.params.value("path", std::string{}));
+        const auto ext = path.extension();
+        std::error_code exists;
+        if ((ext != L".tgterrain" && ext != L".tgcloud") || !std::filesystem::exists(path, exists)) {
+            error = "path には、ある .tgterrain か .tgcloud の絶対パスを渡してください";
+            return json::object();
+        }
+        m_app.m_pendingAssetOpen = path;
+        return json{{"requested", ToUtf8Portable(path)}};
+    });
     if (method == "get_log") return once([&](std::string&) { return Log(job.params); });
     if (method == "get_camera") return once([&](std::string& error) { return Camera(job.params, false, error); });
     if (method == "set_camera") return once([&](std::string& error) { return Camera(job.params, true, error); });
@@ -1079,6 +1092,12 @@ bool RemoteCommands::ApplyOps(Job& job) {
     }
     if (context.arrangeAll) app.m_pendingGraphArrange = true;
     else if (context.arrangeOverlaps) app.m_pendingGraphSpread = true;
+    // 選択・並べ直し・新しいノードの置き場所は、グラフエディタが描くときに処理する。
+    // 閉じていたら開く（前面には出さない）。
+    if (!context.selects.empty() || context.arrangeAll || context.arrangeOverlaps ||
+        app.m_graphNodesToPlace.size() > savedToPlace) {
+        app.m_showGraphEditor = true;
+    }
     if (context.changed) {
         TG_LOG_INFO(ui::Tr("遠隔操作: %zu 個の操作を実行しました（Ctrl+Z で戻せる）", "Remote control: applied %zu operations (Ctrl+Z to undo)"),
                     ops->size());
@@ -1797,10 +1816,13 @@ bool RemoteCommands::Screenshot(Job& job, Phase phase) {
         if (phase != Phase::BeforeFrame) return false;
         const std::string target = StringOf(job.params, "target").value_or("viewport");
         const auto path = StringOf(job.params, "path");
-        if (target != "viewport" && target != "window") {
-            job.error = "target は \"viewport\"（UI なしの描画結果）か \"window\"（UI 込みのウィンドウ全体）";
+        if (target != "viewport" && target != "window" && target != "editor") {
+            job.error = "target は \"viewport\"（UI なしの描画結果）、\"window\"（UI 込みのウィンドウ全体）、"
+                        "\"editor\"（グラフエディタのビューポート。プレビュー中のノード）のどれか";
             return true;
         }
+        // グラフエディタのビューポートは、エディタが開いていないと描かれない。開いて待つ。
+        if (target == "editor") app.m_showGraphEditor = true;
         if (!path || path->empty() || !FromUtf8(*path).is_absolute() || FromUtf8(*path).extension() != L".png") {
             job.error = "path に書き出す PNG の絶対パスを渡してください";
             return true;
@@ -1826,6 +1848,16 @@ bool RemoteCommands::Screenshot(Job& job, Phase phase) {
         }
         const uint32_t maxSize = static_cast<uint32_t>(std::clamp(NumberOf(job.params, "max_size").value_or(1600.0), 0.0, 16384.0));
         app.m_device.WaitForGpu();
+        if (job.scratch["target"] == "editor") {
+            if (!app.m_editorViewVisible || !app.m_renderer.SaveEditorOutputToPng(app.m_device, path, maxSize)) {
+                job.error = "グラフエディタのビューポートを書き出せませんでした（グラフエディタのビューポートが見えていない）";
+                return true;
+            }
+            job.result = {{"path", ToUtf8Portable(path)}, {"target", "editor"},
+                          {"width", app.m_renderer.EditorWidth()}, {"height", app.m_renderer.EditorHeight()},
+                          {"settled", job.scratch["settled"]}, {"previewNode", app.m_previewGraphNode}};
+            return true;
+        }
         if (!app.m_renderer.SaveOutputToPng(app.m_device, path, maxSize)) {
             job.error = "ビューポートを書き出せませんでした: " + ToUtf8Portable(path);
             return true;

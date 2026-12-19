@@ -727,6 +727,12 @@ public:
     // 変更があったことを記録する。Application はこれを見て再コンパイルする。
     void MarkDirty() { ++m_revision; ++m_terrainRevision; }
     void MarkCloudDirty() { ++m_revision; }
+    // 版を、渡した値より新しくする。グラフを丸ごと別の内容へ戻したときに呼ぶ
+    // （版で控えた結果を、内容が違うのに同じ版だからと使い回させない）。
+    void AdvanceRevisionsPast(uint64_t revision, uint64_t terrainRevision) {
+        m_revision = (m_revision > revision ? m_revision : revision) + 1;
+        m_terrainRevision = (m_terrainRevision > terrainRevision ? m_terrainRevision : terrainRevision) + 1;
+    }
     uint64_t TerrainRevision() const { return m_terrainRevision; }
     uint64_t Revision() const { return m_revision; }
 

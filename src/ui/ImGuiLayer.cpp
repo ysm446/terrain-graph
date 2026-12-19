@@ -63,6 +63,10 @@ bool ImGuiLayer::Initialize(Window& window, rhi::Device& device) {
 
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    // パネルをメインウィンドウの外へ出すと、OS の別ウィンドウになる（グラフエディタを別のモニタへ置くため）。
+    io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+    // 別ウィンドウにもタスクバーの項目を出さず、メインウィンドウと一緒に前後させる。
+    io.ConfigViewportsNoTaskBarIcon = true;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = kImGuiIniFileName;
     // ウィンドウの移動はタイトルバーからだけにする。
@@ -241,6 +245,14 @@ void ImGuiLayer::EndFrame(ID3D12GraphicsCommandList* commandList) {
     ui::DrawDockTabBarBorders();
     ImGui::Render();
     ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), commandList);
+}
+
+void ImGuiLayer::RenderPlatformWindows() {
+    if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0) {
+        return;
+    }
+    ImGui::UpdatePlatformWindows();
+    ImGui::RenderPlatformWindowsDefault();
 }
 
 bool ImGuiLayer::HandleMessage(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {

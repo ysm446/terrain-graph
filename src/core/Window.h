@@ -61,7 +61,15 @@ public:
     uint32_t Height() const { return m_height; }
     bool IsMinimized() const { return m_minimized; }
     // 前面（アクティブ）かどうか。背面のときはフレームレートを落とす。
-    bool IsForeground() const { return ::GetForegroundWindow() == m_hwnd; }
+    // 同じプロセスの別ウィンドウ（メインウィンドウの外へ出したパネル）が前面のときも真にする。
+    // そうしないと、別ウィンドウで作業している間、背面用の低いフレームレートの上限が掛かる。
+    bool IsForeground() const {
+        const HWND foreground = ::GetForegroundWindow();
+        if (foreground == m_hwnd) return true;
+        DWORD processId = 0;
+        return foreground != nullptr && ::GetWindowThreadProcessId(foreground, &processId) != 0 &&
+               processId == ::GetCurrentProcessId();
+    }
 
 private:
     static LRESULT CALLBACK WndProcThunk(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);

@@ -33,7 +33,8 @@ public:
     // バックバッファをレンダーターゲット状態にしてクリアしたコマンドリストを返す。
     // 失敗した場合は nullptr。
     ID3D12GraphicsCommandList* BeginFrame(const float clearColor[4]);
-    void EndFrame(bool vsync);
+    // afterSubmit はコマンドリストを投入したあと、Present の前に呼ぶ（別ウィンドウの描画に使う）。
+    void EndFrame(bool vsync, const std::function<void()>& afterSubmit = {});
 
     // GPU のデバイスが失われていないか（TDR やページフォールト）。初めて見つけたときに、理由と
     // DRED（直前に実行していた命令と、触れたメモリ）をログと %LOCALAPPDATA%\terrain-graph\ の

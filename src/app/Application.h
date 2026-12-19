@@ -154,6 +154,11 @@ private:
     void DrawGraphPanel();
     void DrawSceneHierarchy();
     void OpenComponentEditor(int component);
+    // グラフエディタ（別ウィンドウ）を開いて前面に出す。
+    // 一時プレビュー中のグラフに未保存の編集が無ければ、破棄して元のシーンへ戻す。
+    // 戻り値は「プレビュー中でない」（別のアセットを開いてよい）か。
+    bool LeaveCleanComponentPreview();
+    void ShowGraphEditor() { m_showGraphEditor = true; m_graphEditorFocus = true; }
     // シーンの部品（グラフ・スカイ）を新しく作るときの置き場所。シーンと同じフォルダ、
     // まだ保存していないシーンならルートの Scenes/。
     std::filesystem::path SceneAssetDirectory();
@@ -830,6 +835,41 @@ private:
         std::vector<graph::GraphId> layers;
     };
     std::vector<GraphMaskOpSources> m_graphMaskOpSources;
+    // グラフエディタのビューポートに出す、プレビュー中のノードまでの評価。本体（メインのビューポート）は
+    // 出力ノードのチェーンを描き続けるので、途中のノードを見るときだけ別の評価器を持つ。
+    struct EditorPreviewSlot {
+        compositor::MaterialStack stack;
+        compositor::MaterialEvaluator evaluator;
+        std::vector<GraphMaskOpSources> sources;
+        uint64_t graphRevision = 0, mainRevision = 0;
+        graph::GraphId target = 0, pin = 0;
+        // 単独で開いた地形グラフ（シーンに置いていないアセット）を評価しているか。そのときは target が 0
+        // （出力ノードのチェーン）でもこの評価器が受け持ち、地形の実寸もそのグラフのものを使う。
+        bool detached = false;
+        float planeSize = 0.0f, heightMeters = 0.0f;
+        bool Current() const { return evaluator.EvaluatedRevision() == stack.Revision(); }
+    };
+    std::unique_ptr<EditorPreviewSlot> m_editorPreview;
+    // グラフエディタのビューポートが、本体とは別の評価器（m_editorPreview）の結果を出しているか。
+    bool EditorPreviewActive() const;
+    // 単独で開いた地形に合わせて、エディタのカメラを収め直す要求。
+    bool m_editorCameraFramePending = false;
+    // グラフエディタのビューポートを、このフレームで描いたか（DrawUi の頭で下ろし、描いた所で立てる）。
+    bool m_editorViewVisible = false;
+    // 真の間、本体は出力ノードのチェーンを描き、プレビューはグラフエディタのビューポートが受け持つ。
+    // 偽（ビューポートが見えていない）なら、今までどおり本体がプレビューを描く。
+    bool m_editorViewSplit = false;
+    bool m_editorMaskPreview = false;
+    bool m_editorCameraInitialized = false;
+    uint32_t m_requestedEditorWidth = 0, m_requestedEditorHeight = 0;
+    // グラフエディタのビューポートの高さ（96 DPI 基準）。
+    float m_editorViewportHeight = 300.0f;
+    // フレームの外で、描画先と評価器を用意する（作り直しは GPU 待機を伴う）。
+    void PrepareEditorView();
+    void SyncEditorPreviewStack(graph::GraphId target);
+    void DrawEditorViewport(float width);
+    // プレビュー用の評価が済んでいるか（撮影と遠隔操作の待ちに使う）。
+    bool EditorPreviewSettled() const;
     graph::GraphId m_selectedGraphNode = 0;
     // 次にエディタを描くときに選ぶノード（--select-node）。エディタ側の選択も合わせないと、
     // 毎フレームの選択同期（未選択 → 0）に消されてしまう。
@@ -1171,6 +1211,11 @@ private:
     bool m_assetDeleteDialog = false;
     // 参照ビューア。対応表はワークスペース全体を読むので、描画の外（削除の確認と同じ所）で作る。
     bool m_showReferenceViewer = false;
+    // グラフエディタ（別ウィンドウ）。地形・雲グラフのアセットかシーン階層の行のダブルクリックで開く。
+    bool m_showGraphEditor = false;
+    bool m_graphEditorFocus = false;
+    // グラフエディタが OS の別ウィンドウに出ているか（ログ用）。
+    bool m_graphEditorSeparate = false;
     ax::NodeEditor::EditorContext* m_referenceEditor = nullptr;
     io::AssetReferenceIndex m_referenceIndex;
     bool m_referenceIndexDirty = true;
@@ -1276,6 +1321,15 @@ private:
     int m_editComponent = -1;
     bool m_pendingComponentMigration = false;
     int m_componentPreview = -1;
+    // シーンに置いていない地形グラフを、グラフエディタで単独で開いているか。**この間、メインのシーン
+    // （評価・配置・道路・水・ビューポートの操作）は開く前のまま凍結する。** m_graph の地形の部品は
+    // 開いたアセットのもので、シーンの元のグラフは m_previewOriginalGraph にある。
+    bool DetachedTerrain() const { return m_componentPreview == 0; }
+    // シーンのグラフと部品（単独で開いている間は、控えてある元のもの）。
+    const graph::NodeGraph& SceneGraph() const { return DetachedTerrain() ? m_previewOriginalGraph : m_graph; }
+    const nlohmann::json& SceneComponents() const { return DetachedTerrain() ? m_previewOriginalComponents : m_sceneComponents; }
+    // 単独で開く前のシーンのアンドゥ履歴。閉じたら戻す。
+    UndoHistory m_previewOriginalUndo;
     int m_pendingPreviewFinish = 0;
     graph::NodeGraph m_previewOriginalGraph;
     nlohmann::json m_previewOriginalComponents;
@@ -1401,12 +1455,6 @@ private:
     // ドックレイアウトの初期化。ini に配置が無ければ既定レイアウトを組む。
     bool m_layoutChecked = false;
     bool m_rebuildLayout = false;
-    // 前面へ出したいタブ（右カラムは「グラフ」）を押さえるための残りフレーム数。
-    //
-    // **起動のたびに効かせる。** ini には前回選んでいたタブが残っているので、
-    // それに任せると「前回ライティングを見ていた」だけで次の起動もそこから始まる。
-    // 作業の起点はグラフなので、起動時は必ずグラフを前面にする。
-    int m_focusDefaultTabs = 3;
     // **表示設定（垂直同期・FPS 上限・ホットリロード・背景色・オーバーレイ）は
     // ここに写しを持たない。** `m_settings.Display()` を直接読み書きする。
     // 写しを持つと「UI では変わったのに設定へ書き戻し忘れて次回起動で戻る」

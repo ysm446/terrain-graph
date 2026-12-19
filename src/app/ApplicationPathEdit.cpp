@@ -487,6 +487,8 @@ int PathGizmoHit(const PathGizmoScreen& gizmo, const ImVec2& mouse) {
 
 graph::Node* Application::CurrentPathNode() {
     graph::Node* node = m_graph.FindMutableNode(m_selectedGraphNode);
+    // 単独で開いた地形はメインのビューポートに出ていないので、そこではパスを編集しない。
+    if (node != nullptr && node->component == 0 && DetachedTerrain()) return nullptr;
     if (node == nullptr || !graph::IsPathLikeNodeKind(node->kind)) {
         return nullptr;
     }
