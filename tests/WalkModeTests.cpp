@@ -362,6 +362,8 @@ void RunWalkModeTests() {
             float handWidth = 0.0f, hipHeight = 0.0f, chestSide = 0.0f;
             float kneeOpposition = 0.0f;
             int toeUpStance = 0;         // 接地した足の爪先が踵より 2 cm 以上高いフレーム（踵からの着地）
+            int swingHeelScrapes = 0;    // 遊脚中に踵が地面を擦るフレーム
+            float maxMidSwingHeel = 0.0f;  // 支持脚の横から前へ振り出す間の、踵の地面からの高さの最大（m）
             float footSide = 0.0f;       // 左足のねじれの向きの横成分の平均（足の裏が横へ傾くと 0 から外れる）
             float headForward = 0.0f;    // 頭の骨（付け根から頭頂）の前への傾きの最大（rad）
         };
@@ -426,6 +428,17 @@ void RunWalkModeTests() {
                         result.maxElbow = std::max(result.maxElbow, std::acos(std::clamp(cosine, -1.0f, 1.0f)));
                     }
                     if (gaitState.InStance(foot) && joint(Joint::ToeL).y > joint(Joint::HeelL).y + 0.02f) ++result.toeUpStance;
+                    if (!gaitState.InStance(foot)) {
+                        const XMFLOAT3 heelLocal = joint(Joint::HeelL), toeLocal = joint(Joint::ToeL);
+                        const float heelWorldX = body.x + lx * heelLocal.x + fx * heelLocal.z;
+                        const float heelWorldZ = body.z + lz * heelLocal.x + fz * heelLocal.z;
+                        const float toeWorldX = body.x + lx * toeLocal.x + fx * toeLocal.z;
+                        const float toeWorldZ = body.z + lz * toeLocal.x + fz * toeLocal.z;
+                        const float heelClear = baseY + heelLocal.y - ground(heelWorldX, heelWorldZ) - 0.035f;
+                        const float toeClear = baseY + toeLocal.y - ground(toeWorldX, toeWorldZ) - 0.035f;
+                        if (heelLocal.z > -0.10f) result.maxMidSwingHeel = std::max(result.maxMidSwingHeel, heelClear);
+                        if (heelClear < 5.0e-4f && toeClear > 0.01f) ++result.swingHeelScrapes;
+                    }
                     result.maxBoneError = std::max({result.maxBoneError,
                                                     std::abs(length(joint(Joint::HipL), joint(Joint::KneeL)) - kThighLength),
                                                     std::abs(length(joint(Joint::KneeL), joint(Joint::AnkleL)) - kShinLength)});
@@ -453,6 +466,8 @@ void RunWalkModeTests() {
         Check(walk.bothSwing == 0 && walk.bothStance > walk.frames / 10, "歩き: 両足が離れる時間が無く、両足が着く時間がある");
         Check(walk.lowestFoot > 0.03f, "歩き: 足が地面に潜らない");
         Check(walk.kneesForward, "歩き: 膝が前へ曲がる");
+        Check(walk.swingHeelScrapes <= 5 && walk.maxMidSwingHeel < 0.10f,
+              "歩き: 遊脚中に足首を起こして低く通し、着地前に踵が地面を擦らない");
 
         const Result jog = run(flat, 0.0f, 1.0f, Gait::Run, 180, 600);
         Check(jog.maxSlide < 1e-4f, "走り: 接地した足は滑らない");
@@ -473,6 +488,8 @@ void RunWalkModeTests() {
         Check(up.lowestFoot > 0.03f && down.lowestFoot > 0.03f && across.lowestFoot > 0.03f, "斜面: 足が地面に潜らない");
         Check(up.lifts < walk.lifts && up.minKnee < walk.minKnee - 0.03f, "登り: 歩みが遅くなり、後ろの脚を低い所まで伸ばす");
         Check(up.kneesForward && down.kneesForward && across.kneesForward, "斜面: 膝が前へ曲がる");
+        Check(down.swingHeelScrapes <= 5 && down.maxMidSwingHeel < 0.12f,
+              "下り: 遊脚を過剰に持ち上げず、着地前に踵が地面を擦らない");
 
         // 上半身。
         Check(walk.maxArmError < 1e-3f && jog.maxArmError < 1e-3f, "上腕と前腕の長さが変わらない");
