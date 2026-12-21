@@ -286,6 +286,9 @@ void RunWalkModeTests() {
             float maxElbow = 0.0f;       // 肘の曲げの最大（rad）
             float maxArmError = 0.0f;    // 上腕・前腕の長さの狂いの最大（m）
             float opposition = 0.0f;     // 手の前後の差 × 足の前後の差の合計（腕が脚と逆なら負）
+            float handBack = 0.0f, elbowBack = 0.0f;
+            float handWidth = 0.0f, hipHeight = 0.0f, chestSide = 0.0f;
+            float kneeOpposition = 0.0f;
             int toeUpStance = 0;         // 接地した足の爪先が踵より 2 cm 以上高いフレーム（踵からの着地）
             float footSide = 0.0f;       // 左足のねじれの向きの横成分の平均（足の裏が横へ傾くと 0 から外れる）
             float headForward = 0.0f;    // 頭の骨（付け根から頭頂）の前への傾きの最大（rad）
@@ -325,6 +328,12 @@ void RunWalkModeTests() {
                 {
                     const auto at = [&](Joint joint) { return pose.joints[static_cast<size_t>(joint)]; };
                     result.opposition += (at(Joint::HandTipL).z - at(Joint::HandTipR).z) * (at(Joint::ToeL).z - at(Joint::ToeR).z);
+                    result.kneeOpposition += (at(Joint::HandTipL).z - at(Joint::HandTipR).z) * (at(Joint::KneeL).z - at(Joint::KneeR).z);
+                    result.handBack = std::max(result.handBack, at(Joint::Pelvis).z - at(Joint::HandTipL).z);
+                    result.elbowBack = std::max(result.elbowBack, at(Joint::Pelvis).z - at(Joint::ElbowL).z);
+                    result.handWidth += (at(Joint::HandTipL).x - at(Joint::HandTipR).x) / static_cast<float>(frames);
+                    result.hipHeight += at(Joint::Pelvis).y / static_cast<float>(frames);
+                    result.chestSide += (at(Joint::NeckBase).x - at(Joint::Pelvis).x) / static_cast<float>(frames);
                     result.footSide += pose.hints[static_cast<size_t>(Part::FootL)].x / static_cast<float>(frames);
                     const XMFLOAT3 headBase = at(Joint::HeadBase), headTop = at(Joint::HeadTop);
                     result.headForward = std::max(result.headForward, std::atan2(headTop.z - headBase.z, headTop.y - headBase.y));
@@ -396,6 +405,13 @@ void RunWalkModeTests() {
         // 上半身。
         Check(walk.maxArmError < 1e-3f && jog.maxArmError < 1e-3f, "上腕と前腕の長さが変わらない");
         Check(walk.opposition < 0.0f && jog.opposition < 0.0f, "腕は脚と逆に振る");
+        Check(walk.kneeOpposition < 0.0f && jog.kneeOpposition < 0.0f, "膝が前に出る時に反対の腕を振り出す");
+        Check(walk.handBack > 0.24f && jog.handBack > 0.15f && jog.elbowBack > 0.17f,
+              "歩きは手を腰の後ろへ振り、走りは肘ごと後ろへ引く");
+        Check(down.handWidth > walk.handWidth + 0.2f && down.hipHeight < walk.hipHeight - 0.02f,
+              "下りでは腰を落とし両腕を広げて支える");
+        Check(across.chestSide > 0.02f && across.handWidth > walk.handWidth + 0.1f,
+              "斜面横断では上体を山側へ寄せて腕を開く");
         Check(walk.maxElbow > 0.3f && walk.maxElbow < 0.9f && jog.maxElbow > 1.3f, "肘は歩きで軽く、走りで深く曲がる");
         Check(walk.lean > 0.03f && jog.lean > walk.lean + 0.05f && jog.lean < 0.35f, "走りは歩きより前へ傾く");
         Check(up.lean > walk.lean + 0.08f && down.lean < walk.lean, "登りは前へ、下りは後ろへ傾く");

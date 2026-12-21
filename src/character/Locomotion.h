@@ -54,6 +54,8 @@ private:
         // 遊脚の始まり。体から見た爪先（水平）、高さ、向き、踵の上がり、足の位相。
         float liftRelX = 0.0f, liftRelZ = 0.0f, liftY = 0.0f;
         float targetX = 0.0f, targetZ = 0.0f;
+        float liftTravelX = 0.0f, liftTravelZ = 0.0f;
+        float landTravelX = 0.0f, landTravelZ = 0.0f;
         float swingSpeed = 0.0f;
         float liftYaw = 0.0f, liftPitch = 0.0f, liftRoll = 0.0f, liftPhase = 0.0f;
     };
@@ -61,7 +63,9 @@ private:
     float m_phase = 0.0f;
     bool m_moving = false;
     float m_lastHeading = 0.0f, m_turn = 0.0f;
-    float m_armSwing = 0.0f, m_elbow = 0.0f, m_armRun = 0.0f;
+    float m_grade = 0.0f, m_crossGrade = 0.0f;
+    float m_balance = 0.0f, m_twist = 0.0f;
+    float m_armSwing = 0.0f, m_elbow = 0.0f, m_armRun = 0.0f, m_armBias = 0.0f;
     float m_breath = 0.0f;
     // 股関節の、体の真下の地面からの高さ（m）。
     float m_hipHeight = 0.0f;
