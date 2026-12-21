@@ -178,8 +178,9 @@ void RunWalkModeTests() {
         raw.sThumbLY = 32767;
         raw.sThumbRX = raw.sThumbRY = 32767;
         raw.bRightTrigger = 255;
-        raw.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_B;
+        raw.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_B | XINPUT_GAMEPAD_A;
         const auto diagonal = gamepad.Poll(dt, read);
+        Check(diagonal.jump && !gamepad.Poll(dt, read).jump, "A は押した瞬間にだけ跳ぶ");
         Check(Near(std::hypot(diagonal.right, diagonal.forward), 1.0f, 1e-5f) && diagonal.right < 0 && diagonal.forward > 0,
               "左上へ倒し切っても移動量は 1");
         Check(diagonal.yaw < 0 && diagonal.pitch < 0 && diagonal.zoom > 0, "右スティックの右上で右上を向き、十字キー上で寄る");
@@ -307,6 +308,130 @@ void RunWalkModeTests() {
         input.gait = Gait::FastTravel;
         for (int i = 0; i < 60; ++i) walker.Update(1.0f / 60.0f, input, wall, 1000.0f);
         Check(walker.X() > 20.0f, "高速移動は傾斜に依らず進む");
+    }
+
+    Section("歩行モード: ジャンプ");
+    {
+        const GroundHeight flat = [](float, float) { return 0.0f; };
+        const float dt = 1.0f / 60.0f;
+        for (const float height : {0.5f, 3.0f}) {
+            WalkController walker;
+            walker.Place(0.0f, 0.0f, 0.0f, flat);
+            WalkInput input;
+            input.jump = true;
+            input.jumpHeight = height;
+            float top = 0.0f;
+            int frames = 0;
+            walker.Update(dt, input, flat, 100.0f);
+            input.jump = false;
+            while (walker.Airborne() && frames < 600) {
+                top = std::max(top, walker.Y());
+                walker.Update(dt, input, flat, 100.0f);
+                ++frames;
+            }
+            const float airTime = 2.0f * std::sqrt(2.0f * height / kGravity);
+            Check(Near(top, height, 0.02f), "指定した高さまで上がる");
+            Check(Near(static_cast<float>(frames + 1) * dt, airTime, 2.5f * dt) && walker.Y() == 0.0f && walker.VelocityY() == 0.0f,
+                  "放物線の時間で地面へ戻り、着地で止まる");
+        }
+        {
+            // 助走つき。空中では入力を離しても水平の速度を保ち、着地してから止まる。
+            WalkController walker;
+            walker.Place(0.0f, 0.0f, 0.0f, flat);
+            WalkInput run{0.0f, 1.0f, Gait::Run};
+            for (int i = 0; i < 60; ++i) walker.Update(dt, run, flat, 100.0f);
+            WalkInput jump;
+            jump.jump = true;
+            walker.Update(dt, jump, flat, 100.0f);
+            for (int i = 0; i < 10; ++i) walker.Update(dt, {}, flat, 100.0f);
+            Check(walker.Airborne() && Near(walker.Speed(), kRunSpeed, 0.05f), "空中では踏み切ったときの速さを保つ");
+            for (int i = 0; i < 60; ++i) walker.Update(dt, {}, flat, 100.0f);
+            Check(!walker.Airborne() && walker.Speed() == 0.0f, "着地してから止まる");
+            // 登りの斜面へ跳び込んでも潜らない。
+            const GroundHeight ramp = [](float, float z) { return std::max(0.0f, z - 2.0f); };
+            walker.Place(0.0f, 0.0f, 0.0f, ramp);
+            for (int i = 0; i < 60; ++i) walker.Update(dt, run, ramp, 100.0f);
+            bool above = true;
+            walker.Update(dt, jump, ramp, 100.0f);
+            for (int i = 0; i < 120; ++i) {
+                walker.Update(dt, run, ramp, 100.0f);
+                above &= walker.Y() >= ramp(walker.X(), walker.Z()) - 1e-4f;
+            }
+            Check(above && !walker.Airborne(), "斜面へ跳び込んでも地面より下へ行かない");
+        }
+        for (const bool running : {false, true}) {
+            // 姿勢。空中では両足が離れ、足は地面に潜らず、脚の長さは変わらない。着地で腰が沈んで戻る。
+            WalkController walker;
+            Locomotion motion;
+            walker.Place(0.0f, 0.0f, 0.0f, flat);
+            motion.Reset({}, flat);
+            const WalkInput move = running ? WalkInput{0.0f, 1.0f, Gait::Run} : WalkInput{};
+            bool lifted = true, clear = true, rigid = true, landed = false, continuous = true;
+            float lowest = 10.0f, apexToe = 0.0f, previousPelvis = 0.0f;
+            const auto step = [&](WalkInput input) {
+                walker.Update(dt, input, flat, 100.0f);
+                const Pose pose = motion.Update(dt, {walker.X(), walker.Z(), walker.Heading(), walker.VelocityX(), walker.VelocityZ(),
+                                                     BodyState{}.bounce, walker.Height(), walker.VelocityY(), walker.Airborne()}, flat);
+                rigid &= Near(Distance(pose, Joint::HipL, Joint::KneeL), kThighLength, 2e-3f) &&
+                         Near(Distance(pose, Joint::KneeR, Joint::AnkleR), kShinLength, 2e-3f);
+                for (const Joint joint : {Joint::ToeL, Joint::ToeR, Joint::HeelL, Joint::HeelR}) {
+                    clear &= pose.joints[static_cast<size_t>(joint)].y + walker.Y() > 0.02f;
+                }
+                return pose.joints[static_cast<size_t>(Joint::Pelvis)].y + walker.Y();
+            };
+            for (int i = 0; i < 90; ++i) previousPelvis = step(move);
+            const float standing = previousPelvis;
+            WalkInput jump = move;
+            jump.jump = true;
+            for (int i = 0; i < 120; ++i) {
+                const bool wasAirborne = walker.Airborne();
+                const float pelvis = step(i == 0 ? jump : move);
+                continuous &= std::abs(pelvis - previousPelvis) < 0.09f;
+                previousPelvis = pelvis;
+                if (walker.Airborne()) {
+                    lifted &= !motion.InStance(0) && !motion.InStance(1);
+                    if (std::abs(walker.VelocityY()) < 0.3f) apexToe = std::min(motion.FootTip(0).y, motion.FootTip(1).y);
+                } else if (wasAirborne) {
+                    // 走りながらの着地は、同じフレームで後ろの足が次の 1 歩を踏み出す。
+                    landed = running ? motion.InStance(0) || motion.InStance(1) : motion.InStance(0) && motion.InStance(1);
+                } else if (i > 0) {
+                    lowest = std::min(lowest, pelvis);
+                }
+            }
+            Check(lifted && landed, "空中では両足が離れ、着地で足が着く");
+            Check(clear && rigid, "跳んでいる間も足が地面に潜らず、腿と脛の長さが変わらない");
+            Check(apexToe > 0.4f, "頂点では足が体と一緒に上がっている");
+            Check(continuous, "踏み切りと着地で骨盤が跳ばない");
+            Check(lowest < standing - (running ? 0.04f : 0.06f) && (running || Near(previousPelvis, standing, 0.01f)),
+                  "着地で腰を沈めて受け、元の高さへ戻る");
+        }
+    }
+
+    Section("歩行モード: 高速移動の歩調");
+    {
+        const GroundHeight flat = [](float, float) { return 0.0f; };
+        const float dt = 1.0f / 60.0f;
+        const auto cycles = [&](float speed, bool& sound) {
+            Locomotion motion;
+            motion.Reset({}, flat);
+            float z = 0.0f, previous = 0.0f;
+            int wraps = 0;
+            for (int i = 0; i < 240; ++i) {
+                z += speed * dt;
+                const Pose pose = motion.Update(dt, {0, z, 0, 0, speed}, flat);
+                if (i >= 120 && motion.Phase() < previous) ++wraps;
+                previous = motion.Phase();
+                sound &= Near(Distance(pose, Joint::HipL, Joint::KneeL), kThighLength, 2e-3f) &&
+                         Near(Distance(pose, Joint::KneeR, Joint::AnkleR), kShinLength, 2e-3f);
+                for (int foot = 0; foot < 2; ++foot) sound &= motion.FootTip(foot).y > 0.02f;
+            }
+            return wraps;
+        };
+        bool sound = true;
+        const int run = cycles(6.0f, sound), fast = cycles(kFastTravelSpeed, sound);
+        Check(run == 3, "走り 6 m/s は 2 秒で約 3 周");
+        Check(fast == 5, "高速移動は 1 周 0.4 秒（2 秒で 5 周）まで歩調を詰める");
+        Check(sound, "高速移動でも脚の長さが変わらず、足が地面に潜らない");
     }
 
     Section("歩行モード: 歩ける面");

@@ -129,6 +129,10 @@ struct StartupOptions {
     float walkHeadingDegrees = 0.0f; // 開発用。人形の向きと自動で進む向きを、カメラの向きから回す
     // 開発用。--walk-forward を走りではなく歩きで進める（--walk-gait walk）。
     bool walkAutoWalk = false;
+    // 開発用。--walk-forward を高速移動で進める（--walk-gait fast）。
+    bool walkAutoFast = false;
+    // 開発用。--walk-forward の残りがこのフレーム数になったときに跳ぶ（--walk-jump <frames>。0 なら跳ばない）。
+    uint32_t walkJumpFrames = 0;
     // 開発用。--walk-forward で進み終えた瞬間の姿勢で止める（歩いている途中の姿勢を撮る）。
     bool walkFreeze = false;
     // 開発用。固定 ID（`###` の後ろ。Lighting、PreviewSettings など）のウィンドウを前面にする（--screenshot-ui で確かめる）。
@@ -315,6 +319,8 @@ private:
         character::WalkController controller;
         WalkGamepad gamepad;
         bool showPadControls = false;
+        // ジャンプの先行入力（秒）。着地の直前に押しても、着いた瞬間に跳ぶ。
+        float jumpQueued = 0.0f;
         // 歩容（足の置き場所と脚の IK から姿勢を組む）。
         character::Locomotion locomotion;
         // 合成のハイトの写し（合成の解像度そのまま）。評価器が持つ 512² の写しは、足元には粗い。

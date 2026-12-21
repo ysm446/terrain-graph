@@ -176,6 +176,10 @@ void Application::HandleShortcuts() {
     if (!io.KeyCtrl || io.KeyAlt) {
         return;
     }
+    // 歩行モードでは Ctrl が高速移動なので、Ctrl + S（後ろへ高速移動）などをショートカットとして拾わない。
+    if (WalkModeActive()) {
+        return;
+    }
 
     // 新規 / 開くもテキスト入力中は効かせない（B / Z / Y と同じ）。
     if (ImGui::IsKeyPressed(ImGuiKey_N, false) && !io.WantTextInput) {

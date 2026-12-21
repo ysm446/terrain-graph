@@ -19,6 +19,11 @@ inline constexpr float kFastTravelSpeed = 30.0f;
 inline constexpr float kSlopeLimitStart = 0.700f;  // tan 35°
 inline constexpr float kSlopeLimitEnd = 0.839f;    // tan 40°
 
+// ジャンプの落下に使う重力加速度（m/s²）。
+inline constexpr float kGravity = 9.81f;
+// ジャンプの高さ（m）の既定と範囲。既定は人が助走なしで跳べる高さ。上限は確かめて回るための値（人の動きではない）。
+inline constexpr float kJumpHeight = 0.5f, kMinJumpHeight = 0.2f, kMaxJumpHeight = 5.0f;
+
 enum class Gait { Walk, Run, FastTravel };
 
 // 進む向きの勾配（登りが正）から、平地に対する速さの倍率を返す。
@@ -33,6 +38,9 @@ struct WalkInput {
     float moveX = 0.0f, moveZ = 0.0f;
     Gait gait = Gait::Walk;
     float walkSpeed = kWalkSpeed, runSpeed = kRunSpeed;
+    // 跳ぶ（接地しているときだけ効く。押した瞬間だけ立てる）と、その高さ（m）。
+    bool jump = false;
+    float jumpHeight = kJumpHeight;
 };
 
 // 地形の高さ（ワールドの Y）を返す。
@@ -55,6 +63,10 @@ public:
     float Speed() const;
     float VelocityX() const { return m_velocityX; }
     float VelocityZ() const { return m_velocityZ; }
+    // 跳んでいる間（踏み切ってから着地するまで）。その間の上向きの速度（m/s）と、足元の地面からの高さ（m）。
+    bool Airborne() const { return m_airborne; }
+    float VelocityY() const { return m_velocityY; }
+    float Height() const { return m_height; }
     // 進もうとしている向きの勾配（登りが正）。止まっていれば 0。
     float Grade() const { return m_grade; }
 
@@ -63,6 +75,8 @@ private:
     float m_heading = 0.0f;
     float m_velocityX = 0.0f, m_velocityZ = 0.0f;
     float m_grade = 0.0f;
+    bool m_airborne = false;
+    float m_velocityY = 0.0f, m_height = 0.0f;
 };
 
 }  // namespace tg::character

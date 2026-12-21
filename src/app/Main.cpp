@@ -104,13 +104,17 @@ tg::StartupOptions ParseCommandLine() {
         } else if (argument == L"--walk") {
             options.walk = true;
         } else if (argument == L"--walk-gait" && (i + 1) < argc) {
-            options.walkAutoWalk = std::wstring(argv[++i]) == L"walk";
+            const std::wstring gait = argv[++i];
+            options.walkAutoWalk = gait == L"walk";
+            options.walkAutoFast = gait == L"fast";
         } else if (argument == L"--walk-at" && (i + 2) < argc) {
             options.walkAtSet = true;
             options.walkAtX = static_cast<float>(::_wtof(argv[++i]));
             options.walkAtZ = static_cast<float>(::_wtof(argv[++i]));
         } else if (argument == L"--walk-heading" && (i + 1) < argc) {
             options.walkHeadingDegrees = static_cast<float>(::_wtof(argv[++i]));
+        } else if (argument == L"--walk-jump" && (i + 1) < argc) {
+            options.walkJumpFrames = static_cast<uint32_t>(std::max(0, ::_wtoi(argv[++i])));
         } else if (argument == L"--walk-freeze") {
             options.walkFreeze = true;
         } else if (argument == L"--walk-orbit" && (i + 1) < argc) {

@@ -72,6 +72,9 @@ struct DisplaySettings {
 struct CharacterSettings {
     float walkSpeed = 1.4f, runSpeed = 5.0f;
     float bounce = 0.55f;
+    // ジャンプ（Space / A）を使うかと、その高さ（m）。
+    bool jump = true;
+    float jumpHeight = 0.5f;
     float cameraDistance = 6.0f, sensitivity = 1.0f;
     float bodyColor[3] = {0.55f, 0.56f, 0.58f};
     float jointColor[3] = {0.06f, 0.06f, 0.07f};

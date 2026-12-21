@@ -13,10 +13,10 @@ struct WalkPadInput {
     float right = 0, forward = 0;
     float yaw = 0, pitch = 0, zoom = 0;
     float run = 0;
-    bool fast = false, exit = false;
+    bool fast = false, exit = false, jump = false;
 
     bool Active() const {
-        return right != 0 || forward != 0 || yaw != 0 || pitch != 0 || zoom != 0 || run != 0 || fast || exit;
+        return right != 0 || forward != 0 || yaw != 0 || pitch != 0 || zoom != 0 || run != 0 || fast || exit || jump;
     }
 };
 
@@ -35,7 +35,7 @@ public:
         for (DWORD index = 0; index < XUSER_MAX_COUNT; ++index) {
             if (readState(index, &state) != ERROR_SUCCESS) continue;
             m_index = index;
-            m_exitHeld = true;  // 接続・復帰時に押しっぱなしの B で終了しない。
+            m_exitHeld = m_jumpHeld = true;  // 接続・復帰時に押しっぱなしの B で終了せず、A で跳ばない。
             return Decode(state.Gamepad);
         }
         m_retry = 1.0f;
@@ -69,12 +69,15 @@ private:
         const bool held = (pad.wButtons & XINPUT_GAMEPAD_B) != 0;
         input.exit = held && !m_exitHeld;
         m_exitHeld = held;
+        const bool jumpHeld = (pad.wButtons & XINPUT_GAMEPAD_A) != 0;
+        input.jump = jumpHeld && !m_jumpHeld;
+        m_jumpHeld = jumpHeld;
         return input;
     }
 
     DWORD m_index = XUSER_MAX_COUNT;
     float m_retry = 0.0f;
-    bool m_exitHeld = false;
+    bool m_exitHeld = false, m_jumpHeld = false;
 };
 
 }  // namespace tg

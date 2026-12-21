@@ -170,9 +170,9 @@ void Application::DrawViewportOverlay(const ImVec2& viewportMin, const ImVec2& v
     }
     if (!walking && ImGui::IsItemHovered()) {
         ImGui::SetTooltip("%s", ui::Tr("注視点の場所に人形（身長 1.8 m）を置き、地形の上を歩く（場所を指すなら、地形を右クリック →「ここから歩く」）。\n"
-                                       "WASD: 歩く / Shift: 走る / Space: 高速移動 / マウス: 見回す / Esc: 終了",
+                                       "WASD: 歩く / Shift: 走る / Ctrl: 高速移動 / Space: ジャンプ / マウス: 見回す / Esc: 終了",
                                        "Place a mannequin (1.8 m tall) at the camera target and walk on the terrain.\n"
-                                       "WASD: walk / Shift: run / Space: fast travel / Mouse: look / Esc: exit"));
+                                       "WASD: walk / Shift: run / Ctrl: fast travel / Space: jump / Mouse: look / Esc: exit"));
     }
 
     // --- LOD の凡例 ----------------------------------------------------------

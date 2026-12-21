@@ -2,7 +2,7 @@
 //
 // 人の縮尺で地形・道路・植生・近景マテリアルを確かめるためのもので、シーンには保存しない。
 // ビューポートの左上の「歩く」で入り、Esc で抜ける。入っている間はカーソルを隠してマウスで見回し、
-// WASD でカメラの向きを基準に動く（ゲームエンジンの三人称と同じ）。
+// WASD でカメラの向きを基準に動く（ゲームエンジンの三人称と同じ）。Shift で走り、Ctrl で高速移動、Space で跳ぶ。
 //
 // - 人形の形と姿勢は character/Mannequin、移動は character/WalkController。ここは入力・カメラ・
 //   地形の高さの受け渡しだけを持つ。
@@ -59,6 +59,8 @@ constexpr float kNearShadowPerBoom = 2.5f, kNearShadowMin = 6.0f, kNearShadowMax
 constexpr float kAutoStepSeconds = 1.0f / 60.0f;
 // --walk の撮影が、歩き終えてから待つフレーム数。
 constexpr uint32_t kSettleFrames = 30;
+// ジャンプの先行入力を覚えておく時間（秒）。
+constexpr float kJumpBuffer = 0.15f;
 
 }  // namespace
 
@@ -244,6 +246,7 @@ void Application::PrepareWalkMode() {
         m_walk.autoFrames = m_options.walkForwardFrames;
         m_walk.gamepad = {};
         m_walk.showPadControls = false;
+        m_walk.jumpQueued = 0.0f;
         m_walk.captured = false;
         m_walk.framesActive = 0;
         // 向きはそのまま、仰角だけ人形を追う高さへ直す（真上から見ていた視点のまま入ると、頭しか見えない）。
@@ -322,6 +325,7 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
     character::WalkInput input;
     input.walkSpeed = settings.walkSpeed;
     input.runSpeed = settings.runSpeed;
+    input.jumpHeight = settings.jumpHeight;
     float deltaSeconds = io.DeltaTime;
     // --walk-freeze で止めた後は、体も姿勢も進めない（カメラだけ動く）。
     const bool advance = !m_walk.frozen;
@@ -331,7 +335,9 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
         --m_walk.autoFrames;
         input.moveX = m_walk.autoX;
         input.moveZ = m_walk.autoZ;
-        input.gait = m_options.walkAutoWalk ? character::Gait::Walk : character::Gait::Run;
+        input.gait = m_options.walkAutoWalk ? character::Gait::Walk
+                     : m_options.walkAutoFast ? character::Gait::FastTravel : character::Gait::Run;
+        if (m_options.walkJumpFrames != 0 && m_walk.autoFrames == m_options.walkJumpFrames) m_walk.jumpQueued = kJumpBuffer;
         deltaSeconds = kAutoStepSeconds;
         if (m_walk.autoFrames == 0 && m_options.walkFreeze) m_walk.frozen = true;
     } else if (focused) {
@@ -352,7 +358,8 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
         }
         input.moveX = forwardX * forward + rightX * right;
         input.moveZ = forwardZ * forward + rightZ * right;
-        if (ImGui::IsKeyDown(ImGuiKey_Space) || (!keyboardMove && pad.fast)) {
+        if (settings.jump && (ImGui::IsKeyPressed(ImGuiKey_Space, false) || pad.jump)) m_walk.jumpQueued = kJumpBuffer;
+        if (io.KeyCtrl || (!keyboardMove && pad.fast)) {
             input.gait = character::Gait::FastTravel;
         } else if (io.KeyShift || (!keyboardMove && pad.run > 0.0f)) {
             input.gait = character::Gait::Run;
@@ -369,17 +376,24 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
         const float dt = elapsed / static_cast<float>(steps);
         character::Pose pose{};
         for (int step = 0; step < steps; ++step) {
+            // 先行入力は、接地している最初の刻みで 1 回だけ使う。
+            const bool wasAirborne = controller.Airborne();
+            input.jump = m_walk.jumpQueued > 0.0f;
             controller.Update(dt, input, ground, half);
+            if (!wasAirborne && controller.Airborne()) m_walk.jumpQueued = 0.0f;
+            m_walk.jumpQueued = std::max(0.0f, m_walk.jumpQueued - dt);
             const character::BodyState body{controller.X(), controller.Z(), controller.Heading(), controller.VelocityX(),
-                                            controller.VelocityZ(), settings.bounce};
+                                            controller.VelocityZ(), settings.bounce, controller.Height(),
+                                            controller.VelocityY(), controller.Airborne()};
             pose = m_walk.locomotion.Update(dt, body, ground);
         }
         const XMMATRIX root = XMMatrixRotationY(controller.Heading()) *
                               XMMatrixTranslation(controller.X(), controller.Y(), controller.Z());
         m_walk.parts = character::PartTransforms(pose, root);
         if (m_walk.frozen) {
-            TG_LOG_INFO("walk-freeze: x=%.2f z=%.2f y=%.2f speed=%.2f grade=%.3f phase=%.2f", controller.X(), controller.Z(),
-                        controller.Y(), controller.Speed(), controller.Grade(), m_walk.locomotion.Phase());
+            TG_LOG_INFO("walk-freeze: x=%.2f z=%.2f y=%.2f speed=%.2f grade=%.3f phase=%.2f height=%.2f vy=%.2f", controller.X(),
+                        controller.Z(), controller.Y(), controller.Speed(), controller.Grade(), m_walk.locomotion.Phase(),
+                        controller.Height(), controller.VelocityY());
         }
     }
 
@@ -411,12 +425,12 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
 
     // --- 操作の案内（下の中央） ---
     {
-        char text[256] = {};
+        char text[384] = {};
         const char* controls = m_walk.showPadControls
-            ? ui::Tr("左スティック: 移動 / RT: 走る / RB: 高速移動 / 右スティック: 見回す / 十字キー上下: 距離 / B: 終了",
-                     "Left stick: move / RT: run / RB: fast travel / Right stick: look / D-pad up/down: zoom / B: exit")
-            : ui::Tr("WASD: 歩く / Shift: 走る / Space: 高速移動 / マウス: 見回す / ホイール: カメラの距離 / Esc: 終了",
-                     "WASD: walk / Shift: run / Space: fast travel / Mouse: look / Wheel: camera distance / Esc: exit");
+            ? ui::Tr("左スティック: 移動 / RT: 走る / RB: 高速移動 / A: ジャンプ / 右スティック: 見回す / 十字キー上下: 距離 / B: 終了",
+                     "Left stick: move / RT: run / RB: fast travel / A: jump / Right stick: look / D-pad up/down: zoom / B: exit")
+            : ui::Tr("WASD: 歩く / Shift: 走る / Ctrl: 高速移動 / Space: ジャンプ / マウス: 見回す / ホイール: カメラの距離 / Esc: 終了",
+                     "WASD: walk / Shift: run / Ctrl: fast travel / Space: jump / Mouse: look / Wheel: camera distance / Esc: exit");
         std::snprintf(text, sizeof(text), ui::Tr("歩行モード  %.1f m/s  傾斜 %+.0f°   %s", "Walk mode  %.1f m/s  slope %+.0f°   %s"),
                       controller.Speed(), std::atan(controller.Grade()) * (360.0f / kTwoPi), controls);
         const ImVec2 size = ImGui::CalcTextSize(text);

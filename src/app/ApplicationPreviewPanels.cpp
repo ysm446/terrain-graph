@@ -371,6 +371,15 @@ void Application::DrawCharacterPanel() {
             changed |= ui::PropertyFloat(ui::Tr("腰の上下動", "Hip Bounce"), &settings.bounce, 0.0f, 1.0f, defaults.bounce,
                                          ui::Tr("歩幅に合わせた上下動の強さ。0 でも接地に必要な分は動きます。",
                                                 "At zero, the hips still move as needed for ground contact."), "%.2f");
+            changed |= ui::PropertyBool(ui::Tr("ジャンプ", "Jump"), &settings.jump, defaults.jump,
+                                        ui::Tr("Space（コントローラーは A）で跳びます", "Jump with Space (A on a controller)"));
+            ImGui::BeginDisabled(!settings.jump);
+            changed |= ui::PropertyFloat(ui::Tr("ジャンプの高さ", "Jump Height"), &settings.jumpHeight,
+                                         character::kMinJumpHeight, character::kMaxJumpHeight, defaults.jumpHeight,
+                                         ui::Tr("既定の 0.5 m は人が跳べる高さです。大きくすると人の動きではなくなります。",
+                                                "The default 0.5 m is a human jump. Larger values are not human motion."),
+                                         "%.1f m");
+            ImGui::EndDisabled();
             ui::EndPropertyTable();
         }
         ui::SectionHeader(ui::Tr("外見", "Appearance"));

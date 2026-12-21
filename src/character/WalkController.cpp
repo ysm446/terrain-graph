@@ -15,6 +15,8 @@ constexpr float kTurnRate = 14.0f;
 constexpr float kMaxStep = 0.1f;
 // 進む向きの勾配を測る幅（m。前後にこの半分ずつ）。足元の細かい凹凸で速さが暴れないよう、1 歩より広く取る。
 constexpr float kGradeSpan = 1.0f;
+// 跳んでいる間に、入力で水平の速度を変えられる速さ（1 / 秒）。入力が無ければ踏み切ったときの速度を保つ。
+constexpr float kAirControl = 2.0f;
 
 float TargetSpeed(const WalkInput& input) {
     switch (input.gait) {
@@ -39,11 +41,21 @@ void WalkController::Place(float x, float z, float heading, const GroundHeight& 
     m_velocityX = 0.0f;
     m_velocityZ = 0.0f;
     m_grade = 0.0f;
+    m_airborne = false;
+    m_velocityY = m_height = 0.0f;
     SnapToGround(ground);
 }
 
 void WalkController::SnapToGround(const GroundHeight& ground) {
-    if (ground) m_y = ground(m_x, m_z);
+    const float groundY = ground ? ground(m_x, m_z) : m_y;
+    if (m_airborne && m_y > groundY) {
+        // 跳んでいる間は吸着しない（地面が変わっても、潜らないことだけ確かめる）。
+        m_height = m_y - groundY;
+        return;
+    }
+    m_y = groundY;
+    m_airborne = false;
+    m_velocityY = m_height = 0.0f;
 }
 
 float WalkController::Speed() const {
@@ -54,13 +66,20 @@ void WalkController::Update(float deltaSeconds, const WalkInput& input, const Gr
     const float dt = std::clamp(deltaSeconds, 0.0f, kMaxStep);
     if (dt <= 0.0f) return;
 
+    // 踏み切り。高さ h まで上がる初速は √(2gh)。
+    if (input.jump && !m_airborne && input.jumpHeight > 0.0f) {
+        m_velocityY = std::sqrt(2.0f * kGravity * std::clamp(input.jumpHeight, kMinJumpHeight, kMaxJumpHeight));
+        m_airborne = true;
+    }
+
     float targetX = 0.0f, targetZ = 0.0f;
     const float length = std::hypot(input.moveX, input.moveZ);
     m_grade = 0.0f;
     if (length > 1.0e-4f) {
         const float directionX = input.moveX / length, directionZ = input.moveZ / length;
         float speed = TargetSpeed(input) * std::min(length, 1.0f);
-        if (ground) {
+        // 跳んでいる間は地面を踏んでいないので、傾斜は効かない。
+        if (ground && !m_airborne) {
             const float half = kGradeSpan * 0.5f;
             m_grade = (ground(m_x + directionX * half, m_z + directionZ * half) -
                        ground(m_x - directionX * half, m_z - directionZ * half)) / kGradeSpan;
@@ -72,8 +91,13 @@ void WalkController::Update(float deltaSeconds, const WalkInput& input, const Gr
     }
     const float targetSpeed = std::hypot(targetX, targetZ);
     const float speed = Speed();
+    if (m_airborne && targetSpeed == 0.0f) {
+        // 空中では止まれない。踏み切ったときの速度のまま飛ぶ。
+        targetX = m_velocityX;
+        targetZ = m_velocityZ;
+    }
     const bool redirect = targetX * m_velocityX + targetZ * m_velocityZ < 0.8f * speed * targetSpeed;
-    const float response = targetSpeed < speed ? kBrake : redirect ? kRedirect : kAcceleration;
+    const float response = m_airborne ? kAirControl : targetSpeed < speed ? kBrake : redirect ? kRedirect : kAcceleration;
     // 指数応答を時間積分する。低い FPS でも停止距離が変わらない。
     const float blend = 1.0f - std::exp(-response * dt);
     const float nextX = m_x + (targetX * dt + (m_velocityX - targetX) * (blend / response));
@@ -86,6 +110,11 @@ void WalkController::Update(float deltaSeconds, const WalkInput& input, const Gr
     if (nextX != m_x) m_velocityX = 0.0f;
     if (nextZ != m_z) m_velocityZ = 0.0f;
     if (targetSpeed == 0.0f && Speed() < 0.01f) m_velocityX = m_velocityZ = 0.0f;
+    if (m_airborne) {
+        // 放物線。地面（登りの斜面へ跳び込んだときも）に届いたら着地する。
+        m_y += m_velocityY * dt - 0.5f * kGravity * dt * dt;
+        m_velocityY -= kGravity * dt;
+    }
     SnapToGround(ground);
 
     // 切り返しで速度が反転するのを待たず、入力の側へ向き始める。

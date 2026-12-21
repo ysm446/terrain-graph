@@ -168,6 +168,10 @@ void AppSettings::Load() {
         read("walkSpeed", m_character.walkSpeed, 0.6f, 1.8f);
         read("runSpeed", m_character.runSpeed, 3.6f, 6.0f);
         read("bounce", m_character.bounce, 0.0f, 1.0f);
+        if (const auto it = character->find("jump"); it != character->end() && it->is_boolean()) {
+            m_character.jump = it->get<bool>();
+        }
+        read("jumpHeight", m_character.jumpHeight, 0.2f, 5.0f);
         read("cameraDistance", m_character.cameraDistance, 1.2f, 60.0f);
         read("sensitivity", m_character.sensitivity, 0.1f, 3.0f);
         readColor("bodyColor", m_character.bodyColor);
@@ -234,7 +238,8 @@ bool AppSettings::Save() const {
     document["ui"] = std::move(ui);
     document["display"] = std::move(display);
     document["character"] = {{"walkSpeed", m_character.walkSpeed}, {"runSpeed", m_character.runSpeed},
-                             {"bounce", m_character.bounce}, {"cameraDistance", m_character.cameraDistance},
+                             {"bounce", m_character.bounce},
+                             {"jump", m_character.jump}, {"jumpHeight", m_character.jumpHeight}, {"cameraDistance", m_character.cameraDistance},
                              {"sensitivity", m_character.sensitivity}, {"bodyColor", m_character.bodyColor},
                              {"jointColor", m_character.jointColor}, {"roughness", m_character.roughness}};
     document["remote"] = std::move(remote);
