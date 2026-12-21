@@ -35,12 +35,6 @@ struct CharacterConstants {
 };
 static_assert(sizeof(CharacterConstants) == 64 + 16 * 8 + 64 * CharacterRenderer::kMaxParts + 384 + 352);
 
-// 人形の色（リニア）。UE のマネキンに倣った、明るい灰色の体と暗い関節。地形の上で見失わず、
-// 露出の基準（18 % グレー）より少し明るい。
-constexpr float kBodyColor[3] = {0.55f, 0.56f, 0.58f};
-constexpr float kJointColor[3] = {0.06f, 0.06f, 0.07f};
-constexpr float kRoughness = 0.55f;
-
 }  // namespace
 
 bool CharacterRenderer::Create(rhi::Device& device, const MeshData& mesh) {
@@ -86,9 +80,9 @@ uint32_t CharacterRenderer::Draw(rhi::Device& device, rhi::PipelineCache& pipeli
     constants.prefilteredIndex = hasEnvironment ? frame.environment->PrefilteredSrvIndex() : compositor::kInvalidTextureIndex;
     constants.brdfLutIndex = hasEnvironment ? frame.environment->BrdfLutSrvIndex() : compositor::kInvalidTextureIndex;
     constants.prefilteredMipCount = hasEnvironment ? frame.environment->PrefilteredMipCount() : 1;
-    std::memcpy(constants.bodyColor, kBodyColor, sizeof(constants.bodyColor));
-    std::memcpy(constants.jointColor, kJointColor, sizeof(constants.jointColor));
-    constants.roughness = kRoughness;
+    std::memcpy(constants.bodyColor, frame.bodyColor, sizeof(constants.bodyColor));
+    std::memcpy(constants.jointColor, frame.jointColor, sizeof(constants.jointColor));
+    constants.roughness = frame.roughness;
     constants.ambientLow = frame.ambient.low;
     constants.ambientHigh = frame.ambient.high;
     constants.ambientOcclusion = frame.ambient.occlusion;

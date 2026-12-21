@@ -99,10 +99,61 @@ void RunWalkModeTests() {
         input.gait = Gait::FastTravel;
         for (int i = 0; i < 6000; ++i) walker.Update(1.0f / 60.0f, input, slope, 50.0f);
         Check(Near(walker.X(), 50.0f, 1e-3f), "歩ける範囲の端で止まる");
+        Check(walker.Speed() == 0.0f, "範囲の端へ押し続けても足踏みしない");
 
         const float before = walker.X();
         walker.Update(5.0f, WalkInput{-1.0f, 0.0f, Gait::FastTravel}, slope, 50.0f);
         Check(before - walker.X() < kFastTravelSpeed * 0.11f, "長く止まったフレームの後でも跳ばない");
+    }
+
+    Section("歩行モード: 操作への応答");
+    {
+        const GroundHeight flat = [](float, float) { return 0.0f; };
+        for (const int fps : {20, 60, 120}) {
+            const float dt = 1.0f / static_cast<float>(fps);
+            WalkController walker;
+            walker.Place(0.0f, 0.0f, 0.0f, flat);
+            const WalkInput run{0.0f, 1.0f, Gait::Run};
+            for (int i = 0; i < fps / 10; ++i) walker.Update(dt, run, flat, 100.0f);
+            Check(walker.Speed() > 0.7f * kRunSpeed, "走り出しの 0.1 秒で目標の 7 割を超える");
+            for (int i = 0; i < fps; ++i) walker.Update(dt, run, flat, 100.0f);
+            const float start = walker.Z();
+            for (int i = 0; i < fps / 2; ++i) walker.Update(dt, {}, flat, 100.0f);
+            Check(walker.Speed() == 0.0f && Near(walker.Z() - start, 0.192f, 0.002f),
+                  "走りから離したときの停止距離は FPS によらず約 19 cm");
+        }
+        WalkController walker;
+        Locomotion motion;
+        const float dt = 1.0f / 60.0f;
+        walker.Place(0.0f, 0.0f, 0.0f, flat);
+        motion.Reset({}, flat);
+        const auto advance = [&](float direction) {
+            walker.Update(dt, {0.0f, direction, Gait::Walk}, flat, 100.0f);
+            return motion.Update(dt, {walker.X(), walker.Z(), walker.Heading(), walker.VelocityX(), walker.VelocityZ()}, flat);
+        };
+        advance(1.0f);
+        Check(motion.InStance(0) != motion.InStance(1), "最初の入力で片足を踏み出す");
+        for (int i = 0; i < 60; ++i) advance(1.0f);
+        const Pose turning = advance(-1.0f);
+        Check(std::abs(walker.Heading()) > 0.2f && walker.VelocityZ() > 0.0f, "反転入力で速度より先に向きを変える");
+        Check(turning.hints[static_cast<size_t>(Part::Head)].x * walker.Heading() > 0.0f, "顔が旋回方向を先に向く");
+        for (int i = 0; i < 15; ++i) advance(-1.0f);
+        Check(std::abs(walker.Heading()) > 3.13f && walker.VelocityZ() < -1.3f, "切り返しから約 0.25 秒で反対を向く");
+        motion.Reset({}, flat);
+        motion.Update(dt, {0.0f, 0.001f, 0.0f, 0.0f, 0.06f}, flat);
+        Check(motion.InStance(0) != motion.InStance(1), "急坂での低速移動でも遊脚を始める");
+        walker.Place(0.0f, 0.0f, 0.0f, flat);
+        motion.Reset({}, flat);
+        float maxDrop = 0.0f;
+        for (int i = 0; i < 180; ++i) {
+            const float previous[2] = {motion.FootTip(0).y, motion.FootTip(1).y};
+            walker.Update(dt, i < 90 ? WalkInput{0.0f, 1.0f, Gait::Run} : WalkInput{}, flat, 100.0f);
+            motion.Update(dt, {walker.X(), walker.Z(), walker.Heading(), walker.VelocityX(), walker.VelocityZ()}, flat);
+            if (i >= 90) {
+                for (int foot = 0; foot < 2; ++foot) maxDrop = std::max(maxDrop, previous[foot] - motion.FootTip(foot).y);
+            }
+        }
+        Check(maxDrop < 0.06f && motion.InStance(0) && motion.InStance(1), "走りから止まるときに足を徐々に下ろして両足で立つ");
     }
 
     Section("歩行モード: 傾斜と速さ");
@@ -309,6 +360,40 @@ void RunWalkModeTests() {
         // 横切り（+Z へ歩く。左 = +X が高い）: 足の裏の法線が谷側（右）へ傾く。
         Check(across.footSide < -0.2f && std::abs(walk.footSide) < 1e-3f, "斜面を横切ると足の裏が横へ傾く");
 
+        // 平地の定速移動。歩きと走りの中間でも、脚が伸び切って腰が急落しないこと。
+        const auto hipRange = [&](float speed, float bounce) {
+            Locomotion motion;
+            motion.Reset({}, flat);
+            float last = 0, velocity = 0, jump = 0, acceleration = 0, low = 2, high = 0, contactError = 0;
+            for (int i = 1; i <= 600; ++i) {
+                const float z = speed * static_cast<float>(i) / 60.0f;
+                const Pose pose = motion.Update(1.0f / 60.0f, {0, z, 0, 0, speed, bounce}, flat);
+                const float y = pose.joints[static_cast<size_t>(Joint::Pelvis)].y;
+                if (i > 120) {
+                    jump = std::max(jump, std::abs(y - last));
+                    acceleration = std::max(acceleration, std::abs(y - last - velocity));
+                    low = std::min(low, y);
+                    high = std::max(high, y);
+                    if (motion.InStance(0)) {
+                        const float sole = std::min(pose.joints[static_cast<size_t>(Joint::ToeL)].y,
+                                                    pose.joints[static_cast<size_t>(Joint::HeelL)].y);
+                        contactError = std::max(contactError, std::abs(sole - 0.035f));
+                    }
+                }
+                velocity = y - last;
+                last = y;
+            }
+            Check(jump < 0.008f && acceleration < 0.004f, "60 FPS で腰が 1 フレームに 8 mm 以上跳ねず、速度も急変しない");
+            Check(contactError < 0.001f, "腰の上下動を調整しても接地中の足裏が浮かない");
+            return high - low;
+        };
+        for (const float speed : {0.6f, 1.4f, 1.8f, 2.5f, 3.6f, 4.27f, 5.0f, 6.0f}) {
+            const float range = hipRange(speed, BodyState{}.bounce);
+            if (speed == kWalkSpeed || speed == kRunSpeed) {
+                Check(range < (speed == kWalkSpeed ? 0.02f : 0.05f) && hipRange(speed, 0.0f) < range * 0.25f,
+                      "腰の上下動を 0 にすると平地の振れ幅が既定の 1/4 未満になる");
+            }
+        }
         // 段差（路面の縁。Z = 3 m から先が 10 cm 高い）を越えても、骨盤が跳ねない。
         {
             const GroundHeight step = [](float, float z) { return z > 3.0f ? 0.1f : 0.0f; };

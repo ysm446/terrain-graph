@@ -1191,6 +1191,7 @@ void Application::DrawUi() {
     }
     if (!HiddenWithAssetBand("###PreviewSettings")) DrawMaterialPanel();
     if (!HiddenWithAssetBand("###Lighting")) DrawLightingPanel();
+    if (!HiddenWithAssetBand("###Character")) DrawCharacterPanel();
 
     DrawMaterialSphereWindow();
     DrawModelPreviewWindow();
@@ -1325,6 +1326,7 @@ void Application::BuildDefaultLayout(ImGuiID dockspaceId) {
     ImGui::DockBuilderDockWindow("###SceneHierarchy", hierarchy);
     ImGui::DockBuilderDockWindow("###PreviewSettings", right);
     ImGui::DockBuilderDockWindow("###Lighting", right);
+    ImGui::DockBuilderDockWindow("###Character", right);
 
     ImGui::DockBuilderFinish(dockspaceId);
 

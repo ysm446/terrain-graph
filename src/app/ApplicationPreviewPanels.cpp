@@ -351,6 +351,49 @@ void Application::DrawMaterialPanel() {
     ImGui::End();
 }
 
+void Application::DrawCharacterPanel() {
+    // 保存済みのレイアウトにも新しいタブだけを足す。移動済みなら配置を尊重する。
+    if (const auto* lighting = ImGui::FindWindowByName("###Lighting"); lighting && lighting->DockId) {
+        ImGui::SetNextWindowDockID(lighting->DockId, ImGuiCond_FirstUseEver);
+    }
+    if (ImGui::Begin(ui::Tr("キャラクター###Character", "Character###Character"))) {
+        auto& settings = m_settings.Character();
+        const io::CharacterSettings defaults;
+        bool changed = false;
+        ui::SectionHeader(ui::Tr("移動", "Movement"),
+                          ui::Tr("歩行モードで使用します。設定は全シーンで共通です。",
+                                 "Walk mode settings apply to all scenes."));
+        if (ui::BeginPropertyTable("characterMotion")) {
+            changed |= ui::PropertyFloat(ui::Tr("歩行速度", "Walk Speed"), &settings.walkSpeed, 0.6f, 1.8f,
+                                         defaults.walkSpeed, ui::Tr("平地での速度", "Speed on level ground"), "%.1f m/s");
+            changed |= ui::PropertyFloat(ui::Tr("走行速度", "Run Speed"), &settings.runSpeed, 3.6f, 6.0f,
+                                         defaults.runSpeed, ui::Tr("平地での速度", "Speed on level ground"), "%.1f m/s");
+            changed |= ui::PropertyFloat(ui::Tr("腰の上下動", "Hip Bounce"), &settings.bounce, 0.0f, 1.0f, defaults.bounce,
+                                         ui::Tr("歩幅に合わせた上下動の強さ。0 でも接地に必要な分は動きます。",
+                                                "At zero, the hips still move as needed for ground contact."), "%.2f");
+            ui::EndPropertyTable();
+        }
+        ui::SectionHeader(ui::Tr("外見", "Appearance"));
+        if (ui::BeginPropertyTable("characterAppearance")) {
+            changed |= ui::PropertyColorLinear(ui::Tr("本体色", "Body Color"), settings.bodyColor, defaults.bodyColor);
+            changed |= ui::PropertyColorLinear(ui::Tr("関節色", "Joint Color"), settings.jointColor, defaults.jointColor);
+            changed |= ui::PropertyFloat(ui::Tr("粗さ", "Roughness"), &settings.roughness, 0.0f, 1.0f,
+                                         defaults.roughness, nullptr, "%.2f");
+            ui::EndPropertyTable();
+        }
+        ui::SectionHeader(ui::Tr("カメラ", "Camera"));
+        if (ui::BeginPropertyTable("characterCamera")) {
+            changed |= ui::PropertyFloat(ui::Tr("初期距離", "Start Distance"), &settings.cameraDistance, 1.2f, 60.0f,
+                                         defaults.cameraDistance, ui::Tr("歩行モードに入ったときの距離", "Distance on entering walk mode"), "%.1f m");
+            changed |= ui::PropertyFloat(ui::Tr("マウス感度", "Sensitivity"), &settings.sensitivity, 0.1f, 3.0f,
+                                         defaults.sensitivity, nullptr, "%.2f");
+            ui::EndPropertyTable();
+        }
+        if (changed) m_settings.Save();
+    }
+    ImGui::End();
+}
+
 void Application::DrawLightingPanel() {
     const auto workLightBefore = m_renderer.LegacyLight();
     const auto sunBefore = m_renderer.AtmosphericLight();

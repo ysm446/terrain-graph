@@ -17,6 +17,8 @@ class Environment;
 
 // 1 回の描画（本描画か影）で共通の値。GeneratedMeshFrame と同じ中身。
 struct CharacterFrame {
+    float bodyColor[3]{}, jointColor[3]{};
+    float roughness = 0.0f;
     DirectX::XMFLOAT4X4 viewProjection;
     DirectX::XMFLOAT3 cameraPosition{};
     bool shadow = false;

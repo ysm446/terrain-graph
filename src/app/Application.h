@@ -168,6 +168,7 @@ private:
     void DrawViewportPanel();
     void DrawMaterialPanel();
     void DrawLightingPanel();
+    void DrawCharacterPanel();
     // 実行状況の情報ウィンドウ（ウィンドウ > 情報）。常設ドックには置かない。
     void DrawInfoWindow();
     // ノードグラフパネル。サーフェス / シェイプ / 水面をノードとして繋ぎ、

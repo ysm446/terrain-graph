@@ -45,6 +45,7 @@ fs::path AppDataDirectory() {
 void AppSettings::Load() {
     m_ui = UiSettings{};
     m_display = DisplaySettings{};
+    m_character = CharacterSettings{};
     m_remote = RemoteSettings{};
 
     std::ifstream stream(SettingsPath(), std::ios::binary);
@@ -152,6 +153,28 @@ void AppSettings::Load() {
         }
     }
 
+    if (const auto character = document.find("character"); character != document.end() && character->is_object()) {
+        const auto read = [&](const char* key, float& value, float low, float high) {
+            const auto it = character->find(key);
+            if (it != character->end() && it->is_number()) value = std::clamp(it->get<float>(), low, high);
+        };
+        const auto readColor = [&](const char* key, float* color) {
+            const auto it = character->find(key);
+            if (it == character->end() || !it->is_array() || it->size() != 3) return;
+            for (size_t i = 0; i < 3; ++i) {
+                if ((*it)[i].is_number()) color[i] = std::clamp((*it)[i].get<float>(), 0.0f, 1.0f);
+            }
+        };
+        read("walkSpeed", m_character.walkSpeed, 0.6f, 1.8f);
+        read("runSpeed", m_character.runSpeed, 3.6f, 6.0f);
+        read("bounce", m_character.bounce, 0.0f, 1.0f);
+        read("cameraDistance", m_character.cameraDistance, 1.2f, 60.0f);
+        read("sensitivity", m_character.sensitivity, 0.1f, 3.0f);
+        readColor("bodyColor", m_character.bodyColor);
+        readColor("jointColor", m_character.jointColor);
+        read("roughness", m_character.roughness, 0.0f, 1.0f);
+    }
+
     if (const auto remote = document.find("remote");
         remote != document.end() && remote->is_object()) {
         if (const auto enabled = remote->find("enabled");
@@ -210,6 +233,10 @@ bool AppSettings::Save() const {
     document["version"] = kVersion;
     document["ui"] = std::move(ui);
     document["display"] = std::move(display);
+    document["character"] = {{"walkSpeed", m_character.walkSpeed}, {"runSpeed", m_character.runSpeed},
+                             {"bounce", m_character.bounce}, {"cameraDistance", m_character.cameraDistance},
+                             {"sensitivity", m_character.sensitivity}, {"bodyColor", m_character.bodyColor},
+                             {"jointColor", m_character.jointColor}, {"roughness", m_character.roughness}};
     document["remote"] = std::move(remote);
 
     // 一時ファイルへ書いてから置き換える（書きかけの settings.json を残さない）。

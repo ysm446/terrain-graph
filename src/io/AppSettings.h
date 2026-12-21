@@ -68,6 +68,16 @@ struct DisplaySettings {
     float clearColor[4] = {0.09f, 0.09f, 0.11f, 1.0f};
 };
 
+// 歩行モードの「キャラクター」タブ。色はリニア RGB。
+struct CharacterSettings {
+    float walkSpeed = 1.4f, runSpeed = 5.0f;
+    float bounce = 0.55f;
+    float cameraDistance = 6.0f, sensitivity = 1.0f;
+    float bodyColor[3] = {0.55f, 0.56f, 0.58f};
+    float jointColor[3] = {0.06f, 0.06f, 0.07f};
+    float roughness = 0.55f;
+};
+
 // 遠隔操作（設定ウィンドウの「遠隔操作」節）。起動中のアプリを MCP サーバなどから操作する口。
 // 仕様は docs/reference/remote-control.md。
 struct RemoteSettings {
@@ -90,6 +100,8 @@ public:
 
     DisplaySettings& Display() { return m_display; }
     const DisplaySettings& Display() const { return m_display; }
+    CharacterSettings& Character() { return m_character; }
+    const CharacterSettings& Character() const { return m_character; }
 
     RemoteSettings& Remote() { return m_remote; }
     const RemoteSettings& Remote() const { return m_remote; }
@@ -97,6 +109,7 @@ public:
 private:
     UiSettings m_ui;
     DisplaySettings m_display;
+    CharacterSettings m_character;
     RemoteSettings m_remote;
 };
 

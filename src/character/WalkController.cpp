@@ -7,22 +7,20 @@ namespace tg::character {
 namespace {
 
 constexpr float kPi = 3.14159265358979f;
-// 速度が目標へ寄る速さ（1 / 秒）。歩き出しと止まるときの間。
-constexpr float kVelocityResponse = 8.0f;
+// 入力を離したときと切り返しは、加速より早く元の速度を消す（1 / 秒）。
+constexpr float kAcceleration = 14.0f, kBrake = 26.0f, kRedirect = 21.0f;
 // 体が進む向きへ回る速さ（ラジアン / 秒）。
-constexpr float kTurnRate = 10.0f;
-// これより遅ければ向きを変えない（止まる寸前に向きが暴れないように）。
-constexpr float kTurnMinSpeed = 0.2f;
+constexpr float kTurnRate = 14.0f;
 // 1 回に進める時間の上限（秒）。評価などでフレームが止まった後に跳ばない。
 constexpr float kMaxStep = 0.1f;
 // 進む向きの勾配を測る幅（m。前後にこの半分ずつ）。足元の細かい凹凸で速さが暴れないよう、1 歩より広く取る。
 constexpr float kGradeSpan = 1.0f;
 
-float TargetSpeed(Gait gait) {
-    switch (gait) {
-        case Gait::Run: return kRunSpeed;
+float TargetSpeed(const WalkInput& input) {
+    switch (input.gait) {
+        case Gait::Run: return input.runSpeed;
         case Gait::FastTravel: return kFastTravelSpeed;
-        default: return kWalkSpeed;
+        default: return input.walkSpeed;
     }
 }
 
@@ -61,7 +59,7 @@ void WalkController::Update(float deltaSeconds, const WalkInput& input, const Gr
     m_grade = 0.0f;
     if (length > 1.0e-4f) {
         const float directionX = input.moveX / length, directionZ = input.moveZ / length;
-        float speed = TargetSpeed(input.gait);
+        float speed = TargetSpeed(input);
         if (ground) {
             const float half = kGradeSpan * 0.5f;
             m_grade = (ground(m_x + directionX * half, m_z + directionZ * half) -
@@ -72,18 +70,27 @@ void WalkController::Update(float deltaSeconds, const WalkInput& input, const Gr
         targetX = directionX * speed;
         targetZ = directionZ * speed;
     }
-    // 目標の速度へ指数的に寄せる（フレームレートに依らない）。
-    const float blend = 1.0f - std::exp(-kVelocityResponse * dt);
+    const float targetSpeed = std::hypot(targetX, targetZ);
+    const float speed = Speed();
+    const bool redirect = targetX * m_velocityX + targetZ * m_velocityZ < 0.8f * speed * targetSpeed;
+    const float response = targetSpeed < speed ? kBrake : redirect ? kRedirect : kAcceleration;
+    // 指数応答を時間積分する。低い FPS でも停止距離が変わらない。
+    const float blend = 1.0f - std::exp(-response * dt);
+    const float nextX = m_x + (targetX * dt + (m_velocityX - targetX) * (blend / response));
+    const float nextZ = m_z + (targetZ * dt + (m_velocityZ - targetZ) * (blend / response));
     m_velocityX += (targetX - m_velocityX) * blend;
     m_velocityZ += (targetZ - m_velocityZ) * blend;
 
-    m_x = std::clamp(m_x + m_velocityX * dt, -halfExtent, halfExtent);
-    m_z = std::clamp(m_z + m_velocityZ * dt, -halfExtent, halfExtent);
+    m_x = std::clamp(nextX, -halfExtent, halfExtent);
+    m_z = std::clamp(nextZ, -halfExtent, halfExtent);
+    if (nextX != m_x) m_velocityX = 0.0f;
+    if (nextZ != m_z) m_velocityZ = 0.0f;
+    if (targetSpeed == 0.0f && Speed() < 0.01f) m_velocityX = m_velocityZ = 0.0f;
     SnapToGround(ground);
 
-    // 進む向きへ体を回す。近い側へ回る。
-    if (Speed() > kTurnMinSpeed) {
-        const float wanted = std::atan2(m_velocityX, m_velocityZ);
+    // 切り返しで速度が反転するのを待たず、入力の側へ向き始める。
+    if (targetSpeed > 0.0f) {
+        const float wanted = std::atan2(targetX, targetZ);
         const float difference = std::remainder(wanted - m_heading, 2.0f * kPi);
         const float step = kTurnRate * dt;
         m_heading = std::remainder(m_heading + std::clamp(difference, -step, step), 2.0f * kPi);

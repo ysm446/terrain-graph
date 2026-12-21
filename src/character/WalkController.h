@@ -32,6 +32,7 @@ struct WalkInput {
     // 進みたい向き（ワールドの XZ）。長さ 0 なら止まる。長さは 1 に正規化して使う。
     float moveX = 0.0f, moveZ = 0.0f;
     Gait gait = Gait::Walk;
+    float walkSpeed = kWalkSpeed, runSpeed = kRunSpeed;
 };
 
 // 地形の高さ（ワールドの Y）を返す。

@@ -35,7 +35,6 @@ constexpr float kMaxPitch = 1.35f;
 // カメラの腕の長さの範囲（m）と、入った直後の長さ。
 constexpr float kMinBoom = 1.2f;
 constexpr float kMaxBoom = 60.0f;
-constexpr float kDefaultBoom = 6.0f;
 // 入った直後の仰角（rad）。少し見下ろして、人形の全身と足元の地面が入る。
 constexpr float kEntryPitch = 0.25f;
 // カメラの軸（人形の足元からの高さ。m）。胸のあたりを回る。
@@ -239,8 +238,8 @@ void Application::PrepareWalkMode() {
         m_walk.savedAutoClip = state.autoClip;
         m_walk.savedNearZ = state.nearZ;
         m_walk.savedFarZ = state.farZ;
-        m_walk.boom = kDefaultBoom;
-        m_walk.boomCurrent = kDefaultBoom;
+        m_walk.boom = m_settings.Character().cameraDistance;
+        m_walk.boomCurrent = m_walk.boom;
         m_walk.pivotY = m_walk.controller.Y();
         m_walk.autoFrames = m_options.walkForwardFrames;
         m_walk.captured = false;
@@ -296,8 +295,10 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
     }
 
     renderer::CameraState state = camera.State();
-    state.yaw = std::remainder(state.yaw - lookX * kLookRadiansPerPixel, kTwoPi);
-    state.pitch = std::clamp(state.pitch + lookY * kLookRadiansPerPixel, kMinPitch, kMaxPitch);
+    const auto& settings = m_settings.Character();
+    const float sensitivity = kLookRadiansPerPixel * settings.sensitivity;
+    state.yaw = std::remainder(state.yaw - lookX * sensitivity, kTwoPi);
+    state.pitch = std::clamp(state.pitch + lookY * sensitivity, kMinPitch, kMaxPitch);
     if (focused && io.MouseWheel != 0.0f) {
         m_walk.boom = std::clamp(m_walk.boom * std::pow(1.1f, -io.MouseWheel), kMinBoom, kMaxBoom);
     }
@@ -306,6 +307,8 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
     const float forwardX = -std::sin(state.yaw), forwardZ = -std::cos(state.yaw);
     const float rightX = -forwardZ, rightZ = forwardX;
     character::WalkInput input;
+    input.walkSpeed = settings.walkSpeed;
+    input.runSpeed = settings.runSpeed;
     float deltaSeconds = io.DeltaTime;
     // --walk-freeze で止めた後は、体も姿勢も進めない（カメラだけ動く）。
     const bool advance = !m_walk.frozen;
@@ -334,12 +337,17 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
     const float half = std::max(m_renderer.PlaneSize() * 0.5f - kEdgeMargin, 0.0f);
     character::WalkController& controller = m_walk.controller;
     if (advance) {
-        controller.Update(deltaSeconds, input, ground, half);
-
-        // --- 人形の姿勢。足の置き場所と脚の IK から組む ---
-        const character::BodyState body{controller.X(), controller.Z(), controller.Heading(), controller.VelocityX(),
-                                        controller.VelocityZ()};
-        const character::Pose pose = m_walk.locomotion.Update(deltaSeconds, body, ground);
+        // 重いシーンでも接地・蹴り出しを飛ばさないよう、移動と歩容を一緒に刻む。
+        const float elapsed = std::clamp(deltaSeconds, 0.0f, 0.1f);
+        const int steps = std::max(1, static_cast<int>(std::ceil(elapsed * 60.0f)));
+        const float dt = elapsed / static_cast<float>(steps);
+        character::Pose pose{};
+        for (int step = 0; step < steps; ++step) {
+            controller.Update(dt, input, ground, half);
+            const character::BodyState body{controller.X(), controller.Z(), controller.Heading(), controller.VelocityX(),
+                                            controller.VelocityZ(), settings.bounce};
+            pose = m_walk.locomotion.Update(dt, body, ground);
+        }
         const XMMATRIX root = XMMatrixRotationY(controller.Heading()) *
                               XMMatrixTranslation(controller.X(), controller.Y(), controller.Z());
         m_walk.parts = character::PartTransforms(pose, root);
@@ -398,6 +406,10 @@ void Application::DrawWalkCharacter(ID3D12GraphicsCommandList* commandList, cons
                                     bool shadow) {
     if (!m_walk.active || !m_walk.heightRead || !m_character.IsValid()) return;
     renderer::CharacterFrame frame;
+    const auto& settings = m_settings.Character();
+    std::copy_n(settings.bodyColor, 3, frame.bodyColor);
+    std::copy_n(settings.jointColor, 3, frame.jointColor);
+    frame.roughness = settings.roughness;
     frame.viewProjection = viewProjection;
     frame.cameraPosition = m_renderer.GetCamera().Position();
     frame.shadow = shadow;

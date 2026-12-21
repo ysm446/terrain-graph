@@ -24,6 +24,7 @@ struct BodyState {
     float x = 0.0f, z = 0.0f;
     float heading = 0.0f;                        // 正面は (sin heading, 0, cos heading)
     float velocityX = 0.0f, velocityZ = 0.0f;    // 水平の速度（m/s）
+    float bounce = 0.55f;                       // 歩幅に合わせた腰の上下動（0〜1）
 };
 
 class Locomotion {
@@ -52,10 +53,16 @@ private:
         bool stance = true;
         // 遊脚の始まり。体から見た爪先（水平）、高さ、向き、踵の上がり、足の位相。
         float liftRelX = 0.0f, liftRelZ = 0.0f, liftY = 0.0f;
+        float targetX = 0.0f, targetZ = 0.0f;
+        float swingSpeed = 0.0f;
         float liftYaw = 0.0f, liftPitch = 0.0f, liftRoll = 0.0f, liftPhase = 0.0f;
     };
     Foot m_feet[2];
     float m_phase = 0.0f;
+    bool m_moving = false;
+    float m_lastHeading = 0.0f, m_turn = 0.0f;
+    float m_armSwing = 0.0f, m_elbow = 0.0f, m_armRun = 0.0f;
+    float m_breath = 0.0f;
     // 股関節の、体の真下の地面からの高さ（m）。
     float m_hipHeight = 0.0f;
     // 上半身の前傾（rad。正で前）。
