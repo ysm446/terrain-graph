@@ -47,7 +47,8 @@ struct ModelConstants {
     float variationJitter;
     // 不透明度のマップ（切り抜き用）と読むチャンネル。無ければベースカラーのアルファを使う。
     uint32_t opacityIndex, opacityChannel;
-    // 色相（ラジアン）, 彩度, 明度, 未使用。variationLow[3] だけは点の「大きさ」の属性で縮める割合。
+    // 色相（ラジアン）, 彩度, 明度, 未使用。variationLow[3] だけは点の「大きさ」の属性で縮める割合、
+    // variationHigh[3] は一様な環境光（正なら環境マップの代わりに使う）。
     float variationLow[4], variationHigh[4];
 };
 static_assert(sizeof(ModelConstants) == 1120);
@@ -317,12 +318,14 @@ bool ModelPreview::CullInstances(rhi::Device& device, rhi::PipelineCache& cache,
         list->ResourceBarrier(1,&barrier);
     }
     // 区画ごとの件数を足し込み、このフレームの読み戻し先へ写す（後の使用で上書きされ、最後が合計）。
-    rhi::TransitionIfNeeded(list, m_statCounters, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-    list->SetPipelineState(accumulate); list->Dispatch(1,1,1);
-    rhi::TransitionIfNeeded(list, m_statCounters, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    list->CopyBufferRegion(m_statReadback[frame].resource.Get(),0,m_statCounters.resource.Get(),0,kStatSlots*sizeof(uint32_t));
-    m_statFence[frame] = device.NextFenceValue();
-    m_statLodCount[frame] = lods;
+    if (draw.countStats) {
+        rhi::TransitionIfNeeded(list, m_statCounters, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        list->SetPipelineState(accumulate); list->Dispatch(1,1,1);
+        rhi::TransitionIfNeeded(list, m_statCounters, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        list->CopyBufferRegion(m_statReadback[frame].resource.Get(),0,m_statCounters.resource.Get(),0,kStatSlots*sizeof(uint32_t));
+        m_statFence[frame] = device.NextFenceValue();
+        m_statLodCount[frame] = lods;
+    }
     rhi::TransitionIfNeeded(list, m_visibleInstances, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
     rhi::TransitionIfNeeded(list, m_indirectArguments, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
     PIXEndEvent(list);
@@ -507,6 +510,7 @@ uint32_t ModelPreview::Render(rhi::Device& device, rhi::PipelineCache& pipelineC
             constants.pivot[0] = (lo.x+hi.x)*0.5f; constants.pivot[1] = lo.y; constants.pivot[2] = (lo.z+hi.z)*0.5f;
             constants.modelSize = std::max({hi.x-lo.x,hi.y-lo.y,hi.z-lo.z,0.0001f});
             constants.variationLow[3] = draw.sizeShrink;
+            constants.variationHigh[3] = draw.uniformAmbient;
         }
     }
     // LOD の色分け表示。ベースカラーを段の色にする（メッシュ段とインポスター段で共通）。

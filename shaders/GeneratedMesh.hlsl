@@ -38,7 +38,8 @@ struct GeneratedMeshConstants {
     // 不透明度での切り抜き（区画線など）。cutoutThreshold が 0 なら抜かない。不透明度は
     // マップ（cutoutOpacity の cutoutChannel）、無ければベースカラーの A、どちらも無ければ cutoutValue。
     uint cutoutOpacity, cutoutChannel, cutoutBaseColor; float cutoutThreshold;
-    float cutoutUvScale, cutoutValue; float2 cutoutPadding;
+    // uniformAmbient: 正なら環境マップの代わりに一様な環境光で照らす（グラフエディタのスタジオ / フラット）。
+    float cutoutUvScale, cutoutValue, uniformAmbient, cutoutPadding;
     TrackSpan spans[kMaxTrackSpans];
     TrackSpan innerSpans[kMaxTrackSpans];
     BoundarySlot boundaries[4];
@@ -76,7 +77,10 @@ float3 ShadeGenerated(float3 position, float3 normal, float3 viewDirection, floa
         visibility *= CloudShadow(position, g_generated.atmosphere, g_generated.cloudNoiseIndex);
     float3 radiance = ShadeDirectionalLight(normal, viewDirection, lightDirection, g_generated.lightColor,
                                             g_generated.lightIlluminance, diffuseColor, f0, clampedRoughness) * visibility;
-    if (g_generated.irradianceIndex != kInvalidTextureIndex) {
+    if (g_generated.uniformAmbient > 0.0f) {
+        // 向きによらない環境光。映り込みは付けない（地形の MeshPbr の uniformAmbient と同じ）。
+        radiance += diffuseColor * g_generated.uniformAmbient * ambientOcclusion;
+    } else if (g_generated.irradianceIndex != kInvalidTextureIndex) {
         const float3 irradiance = SampleAmbientIrradiance(
             g_generated.irradianceIndex, g_generated.atmosphericMode != 0 ? g_generated.clearIrradianceIndex : kInvalidTextureIndex,
             normal, position.y, g_generated.ambientLow, g_generated.ambientHigh, g_generated.ambientOcclusion);

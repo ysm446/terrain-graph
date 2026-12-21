@@ -1,7 +1,23 @@
 # progress — 進捗と注意点
 
 作成日時: 2026-08-31 05:46
-更新日時: 2026-12-22 03:29
+更新日時: 2026-12-22 03:42
+
+## グラフエディタのビューポートに配置モデルと道路メッシュ（2026-12-22 03:42）
+
+ユーザー報告「グラフエディタでインスタンスモデルが描画されていないように見える」。不具合ではなく未実装（エディタのビューは地形だけだった）。続けて「インスタンスのビューポートでの表示・非表示もできるように」。
+
+- `PreviewRenderer::RenderEditorView` に `drawPlaced` を足し、影（シーン全域の 1 枚）と本描画で、本体と同じ `drawInstances` / `drawMeshes` を呼ぶ。**出力ノードの結果（本体の評価）を出しているときだけ**（`Application.cpp` が `!ownResult` を渡す）。途中のノードのプレビューと単独で開いた地形には描かない（シーンの最終の地形で求めた配置が合わない）。
+- コールバックが引く視点は `PreviewRenderer::CurrentInstancePass()`（カメラの位置・画角、光、一様な環境光、表示モード、エディタかどうか）。エディタを描く間は `InstanceShadows()` / `InstanceClouds()` もエディタのもの（影は 1 枚方式、雲影なし）へ差し替え、関数を抜けるときに戻す。`DrawModelScatters` / `DrawGeneratedMeshes` はこれを使う。歩行モードの人形はエディタには描かない。
+- スタジオ / フラットの一様な環境光を配置モデルと生成メッシュにも渡す。定数の大きさは変えず、`ModelConstants` は `variationHigh.w`、`GeneratedMeshConstants` は `cutoutPadding` の片方を `uniformAmbient` にした（正なら環境マップの代わりに使う。`ModelPreview.hlsl` / `GeneratedMesh.hlsl`）。
+- Stats はメインのビューポートの量のまま。エディタへ描いたぶんは `ModelInstanceDraw::countStats = false` で集計（CsAccumulate と読み戻し）を飛ばし、`RecordInstanceDrawCalls` / `RecordInstanceStats` も足さない。
+- 表示・非表示: `PreviewRenderer::EditorShowInstances()`（保存しない）。エディタのビューポートのボタン列に「インスタンス: 表示 / 非表示」（押すたびに切り替え、隠している間は警告色）。影も一緒に消える。道路メッシュは従わない。開発用の起動オプション `--editor-hide-instances`。
+
+検証: Debug ビルド。天狗岳を Debug・別名パイプ（`terrain-graph-test`）・非表示で起動し、遠隔操作でエディタのビューポートを撮影（`data/Test/graph-editor/instances_studio.png` / `instances_scene.png` / `instances_hidden.png`）: スタジオとシーンの光で木と木の影が出る、非表示では地形だけ。その間の警告・エラーは 0 件。`--screenshot-ui --focus-window Graph` でボタンの並びを目視（`instances_ui.png`）。シェーダはアプリの起動時のコンパイルで通った（DXC の単体コンパイルは別には回していない）。
+
+**未確認**: ボタンのクリックそのもの（起動オプションで代えた）、フラット、道路メッシュがエディタに出ている所の近景、Model Place、CTest、Release ビルド（ユーザーの Release が起動中）。エディタを開いている間は配置モデルをもう 1 視点ぶん（影 1 枚 + 本描画）描くので、その負荷は測っていない。
+
+**制限**: 途中のノードをプレビューしている間は配置モデルが出ない。エディタの地形はテッセレーションなしなので、地面すれすれの視点ではメインと地表の高さが少しずれ、カメラが地面の下に入ることがある。
 
 ## 歩行モードの方向転換（2026-12-22 03:29）
 

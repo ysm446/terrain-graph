@@ -803,6 +803,23 @@ void Application::DrawEditorViewportOverlay(const ImVec2& viewportMin, const ImV
     }
     ImGui::PopID();
 
+    // --- インスタンス（配置モデル）の表示 ---
+    // 押すたびに切り替える。隠している間は強調する（見えていないことに気づけるように）。
+    bool& showInstances = m_renderer.EditorShowInstances();
+    ImGui::SameLine();
+    ImGui::PushID("editorInstances");
+    if (overlayButton(showInstances ? ui::Tr("インスタンス: 表示", "Instances: Shown")
+                                    : ui::Tr("インスタンス: 非表示", "Instances: Hidden"), !showInstances))
+        showInstances = !showInstances;
+    ImGui::PopID();
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", ui::Tr("このビューポートに配置モデル（Model Scatter / Model Place）を描くか。クリックで切り替える\n"
+                                       "メインのビューポートには効かない（保存しない）。出力を見ているときだけ描かれ、"
+                                       "途中のノードのプレビューには出ない",
+                                       "Whether this viewport draws placed models (Model Scatter / Model Place). Click to toggle\n"
+                                       "Does not affect the main viewport (not saved). Drawn only while showing the output, "
+                                       "not for intermediate node previews"));
+
     // --- プレビュー中のノード ---
     // **プレビュー対象は選択とは別。** どれが出ているかをここに出す。途中のノードを見ている間は強調し、
     // 押すと出力へ戻る。

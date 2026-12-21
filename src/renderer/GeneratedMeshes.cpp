@@ -41,7 +41,7 @@ struct GeneratedMeshConstants {
     float innerFallbackColor[3];
     float innerFallbackRoughness;
     uint32_t cutoutOpacity, cutoutChannel, cutoutBaseColor;
-    float cutoutThreshold, cutoutUvScale, cutoutValue, cutoutPadding[2];
+    float cutoutThreshold, cutoutUvScale, cutoutValue, uniformAmbient, cutoutPadding;
     TrackSpanConstants spans[GeneratedMeshItem::kMaxSpans];
     TrackSpanConstants innerSpans[GeneratedMeshItem::kMaxSpans];
     BoundaryConstants boundaries[GeneratedMeshItem::kMaxBoundaries];
@@ -160,6 +160,7 @@ uint32_t GeneratedMeshes::Draw(rhi::Device& device, rhi::PipelineCache& pipeline
     base.ambientHigh = frame.ambient.high;
     base.ambientOcclusion = frame.ambient.occlusion;
     base.clearIrradianceIndex = frame.ambient.clearIrradianceIndex;
+    base.uniformAmbient = frame.uniformAmbient;
     base.cloudNoiseIndex = frame.cloudNoiseIndex;
     base.atmosphericMode = frame.atmosphericMode;
     base.shadows = frame.shadows;

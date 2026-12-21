@@ -27,6 +27,10 @@ struct ModelInstanceDraw {
     // 点の向きと倍率をそのまま使う（Model Place）。株ごとの乱数の回転と倍率を足さず、点の w を倍率に読む。
     bool exactPlacement = false;
     bool lodView = false;  // LOD の色分け表示（ベースカラーを段の色にする）
+    // 偽なら Stats の集計に足さない（グラフエディタのビューへの描画。Stats はメインのビューポートの量）。
+    bool countStats = true;
+    // 正なら環境マップの代わりに一様な環境光で照らす（グラフエディタのスタジオ / フラット）。
+    float uniformAmbient = 0;
     float maxDistance = 0;
     // 全 LOD を用意したときだけ使う。lodBias はモデルの切り替え距離に掛ける倍率。
     // fadeBand は切り替え距離に対する重ね合わせの幅（0.15 なら距離の 15% をかけて移る）。

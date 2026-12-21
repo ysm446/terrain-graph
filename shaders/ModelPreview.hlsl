@@ -41,6 +41,7 @@ struct ModelConstants
     // 色むら（MaterialLibrary.h の ColorVariation）。pointAttributes は点の属性（x = 色むら）で、
     // 無効なら中立の 0.5。variationLow / High は値 0 / 1 の端の調整（色相ラジアン, 彩度, 明度, 未使用）。
     // variationLow.w だけは別用途: 点の「大きさ」の属性（z）が 0 の所で倍率から引く割合（0 で使わない）。
+    // variationHigh.w も別用途: 一様な環境光。正なら環境マップの代わりに使う（グラフエディタのスタジオ / フラット）。
     // opacityIndex: 不透明度のマップ（切り抜き用）。無効ならベースカラーのアルファを使う。
     uint pointAttributes; float variationJitter; uint opacityIndex, opacityChannel;
     float4 variationLow, variationHigh;
@@ -185,7 +186,12 @@ float4 ShadeModel(float3 position, float3 normal, float3 viewDirection, float3 b
                                             g_model.lightColor, g_model.lightIlluminance,
                                             diffuseColor, f0, clampedRoughness) * visibility;
 
-    if (g_model.irradianceIndex != kInvalidTextureIndex)
+    if (g_model.variationHigh.w > 0.0f)
+    {
+        // 向きによらない環境光。映り込みは付けない（地形の MeshPbr の uniformAmbient と同じ）。
+        radiance += diffuseColor * g_model.variationHigh.w * ambientOcclusion;
+    }
+    else if (g_model.irradianceIndex != kInvalidTextureIndex)
     {
         // 雲の上に置かれたモデルは、雲なしの環境で照らす（地形の MeshPbr と同じ）。
         const bool blendAmbient = g_model.sceneMode != 0 && g_model.atmosphericMode != 0;

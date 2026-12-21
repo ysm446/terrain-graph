@@ -504,11 +504,14 @@ void Application::DrawGeneratedMeshes(ID3D12GraphicsCommandList* commandList,
                                       const DirectX::XMFLOAT4X4& viewProjection, bool shadow) {
     renderer::GeneratedMeshFrame frame;
     frame.viewProjection = viewProjection;
-    frame.cameraPosition = m_renderer.GetCamera().Position();
+    // 描いている視点（メインのビューポートか、グラフエディタのビュー）。
+    const renderer::PreviewRenderer::InstancePass pass = m_renderer.CurrentInstancePass();
+    frame.cameraPosition = pass.cameraPosition;
     frame.shadow = shadow;
     frame.environment = &m_renderer.GetEnvironment();
     frame.iblIntensity = m_renderer.EnvironmentIntensity();
-    const renderer::LightSettings& light = m_renderer.EffectiveLight();
+    frame.uniformAmbient = pass.uniformAmbient;
+    const renderer::LightSettings& light = pass.light;
     frame.lightDirection = light.Direction();
     frame.lightColor = light.color;
     frame.lightIlluminance = light.illuminance;

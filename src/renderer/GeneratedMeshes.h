@@ -90,6 +90,8 @@ struct GeneratedMeshFrame {
     AtmosphereSettings atmosphere;
     uint32_t cloudNoiseIndex = 0, atmosphericMode = 0;
     Atmosphere::AmbientBlend ambient;
+    // 正なら環境マップの代わりに一様な環境光で照らす（グラフエディタのスタジオ / フラット）。
+    float uniformAmbient = 0.0f;
 };
 
 // ユニークなメッシュの GPU 側。形はフレームの外で上げ（Mesh::Create は ExecuteImmediate）、

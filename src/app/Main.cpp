@@ -128,6 +128,8 @@ tg::StartupOptions ParseCommandLine() {
         } else if (argument == L"--editor-lighting" && (i + 1) < argc) {
             const std::wstring lighting = argv[++i];
             options.editorLighting = lighting == L"flat" ? 1 : lighting == L"scene" ? 2 : 0;
+        } else if (argument == L"--editor-hide-instances") {
+            options.editorHideInstances = true;
         } else if (argument == L"--language" && (i + 1) < argc) {
             const std::wstring language = argv[++i];
             if (language == L"ja" || language == L"en") options.language = (language == L"en") ? "en" : "ja";

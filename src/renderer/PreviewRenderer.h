@@ -280,15 +280,32 @@ public:
     const Atmosphere::AmbientBlend& InstanceAmbient() const { return m_instanceAmbient; }
     CloudAmbientSettings& CloudAmbient() { return m_atmosphere.CloudAmbient(); }
     // 配置モデルの描画回数（影を含め、発行したぶん）。
-    void RecordInstanceDrawCalls(uint32_t drawCalls) { m_stats.drawCalls += drawCalls; }
+    // グラフエディタのビューへ描いたぶんは数えない（Stats はメインのビューポートの量）。
+    void RecordInstanceDrawCalls(uint32_t drawCalls) {
+        if (!m_editorPassActive) m_stats.drawCalls += drawCalls;
+    }
     // 配置モデルが描いた量（読み戻した実数）。メッシュごとにフレーム 1 回だけ足す。
     void RecordInstanceStats(uint64_t vertices, uint64_t triangles,
                              const std::array<uint64_t, 4>& instancesPerLod) {
+        if (m_editorPassActive) return;
         m_stats.instances = true;
         m_stats.vertices += vertices;
         m_stats.triangles += triangles;
         for (size_t i = 0; i < instancesPerLod.size(); ++i) m_stats.instancesPerLod[i] += instancesPerLod[i];
     }
+    // drawInstances / drawMeshes が、いまどの視点へ描いているか。本描画ではメインのカメラとシーンの光、
+    // グラフエディタのビューを描く間（RenderEditorView）はそちらのカメラとライティング。
+    // 影・雲影（InstanceShadows / InstanceClouds）も、その間はエディタのビューのものを返す。
+    struct InstancePass {
+        DirectX::XMFLOAT3 cameraPosition{};
+        float fovY = 0.0f;
+        LightSettings light;
+        // 正なら環境マップの代わりに一様な環境光で照らす（エディタのスタジオ / フラット。地形と同じ値）。
+        float uniformAmbient = 0.0f;
+        DebugView debugView = DebugView::Shaded;
+        bool editor = false;
+    };
+    InstancePass CurrentInstancePass() const;
     std::function<void(ID3D12GraphicsCommandList*, const DirectX::XMFLOAT4X4&, bool)> drawInstances;
     // ユニークなメッシュ（Mesh Output の道路など）。描く所はインスタンスと同じ（影の段と本描画）だが、
     // インスタンスではないので Display の「Hide Instances」では隠さない（地形の表示にだけ従う）。
@@ -332,19 +349,20 @@ public:
     const Camera& GetCamera() const { return m_camera; }
 
     // --- グラフエディタのビュー --------------------------------------------
-    // グラフエディタ（別ウィンドウ）に出す、地形だけの 2 つ目のビュー。カメラと描画先を別に持ち、
-    // 渡された評価器の合成結果（プレビュー中のノードまで）を貼る。雲・大気の合成・配置モデル・
-    // 道路メッシュ・雪煙・被写界深度は描かない。光・露出・表示モードは本体のビューと同じ。
+    // グラフエディタ（別ウィンドウ）に出す 2 つ目のビュー。カメラと描画先を別に持ち、
+    // 渡された評価器の合成結果（プレビュー中のノードまで）を貼る。雲・大気の合成・雪煙・
+    // 被写界深度は描かない。配置モデルと道路メッシュは drawPlaced が真のときだけ描く
+    // （出力ノードの結果を見ているとき。途中のノードの地形には、最終の地形で求めた配置が合わない）。
     // 描画先の作り直し。**フレームの外で呼ぶこと。**
     bool ResizeEditorView(rhi::Device& device, uint32_t width, uint32_t height);
     void ReleaseEditorView(rhi::Device& device);
     // planeSize が正なら、地形の実寸（一辺と標高差。m）をその値で描く（シーンの地形とは別のグラフを見るとき）。
     // **Render の後に呼ぶこと**（Render が組んだ定数を写して使う）。シーン全域の影のテクスチャを
-    // 地形だけで描き直すので、そのフレームで影を読むほかの描画より後に置く。
+    // このビューのために描き直すので、そのフレームで影を読むほかの描画より後に置く。
     void RenderEditorView(rhi::Device& device, rhi::PipelineCache& pipelineCache,
                           ID3D12GraphicsCommandList* commandList,
                           const compositor::MaterialEvaluator& evaluator, bool maskPreview,
-                          float planeSize = 0.0f, float displacementScale = 0.0f);
+                          float planeSize = 0.0f, float displacementScale = 0.0f, bool drawPlaced = false);
     Camera& EditorCamera() { return m_editorCamera; }
     // グラフエディタのビューポートのライティング。シーンの時刻や天気に左右されずにアセットを見るため、
     // 既定はシーンと切り離す。Scene はメインのビューポートと同じ太陽・空。
@@ -352,6 +370,9 @@ public:
     EditorLighting& EditorLightingMode() { return m_editorLighting; }
     // グラフエディタのビューポートの表示モード（メインのビューポートとは別に持つ）。
     DebugView& EditorDebug() { return m_editorDebugView; }
+    // グラフエディタのビューポートに配置モデル（インスタンス）を描くか。地形を触る間は邪魔になるので
+    // 切り替えられる（保存しない）。道路などの生成メッシュはこれに従わない（メインの表示と同じ流儀）。
+    bool& EditorShowInstances() { return m_editorShowInstances; }
     bool HasEditorOutput() const { return m_editorView.output.IsValid(); }
     D3D12_GPU_DESCRIPTOR_HANDLE EditorOutputHandle() const { return m_editorView.output.srv.gpu; }
     uint32_t EditorWidth() const { return m_editorView.width; }
@@ -604,7 +625,7 @@ private:
     uint32_t m_width = 0;
     uint32_t m_height = 0;
 
-    // グラフエディタのビュー（地形だけの 2 つ目のビュー）。
+    // グラフエディタのビュー（2 つ目のビュー。地形と、出力を見ているときは配置モデル・生成メッシュ）。
     struct ViewTargets {
         rhi::GpuTexture sceneColor, materialUv, depth, output;
         uint32_t width = 0, height = 0;
@@ -613,6 +634,10 @@ private:
     Camera m_editorCamera;
     EditorLighting m_editorLighting = EditorLighting::Studio;
     DebugView m_editorDebugView = DebugView::Shaded;
+    // RenderEditorView が配置モデルと生成メッシュを描いている間だけ真（CurrentInstancePass）。
+    bool m_editorShowInstances = true;
+    bool m_editorPassActive = false;
+    InstancePass m_editorPass;
     // Render が最後に組んだ地形の定数（MeshConstants）の写し。RenderEditorView がビューごとの値だけ差し替える。
     std::vector<uint8_t> m_sceneConstants;
     bool m_holdEvaluation = false;

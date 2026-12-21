@@ -139,6 +139,8 @@ struct StartupOptions {
     std::string language;
     // 開発用。グラフエディタのビューポートのライティング（--editor-lighting studio|flat|scene）。負なら既定のまま。
     int editorLighting = -1;
+    // 開発用。グラフエディタのビューポートのインスタンスを隠して始める（--editor-hide-instances）。
+    bool editorHideInstances = false;
     // 遠隔操作の口をこの起動だけ開く（--remote-control。設定には書かない）。
     // remotePipe はパイプの名前（--remote-pipe。指定すると開く）。空なら設定の名前。
     bool remoteControl = false;

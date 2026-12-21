@@ -434,6 +434,8 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
 void Application::DrawWalkCharacter(ID3D12GraphicsCommandList* commandList, const XMFLOAT4X4& viewProjection,
                                     bool shadow) {
     if (!m_walk.active || !m_walk.heightRead || !m_character.IsValid()) return;
+    // 人形はメインのビューポートにだけ出す（グラフエディタのビューには描かない）。
+    if (m_renderer.CurrentInstancePass().editor) return;
     renderer::CharacterFrame frame;
     const auto& settings = m_settings.Character();
     std::copy_n(settings.bodyColor, 3, frame.bodyColor);

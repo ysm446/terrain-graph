@@ -1424,10 +1424,20 @@ bool PreviewRenderer::ResizeEditorView(rhi::Device& device, uint32_t width, uint
     return true;
 }
 
+PreviewRenderer::InstancePass PreviewRenderer::CurrentInstancePass() const {
+    if (m_editorPassActive) return m_editorPass;
+    InstancePass pass;
+    pass.cameraPosition = m_camera.Position();
+    pass.fovY = m_camera.FovY();
+    pass.light = EffectiveLight();
+    pass.debugView = m_debugView;
+    return pass;
+}
+
 void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& pipelineCache,
                                        ID3D12GraphicsCommandList* commandList,
                                        const compositor::MaterialEvaluator& evaluator, bool maskPreview,
-                                       float planeSize, float displacementScale) {
+                                       float planeSize, float displacementScale, bool drawPlaced) {
     // 別の実寸で描くときは、この関数の間だけ地形の大きさを差し替える（包む球と影の範囲が従う）。
     struct ScaleRestore {
         float& plane; float& displacement; float planeValue, displacementValue;
@@ -1520,6 +1530,39 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
     if (&evaluator != &m_evaluator) constants.nearFadeEnd = 0.0f;
     constants.maskPreviewHatch = (m_maskSaturationHatch && maskPreview) ? 1u : 0u;
 
+    // 配置モデルと生成メッシュ（道路）。本体と同じコールバックを、このビューのカメラと光で呼ぶ。
+    // 値を覗く表示では描かない（本体と同じ）。この関数の間だけ、コールバックが引く視点・影・雲影を差し替える。
+    const bool placed = drawPlaced && m_showTerrain && IsShadedView(debugView);
+    struct PassRestore {
+        PreviewRenderer& self; SceneShadowData shadows; InstanceCloudShadow clouds;
+        ~PassRestore() {
+            self.m_editorPassActive = false;
+            self.m_instanceShadows = shadows;
+            self.m_instanceClouds = clouds;
+        }
+    } passRestore{*this, m_instanceShadows, m_instanceClouds};
+    if (placed) {
+        m_editorPass = {};
+        m_editorPass.editor = true;
+        m_editorPass.cameraPosition = m_editorCamera.Position();
+        m_editorPass.fovY = m_editorCamera.FovY();
+        m_editorPass.debugView = debugView;
+        m_editorPass.light = EffectiveLight();
+        if (!sceneLighting) {
+            // LightSettings::Direction の逆（y = sin(仰角)、x / z = cos(仰角) * sin / cos(方位角)）。
+            m_editorPass.light.elevation = std::asin(std::clamp(lightDirection.y, -1.0f, 1.0f));
+            m_editorPass.light.azimuth = std::atan2(lightDirection.x, lightDirection.z);
+            m_editorPass.light.color = constants.lightColor;
+            m_editorPass.light.illuminance = constants.lightIlluminance;
+            m_editorPass.uniformAmbient = constants.uniformAmbient[0];
+        }
+        m_editorPassActive = true;
+        m_instanceShadows = {};
+        m_instanceClouds.atmosphere = constants.atmosphere;
+        m_instanceClouds.noiseIndex = constants.cloudNoiseIndex;
+        m_instanceClouds.mode = constants.atmosphericMode;
+    }
+
     // --- 影 ----------------------------------------------------------------
     // カスケードは本体のカメラに合わせてあるので使わない。シーン全域の 1 枚を、このビューの
     // 合成結果を押し出した地形で描き直す（本体のビューはこのフレームではもう読まない）。
@@ -1559,13 +1602,26 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
             commandList->SetPipelineState(shadowPipeline);
             commandList->SetGraphicsRootConstantBufferView(1, shadowCb.gpuAddress);
             mesh.Draw(commandList, useTessellation);
+            if (placed) {
+                if (drawInstances && m_editorShowInstances) drawInstances(commandList, constants.lightViewProjection, true);
+                if (drawMeshes) drawMeshes(commandList, constants.lightViewProjection, true);
+            }
             TransitionIfNeeded(commandList, m_shadowMap,
                                D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |
                                D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
             PIXEndEvent(commandList);
             constants.shadowIndex = m_shadowMap.SrvIndex();
+            if (placed) {
+                // 配置モデルが受ける影も、この 1 枚（本体の m_instanceShadows の 1 枚方式と同じ詰め方）。
+                m_instanceShadows.texel = 1.0f / static_cast<float>(shadowResolution);
+                m_instanceShadows.count = 1;
+                m_instanceShadows.matrices[0] = constants.lightViewProjection;
+                m_instanceShadows.indices[0] = constants.shadowIndex;
+                m_instanceShadows.biases[0] = constants.shadowBias;
+            }
         }
     }
+    if (placed) XMStoreFloat4x4(&m_instanceShadows.view, view);
 
     // --- 地形 --------------------------------------------------------------
     PIXBeginEvent(commandList, PIX_COLOR(80, 200, 120), "EditorViewScene");
@@ -1594,6 +1650,14 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
         commandList->SetPipelineState(meshPipeline);
         commandList->SetGraphicsRootConstantBufferView(1, cb.gpuAddress);
         mesh.Draw(commandList, useTessellation);
+    }
+    if (placed) {
+        // UV バッファには書かないので、シーンカラーだけを束ね直す（本体と同じ）。
+        commandList->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+        XMFLOAT4X4 placedViewProjection;
+        XMStoreFloat4x4(&placedViewProjection, viewProjection);
+        if (drawInstances && m_editorShowInstances) drawInstances(commandList, placedViewProjection, false);
+        if (drawMeshes) drawMeshes(commandList, placedViewProjection, false);
     }
     PIXEndEvent(commandList);
 

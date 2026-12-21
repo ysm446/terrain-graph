@@ -195,6 +195,7 @@ bool Application::Initialize(const StartupOptions& options) {
     // 設定の行のラベルがカタログに載るので、出力が使う人の設定で変わらないように。
     if (Headless()) ui::SetLanguage(ui::Language::Japanese);
     // 開発用の上書き。設定には書かないので、次の起動では設定の言語に戻る。
+    if (m_options.editorHideInstances) m_renderer.EditorShowInstances() = false;
     if (m_options.editorLighting >= 0)
         m_renderer.EditorLightingMode() = static_cast<renderer::PreviewRenderer::EditorLighting>(m_options.editorLighting);
     if (m_options.language == "en") ui::SetLanguage(ui::Language::English);
@@ -803,11 +804,14 @@ int Application::Run() {
             // 実寸もそのグラフのものを渡す。
             const bool detached = DetachedTerrain();
             if (ownResult || !detached) {
+                // 配置モデルと道路メッシュは、出力ノードの結果（本体の評価）を出しているときだけ重ねる。
+                // 途中のノードまでの地形や単独で開いた地形には、シーンの最終の地形で求めた配置が合わない。
                 m_renderer.RenderEditorView(m_device, m_pipelineCache, commandList,
                                             ownResult ? m_editorPreview->evaluator : m_renderer.Evaluator(),
                                             ownResult && m_editorMaskPreview,
                                             ownResult && detached ? m_editorPreview->planeSize : 0.0f,
-                                            ownResult && detached ? m_editorPreview->heightMeters : 0.0f);
+                                            ownResult && detached ? m_editorPreview->heightMeters : 0.0f,
+                                            !ownResult);
             }
         }
 

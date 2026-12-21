@@ -297,6 +297,8 @@ void Application::DrawModelScatters(ID3D12GraphicsCommandList* commandList,
     static_assert(renderer::kMaxInstanceLods == std::tuple_size_v<decltype(renderer::RenderStats::instancesPerLod)>);
     // 本描画で使ったメッシュ。複数の配置で共有していても、描画量は 1 回だけ足す（読み戻しは合計）。
     std::vector<const renderer::ModelPreview*> drawn;
+    // 描いている視点（メインのビューポートか、グラフエディタのビュー）。
+    const renderer::PreviewRenderer::InstancePass pass = m_renderer.CurrentInstancePass();
     for (const auto& scatter : m_modelScatters) {
         // 届く Model Output がどれも表示フラグで隠れていれば描かない（点の評価は続ける）。
         if (std::all_of(scatter.outputs.begin(), scatter.outputs.end(),
@@ -326,9 +328,10 @@ void Application::DrawModelScatters(ID3D12GraphicsCommandList* commandList,
             draw.maxDistance=scatter.settings.maxDistance;
             draw.lodBias=scatter.settings.lodBias;
             draw.usePointSize=scatter.settings.usePointSize; draw.shadow=shadow;
-            draw.lodView=m_renderer.Debug()==renderer::DebugView::Lod;
-            draw.viewProjection=viewProjection; draw.cameraPosition=m_renderer.GetCamera().Position();
-            draw.fovY=m_renderer.GetCamera().FovY();
+            draw.lodView=pass.debugView==renderer::DebugView::Lod;
+            draw.viewProjection=viewProjection; draw.cameraPosition=pass.cameraPosition;
+            draw.fovY=pass.fovY;
+            draw.countStats=!pass.editor; draw.uniformAmbient=pass.uniformAmbient;
             if (!shadow) {
                 draw.shadows=m_renderer.InstanceShadows();
                 const auto& clouds=m_renderer.InstanceClouds();
@@ -337,7 +340,7 @@ void Application::DrawModelScatters(ID3D12GraphicsCommandList* commandList,
             }
             m_renderer.RecordInstanceDrawCalls(mesh->second->Render(m_device,m_pipelineCache,commandList,*model,
                 m_materialLibrary,m_textureLibrary,m_renderer.GetEnvironment(),m_renderer.EnvironmentIntensity(),
-                m_renderer.EffectiveLight(),m_renderer.Exposure().Exposure(),m_renderer.Tonemap(),&draw,
+                pass.light,m_renderer.Exposure().Exposure(),m_renderer.Tonemap(),&draw,
                 m_impostors.Find(model->id)));
             if (!shadow && std::find(drawn.begin(),drawn.end(),mesh->second.get())==drawn.end())
                 drawn.push_back(mesh->second.get());
@@ -360,9 +363,10 @@ void Application::DrawModelScatters(ID3D12GraphicsCommandList* commandList,
         draw.maxDistance = place.settings.maxDistance;
         draw.lodBias = place.settings.lodBias;
         draw.shadow = shadow;
-        draw.lodView = m_renderer.Debug() == renderer::DebugView::Lod;
-        draw.viewProjection = viewProjection; draw.cameraPosition = m_renderer.GetCamera().Position();
-        draw.fovY = m_renderer.GetCamera().FovY();
+        draw.lodView = pass.debugView == renderer::DebugView::Lod;
+        draw.viewProjection = viewProjection; draw.cameraPosition = pass.cameraPosition;
+        draw.fovY = pass.fovY;
+        draw.countStats = !pass.editor; draw.uniformAmbient = pass.uniformAmbient;
         if (!shadow) {
             draw.shadows = m_renderer.InstanceShadows();
             const auto& clouds = m_renderer.InstanceClouds();
@@ -371,7 +375,7 @@ void Application::DrawModelScatters(ID3D12GraphicsCommandList* commandList,
         }
         m_renderer.RecordInstanceDrawCalls(mesh->second->Render(m_device, m_pipelineCache, commandList, *model,
             m_materialLibrary, m_textureLibrary, m_renderer.GetEnvironment(), m_renderer.EnvironmentIntensity(),
-            m_renderer.EffectiveLight(), m_renderer.Exposure().Exposure(), m_renderer.Tonemap(), &draw,
+            pass.light, m_renderer.Exposure().Exposure(), m_renderer.Tonemap(), &draw,
             m_impostors.Find(model->id)));
         if (!shadow && std::find(drawn.begin(), drawn.end(), mesh->second.get()) == drawn.end())
             drawn.push_back(mesh->second.get());
