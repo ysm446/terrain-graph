@@ -54,8 +54,7 @@ private:
         // 遊脚の始まり。体から見た爪先（水平）、高さ、向き、踵の上がり、足の位相。
         float liftRelX = 0.0f, liftRelZ = 0.0f, liftY = 0.0f;
         float targetX = 0.0f, targetZ = 0.0f;
-        float liftTravelX = 0.0f, liftTravelZ = 0.0f;
-        float landTravelX = 0.0f, landTravelZ = 0.0f;
+        float liftTravel = 0.0f, landTravel = 0.0f;
         float swingSpeed = 0.0f;
         float liftYaw = 0.0f, liftPitch = 0.0f, liftRoll = 0.0f, liftPhase = 0.0f;
     };

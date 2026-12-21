@@ -239,6 +239,39 @@ void RunWalkModeTests() {
         Check(maxDrop < 0.06f && motion.InStance(0) && motion.InStance(1), "走りから止まるときに足を徐々に下ろして両足で立つ");
     }
 
+    Section("歩行モード: 旋回中の脚の間隔");
+    {
+        const GroundHeight flat = [](float, float) { return 0.0f; };
+        const float dt = 1.0f / 60.0f;
+        for (const auto gait : {Gait::Walk, Gait::Run}) {
+            float feet = 1, knees = 1, ankles = 1;
+            for (const float turn : {1.5707963f, -1.5707963f, 3.1415926f, -3.1415926f}) {
+                // 踏み出す側、着地直前、両足支持など異なるタイミングで向きを変える。
+                for (int start = 0; start < 63; start += 3) {
+                    WalkController walker;
+                    Locomotion motion;
+                    walker.Place(0, 0, 0, flat);
+                    motion.Reset({}, flat);
+                    for (int i = -start; i < 90; ++i) {
+                        const float angle = i < 0 ? 0.0f : turn;
+                        const WalkInput input{std::sin(angle), std::cos(angle), gait};
+                        walker.Update(dt, i < 42 ? input : WalkInput{}, flat, 100.0f);
+                        const Pose pose = motion.Update(dt, {walker.X(), walker.Z(), walker.Heading(),
+                                                            walker.VelocityX(), walker.VelocityZ()}, flat);
+                        if (i < 0) continue;
+                        const auto x = [&](Joint joint) { return pose.joints[static_cast<size_t>(joint)].x; };
+                        feet = std::min(feet, std::min(x(Joint::ToeL), x(Joint::HeelL)) - std::max(x(Joint::ToeR), x(Joint::HeelR)));
+                        ankles = std::min(ankles, x(Joint::AnkleL) - x(Joint::AnkleR));
+                        knees = std::min(knees, x(Joint::KneeL) - x(Joint::KneeR));
+                    }
+                }
+            }
+            // 靴の最大幅（約 11 cm）を確保する。
+            Check(feet > 0.11f && ankles > 0.11f, "直角・反転・停止で左右の靴と足首が交差しない");
+            Check(knees > 0.105f, "踏み替え中も左右の膝が交差しない");
+        }
+    }
+
     Section("歩行モード: 傾斜と速さ");
     {
         Check(Near(SlopeSpeedFactor(0.0f), 1.0f, 1e-5f), "平地は 1 倍");
