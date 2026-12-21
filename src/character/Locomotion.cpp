@@ -1,0 +1,463 @@
+#include "character/Locomotion.h"
+
+#include <algorithm>
+#include <cmath>
+
+using namespace DirectX;
+
+namespace tg::character {
+namespace {
+
+constexpr float kPi = 3.14159265358979f;
+constexpr float kTwoPi = 2.0f * kPi;
+
+// --- 人形の寸法（RestPose と同じ値。m） ---
+constexpr float kHipHalfWidth = 0.09f;
+constexpr float kFootLength = 0.26f;      // 踵から爪先
+constexpr float kTipHeight = 0.035f;      // 爪先の関節の、足の裏からの高さ
+constexpr float kAnkleAlong = 0.07f;      // 足首の、踵から爪先の向きへの位置
+constexpr float kAnkleAbove = 0.045f;     // 足首の、踵から爪先の線からの高さ
+constexpr float kRestTipAhead = kFootLength - kAnkleAlong;  // 直立のとき、爪先が股関節より前に出る量
+constexpr float kRestHipHeight = kAnkleHeight + kShinLength + kThighLength;
+// 脚を伸ばしきる手前で止める（伸びきると膝の向きが決まらず、弾けて見える）。
+constexpr float kLegReach = (kThighLength + kShinLength) * 0.995f;
+constexpr float kLegMinReach = 0.25f;
+
+// --- 歩容 ---
+// これより遅ければ「止まっている」（足を揃えに行く）。
+constexpr float kMovingSpeed = 0.15f;
+// 歩容を作る速さの上限（m/s）。これより速い移動（高速移動）は、同じ走りのまま足を滑らせる。
+constexpr float kMaxGaitSpeed = 6.0f;
+// 歩きから走りへ移る速さの範囲（m/s）。
+constexpr float kRunStartSpeed = 2.2f, kRunFullSpeed = 3.6f;
+// 1 周（左右 1 歩ずつ）の長さ（m）= kStrideBase + kStridePerSpeed × 速さ。歩き 1.4 m/s で 1.4 m（1 周 1 秒）、
+// 走り 5 m/s で 3.5 m（1 周 0.7 秒）。傾斜では 1 / (1 + kStrideSlope × |勾配|) に縮める。
+constexpr float kStrideBase = 0.6f, kStridePerSpeed = 0.58f, kStrideSlope = 1.2f;
+// 1 周の時間の範囲（秒）。
+constexpr float kMinCycle = 0.5f, kMaxCycle = 1.4f;
+// 1 周のうち片足が接地している割合。歩きは両足が着く時間があり、走りは両足が離れる時間がある。
+constexpr float kWalkDuty = 0.62f, kRunDuty = 0.26f;
+// 接地の間に体が進む距離の上限（m）。脚の長さで決まる。
+constexpr float kWalkStanceTravel = 0.87f, kRunStanceTravel = 0.80f;
+// 接地の範囲の中心が、股関節の真下より前に出る量（爪先で測る。m）。止まると直立の位置になる。
+constexpr float kWalkStanceCenter = 0.065f, kRunStanceCenter = -0.01f;
+// 走りでは足を体の中心へ寄せて置く。
+constexpr float kRunHipHalfWidth = 0.05f;
+// 止まった後、足を揃えに行く 1 歩の周期（秒）と、揃っているとみなすずれ（m / rad）。
+constexpr float kSettleCycle = 0.7f, kSettleDistance = 0.07f, kSettleYaw = 0.35f;
+// 遊脚を始められる位相の上限（これより後ろは、次の周まで待つ。一瞬で運ぶ足を作らない）。
+constexpr float kLatestLiftPhase = 0.85f;
+// 接地した爪先が股関節から離れられる水平距離（m）。超えたら引きずる（高速移動、急な向き変え）。
+constexpr float kMaxStanceReach = 0.72f;
+// 遊脚の高さ（m）。段差があればその分も足す。
+constexpr float kWalkClearance = 0.09f, kRunClearance = 0.25f, kStepClearance = 0.4f;
+// 遊脚の中ほどで踵を引き上げる量（rad）。膝が曲がって前へ出る。走りでは踵が尻の近くまで上がる。
+constexpr float kWalkTuck = 0.35f, kRunTuck = 0.9f;
+// 踵からの着地（歩き）。着地のとき爪先を上げておく量（rad）と、足の裏が着くまでの速さ（1 / 秒）。
+// 走りは足の裏の全体で着く。登りでは小さく、下りでは大きくなる。
+constexpr float kHeelStrike = 0.28f, kStrikeResponse = 14.0f;
+// 足の裏の横の傾き（斜面を横切るとき）。測る幅（m）と上限（rad）。
+constexpr float kRollSpan = 0.08f, kMaxRoll = 0.5f;
+// 蹴り出しの踵の上がり（rad）と、それが出始める / 出きる「爪先が股関節より後ろにある距離」（m）。
+constexpr float kHeelLift = 0.95f, kHeelLiftStart = 0.08f, kHeelLiftFull = 0.42f;
+// 股関節の高さ（m。体の真下の地面から）。立つ / 歩く / 走る。走りは膝を曲げて低く構える。
+constexpr float kStandHipHeight = 0.935f, kWalkHipHeight = 0.925f, kRunHipHeight = 0.89f;
+// 走りの上下動（m）。接地の中ほどで一番低く、両足が離れた中ほどで一番高い。
+constexpr float kRunBounce = 0.045f;
+// 接地した脚が届かないとき、骨盤を下げられる量（m）。それでも届かなければ足を地面から浮かせる。
+constexpr float kMaxHipDrop = 0.12f;
+// 足元の地面の段差を骨盤の高さで受けられる量（m）。これより大きい段差は、体ごと動く。
+constexpr float kMaxGroundStep = 0.3f;
+// 骨盤の高さと踵の上がりがなめらかに追う速さ（1 / 秒）。
+constexpr float kHipResponse = 25.0f, kPitchResponse = 30.0f;
+// 腕の振り（rad）。歩きと走り。脚と逆の位相で振る。走りでは少し後ろ寄りに振る。
+constexpr float kWalkArmSwing = 0.30f, kRunArmSwing = 0.65f, kRunArmBias = -0.12f;
+// 直立の腕（RestPose と同じ）。上腕の前への角度と、肘の曲げ（rad）。
+constexpr float kRestArmAngle = -0.034f, kRestElbow = 0.15f;
+// 肘の曲げ（rad）。歩きと走り。前へ振ったときに kElbowSwing だけ深く曲げる。
+constexpr float kWalkElbow = 0.30f, kRunElbow = 1.45f, kElbowSwing = 0.25f;
+// 上腕を外へ開く量と、走りで前腕を体の中心へ寄せる量（向きの横成分）。
+constexpr float kArmOut = 0.086f, kRunForearmIn = 0.22f;
+// 骨盤の左右の揺れ（m）。接地している足の側へ寄る。
+constexpr float kWalkSway = 0.022f, kRunSway = 0.010f;
+// 骨盤のひねり（rad。踏み出す側の股関節が前へ出る）と、肩の逆向きのひねり。
+constexpr float kWalkPelvisYaw = 0.07f, kRunPelvisYaw = 0.13f;
+constexpr float kWalkShoulderYaw = 0.06f, kRunShoulderYaw = 0.13f;
+// 前傾（rad）。動いていれば kLeanBase、速さ 1 m/s ごとに kLeanPerSpeed、登りは斜面の角度の kLeanUphill 倍だけ前へ、
+// 下りは kLeanDownhill 倍だけ後ろへ。頭は前傾の kHeadLevel 倍だけ起こす（前を見る）。
+constexpr float kLeanBase = 0.02f, kLeanPerSpeed = 0.035f, kLeanUphill = 0.5f, kLeanDownhill = 0.25f;
+constexpr float kMinLean = -0.15f, kMaxLean = 0.45f, kLeanResponse = 6.0f, kHeadLevel = 0.6f;
+
+float Saturate(float value) { return std::clamp(value, 0.0f, 1.0f); }
+float Lerp(float a, float b, float t) { return a + (b - a) * t; }
+float Smoothstep(float edge0, float edge1, float value) {
+    const float t = Saturate((value - edge0) / (edge1 - edge0));
+    return t * t * (3.0f - 2.0f * t);
+}
+float Frac(float value) { return value - std::floor(value); }
+float LerpAngle(float a, float b, float t) { return a + std::remainder(b - a, kTwoPi) * t; }
+
+struct Vec3 {
+    float x, y, z;
+};
+Vec3 operator+(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+Vec3 operator-(Vec3 a, Vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+Vec3 operator*(Vec3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
+float Dot(Vec3 a, Vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+float Length(Vec3 a) { return std::sqrt(Dot(a, a)); }
+
+// 足（踵・足首）を爪先・向き・踵の上がり・横の傾きから組む。up は足の裏の法線。
+struct FootJoints {
+    Vec3 heel, ankle, tip, up;
+};
+FootJoints BuildFoot(const XMFLOAT3& tip, float yaw, float pitch, float roll) {
+    const float fx = std::sin(yaw), fz = std::cos(yaw);
+    const float c = std::cos(pitch), s = std::sin(pitch);
+    // 踵から爪先の向き（踵が上がると爪先へ下る）と、それに直交する上向き。
+    const Vec3 axis{fx * c, -s, fz * c};
+    // 横の傾き（正で左が高い）は、上向きを右へ倒す。
+    const Vec3 left{fz, 0.0f, -fx};
+    const Vec3 normal = Vec3{fx * s, c, fz * s} * std::cos(roll) - left * std::sin(roll);
+    FootJoints foot;
+    foot.up = normal;
+    foot.tip = {tip.x, tip.y, tip.z};
+    foot.heel = foot.tip - axis * kFootLength;
+    foot.ankle = foot.heel + axis * kAnkleAlong + normal * kAnkleAbove;
+    return foot;
+}
+
+}  // namespace
+
+void Locomotion::Reset(const BodyState& body, const GroundHeight& ground) {
+    const float fx = std::sin(body.heading), fz = std::cos(body.heading);
+    const float lx = std::cos(body.heading), lz = -std::sin(body.heading);
+    for (int i = 0; i < 2; ++i) {
+        const float side = i == 0 ? 1.0f : -1.0f;
+        Foot& foot = m_feet[i];
+        foot = {};
+        foot.tip.x = body.x + lx * side * kHipHalfWidth + fx * kRestTipAhead;
+        foot.tip.z = body.z + lz * side * kHipHalfWidth + fz * kRestTipAhead;
+        foot.tip.y = ground(foot.tip.x, foot.tip.z) + kTipHeight;
+        foot.yaw = body.heading;
+    }
+    m_phase = 0.0f;
+    m_hipHeight = kStandHipHeight;
+    m_lean = 0.0f;
+    m_groundY = ground(body.x, body.z);
+    m_valid = true;
+}
+
+Pose Locomotion::Update(float deltaSeconds, const BodyState& body, const GroundHeight& ground) {
+    if (!m_valid) Reset(body, ground);
+    const float dt = std::clamp(deltaSeconds, 0.0f, 0.1f);
+
+    // --- 体の向きと進む向き ---
+    const float fx = std::sin(body.heading), fz = std::cos(body.heading);  // 正面
+    const float lx = std::cos(body.heading), lz = -std::sin(body.heading); // 左
+    const float speed = std::hypot(body.velocityX, body.velocityZ);
+    const bool moving = speed > kMovingSpeed;
+    const float dx = moving ? body.velocityX / speed : fx, dz = moving ? body.velocityZ / speed : fz;
+    const float gaitSpeed = std::min(speed, kMaxGaitSpeed);
+    const float run = Smoothstep(kRunStartSpeed, kRunFullSpeed, gaitSpeed);
+    const float groundY = ground(body.x, body.z);
+    // 足元の地面が上下したぶん、骨盤の高さ（地面から測る）を逆へ動かす。骨盤はワールドでは同じ高さに残り、
+    // そこから望みの高さへなめらかに戻る（路面の縁のような段差で、体ごと跳ねない）。
+    m_hipHeight = std::clamp(m_hipHeight + m_groundY - groundY, kStandHipHeight - kMaxGroundStep, kStandHipHeight + kMaxGroundStep);
+    m_groundY = groundY;
+
+    // --- 歩幅・歩調・接地の割合 ---
+    float cycle = kSettleCycle, duty = kWalkDuty, travel = 0.0f, grade = 0.0f;
+    if (moving) {
+        grade = (ground(body.x + dx * 0.4f, body.z + dz * 0.4f) - ground(body.x - dx * 0.4f, body.z - dz * 0.4f)) / 0.8f;
+        const float wanted = (kStrideBase + kStridePerSpeed * gaitSpeed) / (1.0f + kStrideSlope * std::abs(grade));
+        cycle = std::clamp(wanted / gaitSpeed, kMinCycle, kMaxCycle);
+        const float stride = gaitSpeed * cycle;
+        duty = std::min(Lerp(kWalkDuty, kRunDuty, run), Lerp(kWalkStanceTravel, kRunStanceTravel, run) / stride);
+        travel = duty * stride;
+    }
+    // 着地のとき、爪先が股関節より前に出る量と、足を置く横の位置。
+    const float center = Lerp(kRestTipAhead, Lerp(kWalkStanceCenter, kRunStanceCenter, run), Saturate(travel / 0.6f));
+    const float ahead = travel * 0.5f + center;
+    const float halfWidth = Lerp(kHipHalfWidth, kRunHipHalfWidth, run);
+    const auto landingRel = [&](int index, float& relX, float& relZ) {
+        const float side = index == 0 ? 1.0f : -1.0f;
+        relX = lx * side * halfWidth + dx * ahead;
+        relZ = lz * side * halfWidth + dz * ahead;
+    };
+
+    // --- 位相。動いているか、どちらかの足が宙にある間だけ進める ---
+    const bool anySwing = !m_feet[0].stance || !m_feet[1].stance;
+    if (!moving && !anySwing) {
+        // 止まっている。揃っていない足があれば、その足が遊脚を始める位相へ合わせる（1 本ずつ）。
+        for (int i = 0; i < 2; ++i) {
+            float relX = 0.0f, relZ = 0.0f;
+            landingRel(i, relX, relZ);
+            const Foot& foot = m_feet[i];
+            const float off = std::hypot(foot.tip.x - (body.x + relX), foot.tip.z - (body.z + relZ));
+            if (off > kSettleDistance || std::abs(std::remainder(foot.yaw - body.heading, kTwoPi)) > kSettleYaw) {
+                m_phase = Frac(duty + 1.0e-3f - 0.5f * static_cast<float>(i));
+                break;
+            }
+        }
+    } else {
+        m_phase = Frac(m_phase + dt / cycle);
+    }
+
+    // 踵からの着地の深さ。歩きだけ。登りでは足の裏の前から、下りでは踵から深く着く。
+    const float strikeAmount = moving ? kHeelStrike * (1.0f - run) * Saturate(speed / 0.8f) * std::clamp(1.0f - 2.5f * grade, 0.0f, 1.3f) : 0.0f;
+    // 足の裏の横の傾き（足の中ほどで、左右の地面の高さの差から）。
+    const auto rollAt = [&](float tipX, float tipZ, float yaw) {
+        const float ax = std::sin(yaw), az = std::cos(yaw);
+        const float midX = tipX - ax * kFootLength * 0.5f, midZ = tipZ - az * kFootLength * 0.5f;
+        const float halfX = az * kRollSpan * 0.5f, halfZ = -ax * kRollSpan * 0.5f;  // 左へ
+        return std::clamp(std::atan2(ground(midX + halfX, midZ + halfZ) - ground(midX - halfX, midZ - halfZ), kRollSpan),
+                          -kMaxRoll, kMaxRoll);
+    };
+
+    // --- 足 ---
+    for (int i = 0; i < 2; ++i) {
+        Foot& foot = m_feet[i];
+        const Foot& other = m_feet[1 - i];
+        const float side = i == 0 ? 1.0f : -1.0f;
+        const float phase = Frac(m_phase + 0.5f * static_cast<float>(i));
+        const float hipX = body.x + lx * side * kHipHalfWidth, hipZ = body.z + lz * side * kHipHalfWidth;
+        float relX = 0.0f, relZ = 0.0f;
+        landingRel(i, relX, relZ);
+
+        bool landed = false;
+        if (foot.stance) {
+            // 遊脚を始める。歩きでは、もう片方が着いているときだけ。
+            if (phase >= duty && phase < kLatestLiftPhase && (other.stance || run > 0.5f)) {
+                foot.stance = false;
+                foot.liftRelX = foot.tip.x - body.x;
+                foot.liftRelZ = foot.tip.z - body.z;
+                foot.liftY = foot.tip.y;
+                foot.liftYaw = foot.yaw;
+                foot.liftPitch = foot.pitch;
+                foot.liftRoll = foot.roll;
+                foot.liftPhase = phase;
+            }
+        } else if (phase < foot.liftPhase) {
+            // 位相が一巡した。着地する。
+            foot.stance = true;
+            landed = true;
+            foot.tip.x = body.x + relX;
+            foot.tip.z = body.z + relZ;
+            foot.tip.y = ground(foot.tip.x, foot.tip.z) + kTipHeight;
+            foot.yaw = body.heading;
+            foot.strike = strikeAmount;
+        }
+
+        if (foot.stance) {
+            // 爪先はワールドに固定。股関節から届かないほど離れたら引きずる。
+            const float offX = foot.tip.x - hipX, offZ = foot.tip.z - hipZ;
+            const float distance = std::hypot(offX, offZ);
+            if (distance > kMaxStanceReach) {
+                foot.tip.x = hipX + offX * (kMaxStanceReach / distance);
+                foot.tip.z = hipZ + offZ * (kMaxStanceReach / distance);
+                foot.tip.y = ground(foot.tip.x, foot.tip.z) + kTipHeight;
+            }
+            // 足の裏を地形の傾きに合わせ、体が前へ抜けたら踵を上げる（蹴り出し）。
+            const float footX = std::sin(foot.yaw), footZ = std::cos(foot.yaw);
+            const float tipGround = ground(foot.tip.x, foot.tip.z);
+            const float heelGround = ground(foot.tip.x - footX * kFootLength, foot.tip.z - footZ * kFootLength);
+            const float slopePitch = std::atan2(heelGround - tipGround, kFootLength);
+            const float behind = -((foot.tip.x - hipX) * dx + (foot.tip.z - hipZ) * dz);
+            const float lift = moving ? kHeelLift * Smoothstep(kHeelLiftStart, kHeelLiftFull, behind) * Saturate(speed / 0.6f) : 0.0f;
+            // 踵から着いた足は、爪先を下ろしていく。
+            if (!landed) foot.strike *= std::exp(-kStrikeResponse * dt);
+            const float wanted = std::clamp(slopePitch + lift - foot.strike, -0.8f, 1.3f);
+            // 着地した瞬間は地形の傾きへ合わせる（遊脚の角度から追わせると、その間だけ踵が潜る）。
+            const float follow = 1.0f - std::exp(-kPitchResponse * dt);
+            foot.pitch = landed ? wanted : foot.pitch + (wanted - foot.pitch) * follow;
+            // 爪先の高さ。爪先が上がっている間（踵からの着地）は、踵が地面に着く高さまで上げる。水平には動かさない。
+            foot.tip.y = std::max(tipGround, heelGround - kFootLength * std::sin(foot.pitch)) + kTipHeight;
+            const float wantedRoll = rollAt(foot.tip.x, foot.tip.z, foot.yaw);
+            foot.roll = landed ? wantedRoll : foot.roll + (wantedRoll - foot.roll) * follow;
+        } else {
+            // 体から見た位置を、離れた所から次の置き場所へ運ぶ。高さは両端の地面をつないだ線に弧を足す。
+            const float u = Saturate((phase - foot.liftPhase) / (1.0f - foot.liftPhase));
+            const float ease = u * u * (3.0f - 2.0f * u);
+            foot.tip.x = body.x + Lerp(foot.liftRelX, relX, ease);
+            foot.tip.z = body.z + Lerp(foot.liftRelZ, relZ, ease);
+            const float landY = ground(body.x + relX, body.z + relZ) + kTipHeight;
+            const float clearance = Lerp(kWalkClearance, kRunClearance, run) + kStepClearance * std::abs(landY - foot.liftY);
+            foot.tip.y = std::max(Lerp(foot.liftY, landY, ease) + clearance * std::sin(kPi * u),
+                                  ground(foot.tip.x, foot.tip.z) + kTipHeight + 0.01f * std::sin(kPi * u));
+            foot.yaw = LerpAngle(foot.liftYaw, body.heading, ease);
+            // 蹴り出しの踵の上がりを戻しながら、中ほどで踵を引き上げ、置き場所の地形の傾きへ寄せる。
+            // 終わりにかけて爪先を上げる（踵から着く）。
+            const float landHeel = ground(body.x + relX - fx * kFootLength, body.z + relZ - fz * kFootLength) + kTipHeight;
+            const float landPitch = std::atan2(landHeel - landY, kFootLength);
+            const float tuck = Lerp(kWalkTuck, kRunTuck, run) * Saturate(speed / 0.6f);
+            foot.pitch = foot.liftPitch * (1.0f - ease) * (1.0f - ease) + tuck * std::sin(kPi * u) + landPitch * ease -
+                         strikeAmount * Smoothstep(0.55f, 1.0f, u);
+            foot.roll = Lerp(foot.liftRoll, rollAt(body.x + relX, body.z + relZ, body.heading), ease);
+            // 踵が地面に潜るなら、足ごと上げる（下りでは踵の側の地面が高い。踵から着くときも）。
+            const FootJoints swing = BuildFoot(foot.tip, foot.yaw, foot.pitch, foot.roll);
+            const float deficit = ground(swing.heel.x, swing.heel.z) + kTipHeight - swing.heel.y;
+            if (deficit > 0.0f) foot.tip.y += deficit;
+        }
+    }
+
+    // --- 骨盤の揺れとひねり ---
+    // 接地している足の側へ寄り、踏み出す側の股関節が前へ出る。肩は逆へひねる（腕の振りと同じ向き）。
+    const float gaitAmount = Saturate(speed / 1.0f);
+    const float stepCos = std::cos(kTwoPi * m_phase);  // 左足が前で 1、右足が前で -1
+    const float sway = Lerp(kWalkSway, kRunSway, run) * gaitAmount * std::cos(kTwoPi * (m_phase - duty * 0.5f));
+    const float pelvisYaw = -Lerp(kWalkPelvisYaw, kRunPelvisYaw, run) * gaitAmount * stepCos;
+    const float shoulderYaw = Lerp(kWalkShoulderYaw, kRunShoulderYaw, run) * gaitAmount * stepCos;
+    // 股関節の水平位置（人形の座標系。+X が左、+Z が正面）。
+    float hipLocalX[2] = {}, hipLocalZ[2] = {};
+    for (int i = 0; i < 2; ++i) {
+        const float side = i == 0 ? 1.0f : -1.0f;
+        hipLocalX[i] = sway + side * kHipHalfWidth * std::cos(pelvisYaw);
+        hipLocalZ[i] = -side * kHipHalfWidth * std::sin(pelvisYaw);
+    }
+
+    // --- 骨盤の高さ。接地している脚が届く高さまで下げる ---
+    const FootJoints joints[2] = {BuildFoot(m_feet[0].tip, m_feet[0].yaw, m_feet[0].pitch, m_feet[0].roll),
+                                  BuildFoot(m_feet[1].tip, m_feet[1].yaw, m_feet[1].pitch, m_feet[1].roll)};
+    float wantedHeight = Lerp(Lerp(kStandHipHeight, kWalkHipHeight, Saturate(speed / 0.5f)), kRunHipHeight, run);
+    wantedHeight -= run * kRunBounce * std::cos(2.0f * kTwoPi * (m_phase - duty * 0.5f));
+    float reachable = wantedHeight;
+    for (int i = 0; i < 2; ++i) {
+        if (!m_feet[i].stance) continue;
+        const float hipX = body.x + lx * hipLocalX[i] + fx * hipLocalZ[i], hipZ = body.z + lz * hipLocalX[i] + fz * hipLocalZ[i];
+        const float horizontal = std::hypot(joints[i].ankle.x - hipX, joints[i].ankle.z - hipZ);
+        if (horizontal >= kLegReach) continue;  // どう下げても届かない（IK が足を浮かせる）
+        reachable = std::min(reachable, joints[i].ankle.y - groundY + std::sqrt(kLegReach * kLegReach - horizontal * horizontal));
+    }
+    reachable = std::max(reachable, wantedHeight - kMaxHipDrop);
+    m_hipHeight += (reachable - m_hipHeight) * (1.0f - std::exp(-kHipResponse * dt));
+    m_hipHeight = std::min(m_hipHeight, reachable);
+
+    // --- 前傾。速いほど、登りほど前へ。下りは少し後ろへ ---
+    const float slopeAngle = std::atan(grade);
+    const float wantedLean = std::clamp(kLeanBase * gaitAmount + kLeanPerSpeed * gaitSpeed +
+                                            (slopeAngle > 0.0f ? kLeanUphill : kLeanDownhill) * slopeAngle * Saturate(speed / 0.5f),
+                                        kMinLean, kMaxLean);
+    m_lean += (wantedLean - m_lean) * (1.0f - std::exp(-kLeanResponse * dt));
+
+    // --- 姿勢を人形の座標系で組む ---
+    Pose pose = RestPose();
+    const Pose rest = pose;
+    const auto at = [&](Joint joint) -> XMFLOAT3& { return pose.joints[static_cast<size_t>(joint)]; };
+    // 全身が骨盤と一緒に上下し、左右へ揺れる（脚は後で IK が置き直す）。
+    const float lift = m_hipHeight - kRestHipHeight;
+    for (XMFLOAT3& joint : pose.joints) {
+        joint.x += sway;
+        joint.y += lift;
+    }
+    const float pivotY = at(Joint::Pelvis).y;
+    pose.hints[static_cast<size_t>(Part::Pelvis)] = {std::sin(pelvisYaw), 0.0f, std::cos(pelvisYaw)};
+    pose.hints[static_cast<size_t>(Part::Torso)] = {std::sin(shoulderYaw), 0.0f, std::cos(shoulderYaw)};
+
+    // 頭は前傾のぶんを起こす（前を見る）。
+    {
+        const XMFLOAT3 base = at(Joint::HeadBase);
+        XMFLOAT3& top = at(Joint::HeadTop);
+        const float height = top.y - base.y, angle = kHeadLevel * m_lean;
+        top.y = base.y + height * std::cos(angle);
+        top.z = base.z - height * std::sin(angle);
+    }
+    // 上半身の点を、背骨の周りにひねってから、骨盤を支点に前へ倒す。
+    const float leanCos = std::cos(m_lean), leanSin = std::sin(m_lean);
+    const auto bend = [&](XMFLOAT3& point, float yaw) {
+        const float c = std::cos(yaw), s = std::sin(yaw);
+        const float x = point.x - sway, y = point.y - pivotY, z = point.z;
+        const float twistedX = x * c + z * s, twistedZ = -x * s + z * c;
+        point.x = sway + twistedX;
+        point.y = pivotY + y * leanCos - twistedZ * leanSin;
+        point.z = y * leanSin + twistedZ * leanCos;
+    };
+    for (const Joint joint : {Joint::Waist, Joint::NeckBase, Joint::HeadBase, Joint::HeadTop}) bend(at(joint), 0.0f);
+    bend(at(Joint::ShoulderL), shoulderYaw);
+    bend(at(Joint::ShoulderR), shoulderYaw);
+
+    // 腕は脚と逆の位相で、肩から前後に振る。胴が前へ傾いても腕は下がったまま（重さで垂れる）。
+    // 肘は歩きで軽く、走りで直角近くまで曲げ、前へ振ったときに深くなる。
+    const float armSwing = Lerp(kWalkArmSwing, kRunArmSwing, run) * gaitAmount;
+    const float elbowBase = Lerp(kRestElbow, Lerp(kWalkElbow, kRunElbow, run), gaitAmount);
+    const auto restLength = [&](Joint from, Joint to) {
+        const XMFLOAT3 a = rest.joints[static_cast<size_t>(from)], b = rest.joints[static_cast<size_t>(to)];
+        return Length(Vec3{b.x - a.x, b.y - a.y, b.z - a.z});
+    };
+    const float upperLength = restLength(Joint::ShoulderL, Joint::ElbowL), foreLength = restLength(Joint::ElbowL, Joint::WristL),
+                handLength = restLength(Joint::WristL, Joint::HandTipL);
+    const size_t sideParts = static_cast<size_t>(Part::UpperArmR) - static_cast<size_t>(Part::UpperArmL);
+    for (int i = 0; i < 2; ++i) {
+        const float side = i == 0 ? 1.0f : -1.0f;
+        const size_t offset = i == 0 ? 0 : kSideJointCount;
+        const size_t partOffset = i == 0 ? 0 : sideParts;
+        // 左脚は位相 0 で前。左腕はそのとき後ろ（forward は前で 1、後ろで -1）。
+        const float forward = -side * stepCos;
+        const float angle = kRestArmAngle + kRunArmBias * run * gaitAmount + armSwing * forward;
+        const float fore = angle + elbowBase + kElbowSwing * gaitAmount * (0.5f + 0.5f * forward);
+        Vec3 upper{side * kArmOut, -std::cos(angle), std::sin(angle)};
+        upper = upper * (1.0f / Length(upper));
+        Vec3 lower{-side * kRunForearmIn * run * gaitAmount, -std::cos(fore), std::sin(fore)};
+        lower = lower * (1.0f / Length(lower));
+        const XMFLOAT3 shoulderStored = pose.joints[static_cast<size_t>(Joint::ShoulderL) + offset];
+        const Vec3 elbow = Vec3{shoulderStored.x, shoulderStored.y, shoulderStored.z} + upper * upperLength;
+        const Vec3 wrist = elbow + lower * foreLength;
+        const Vec3 hand = wrist + lower * handLength;
+        pose.joints[static_cast<size_t>(Joint::ElbowL) + offset] = {elbow.x, elbow.y, elbow.z};
+        pose.joints[static_cast<size_t>(Joint::WristL) + offset] = {wrist.x, wrist.y, wrist.z};
+        pose.joints[static_cast<size_t>(Joint::HandTipL) + offset] = {hand.x, hand.y, hand.z};
+        // ねじれの向きは、腕を下げたときに正面を向く側（骨と平行にならないように、骨と一緒に回す）。
+        pose.hints[static_cast<size_t>(Part::UpperArmL) + partOffset] = {0.0f, std::sin(angle), std::cos(angle)};
+        pose.hints[static_cast<size_t>(Part::ForearmL) + partOffset] = {0.0f, std::sin(fore), std::cos(fore)};
+        pose.hints[static_cast<size_t>(Part::HandL) + partOffset] = {0.0f, std::sin(fore), std::cos(fore)};
+    }
+
+    // 脚。ワールドの足を人形の座標系へ移し、股関節から足首へ 2 ボーン IK。
+    const auto toLocal = [&](Vec3 world) {
+        const float ox = world.x - body.x, oz = world.z - body.z;
+        return Vec3{ox * lx + oz * lz, world.y - groundY, ox * fx + oz * fz};
+    };
+    for (int i = 0; i < 2; ++i) {
+        const size_t offset = i == 0 ? 0 : kSideJointCount;
+        const size_t partOffset = i == 0 ? 0 : sideParts;
+        const auto sideJoint = [&](Joint left) -> XMFLOAT3& { return pose.joints[static_cast<size_t>(left) + offset]; };
+        const Vec3 hip{hipLocalX[i], pivotY, hipLocalZ[i]};
+        sideJoint(Joint::HipL) = {hip.x, hip.y, hip.z};
+        Vec3 ankle = toLocal(joints[i].ankle), heel = toLocal(joints[i].heel), tip = toLocal(joints[i].tip);
+        Vec3 toAnkle = ankle - hip;
+        float distance = Length(toAnkle);
+        if (distance < 1.0e-4f) {
+            toAnkle = {0.0f, -1.0f, 0.0f};
+            distance = 1.0f;
+        }
+        const Vec3 direction = toAnkle * (1.0f / distance);
+        // 届かない / 近すぎるときは、足ごと届く所へ寄せる（接地した足は地面から少し浮く）。
+        const float reach = std::clamp(distance, kLegMinReach, kLegReach);
+        if (reach != distance) {
+            const Vec3 shift = direction * (reach - distance);
+            ankle = ankle + shift;
+            heel = heel + shift;
+            tip = tip + shift;
+        }
+        // 膝は、体の正面と足の向きの間へ曲げる（向きを変えている間、置いたままの足へ膝が向く）。股関節での角度は余弦定理。
+        const float cosHip = std::clamp((kThighLength * kThighLength + reach * reach - kShinLength * kShinLength) /
+                                            (2.0f * kThighLength * reach), -1.0f, 1.0f);
+        const float sinHip = std::sqrt(1.0f - cosHip * cosHip);
+        const float kneeYaw = 0.5f * std::clamp(std::remainder(m_feet[i].yaw - body.heading, kTwoPi), -1.0f, 1.0f);
+        Vec3 pole{std::sin(kneeYaw), 0.0f, std::cos(kneeYaw)};
+        pole = pole - direction * Dot(pole, direction);
+        const float poleLength = Length(pole);
+        pole = poleLength > 1.0e-4f ? pole * (1.0f / poleLength) : Vec3{0.0f, 1.0f, 0.0f};
+        const Vec3 knee = hip + direction * (kThighLength * cosHip) + pole * (kThighLength * sinHip);
+
+        sideJoint(Joint::KneeL) = {knee.x, knee.y, knee.z};
+        sideJoint(Joint::AnkleL) = {ankle.x, ankle.y, ankle.z};
+        sideJoint(Joint::HeelL) = {heel.x, heel.y, heel.z};
+        sideJoint(Joint::ToeL) = {tip.x, tip.y, tip.z};
+        // 足の裏の法線（横の傾きを含む）を、足のねじれの向きにする。
+        const Vec3 up = joints[i].up;
+        pose.hints[static_cast<size_t>(Part::FootL) + partOffset] = {up.x * lx + up.z * lz, up.y, up.x * fx + up.z * fz};
+    }
+    return pose;
+}
+
+}  // namespace tg::character

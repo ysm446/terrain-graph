@@ -18,6 +18,11 @@
 #include "io/MaterialExport.h"
 #include "io/ProjectIo.h"
 #include "io/RecentFiles.h"
+#include "character/Locomotion.h"
+#include "character/Mannequin.h"
+#include "character/WalkController.h"
+#include "character/WalkSurface.h"
+#include "renderer/CharacterRenderer.h"
 #include "renderer/MaterialSphere.h"
 #include "renderer/GeneratedMeshes.h"
 #include "renderer/ModelPreview.h"
@@ -111,6 +116,20 @@ struct StartupOptions {
     int channelPreview = -1;
     // 開発用。読み込んだシーンの全項目を未保存扱いにし、階層の印と保存ボタンを画像で確認する。
     bool showUnsaved = false;
+    // 開発用。歩行モードで始める（注視点の場所に人形を置く。--screenshot で確かめる）。
+    bool walk = false;
+    // 開発用。歩行モードに入ってから、このフレーム数だけ前へ走らせる（1 フレーム 1/60 秒として進める）。
+    uint32_t walkForwardFrames = 0;
+    // 開発用。歩行モードに入るとき、カメラを人形の周りにこの角度（度）だけ回り込ませる。
+    float walkOrbitDegrees = 0.0f;
+    bool walkAtSet = false; // 開発用。人形を置く場所（ワールド座標 m）を指定する
+    float walkAtX = 0.0f;
+    float walkAtZ = 0.0f;
+    float walkHeadingDegrees = 0.0f; // 開発用。人形の向きと自動で進む向きを、カメラの向きから回す
+    // 開発用。--walk-forward を走りではなく歩きで進める（--walk-gait walk）。
+    bool walkAutoWalk = false;
+    // 開発用。--walk-forward で進み終えた瞬間の姿勢で止める（歩いている途中の姿勢を撮る）。
+    bool walkFreeze = false;
     // 開発用。固定 ID（`###` の後ろ。Lighting、PreviewSettings など）のウィンドウを前面にする（--screenshot-ui で確かめる）。
     std::string focusWindow;
     // 開発用。設定ウィンドウを開いた状態で始める（--screenshot-ui で見た目を確かめる）。
@@ -281,6 +300,74 @@ private:
     // 影の段と本描画で呼ぶ（モデルの配置と同じ所）。
     void DrawGeneratedMeshes(ID3D12GraphicsCommandList* commandList, const DirectX::XMFLOAT4X4& viewProjection,
                              bool shadow);
+    // --- 歩行モード（ApplicationWalkMode.cpp） ---
+    // 人形を地形の上で歩かせ、三人称のカメラで追う。人の縮尺で地形・道路・植生を確かめるためのもの。
+    // シーンには保存しない。
+    struct WalkMode {
+        bool active = false;
+        // 次のフレームの外で入る / 抜ける（高さの読み戻しとメッシュの用意が GPU 待機を伴うため）。
+        bool enterRequested = false;
+        bool exitRequested = false;
+        character::WalkController controller;
+        // 歩容（足の置き場所と脚の IK から姿勢を組む）。
+        character::Locomotion locomotion;
+        // 合成のハイトの写し（合成の解像度そのまま）。評価器が持つ 512² の写しは、足元には粗い。
+        compositor::CpuHeightfield heightfield;
+        uint64_t heightRevision = 0;  // 写したときの評価の版
+        // 地形の上に重ねて歩ける面（道路の路面と路肩のメッシュ）。歩行中だけ持つ。surfaceKey は作ったときのメッシュの形。
+        character::WalkSurface surface;
+        uint64_t surfaceKey = 0;
+        // カメラの軸の高さ（人形の足元。m）。路面の縁などの段差で跳ねないように、足元をなめらかに追う。
+        float pivotY = 0.0f;
+        bool heightRead = false;
+        // カメラの腕の長さ（m）。boom は望み（ホイールで変える）、boomCurrent は地形に当たって縮めた今の値。
+        float boom = 6.0f, boomCurrent = 6.0f;
+        // 入る前のクリップ面の設定（抜けるときに戻す）。歩行中は自動にする。
+        bool savedAutoClip = true;
+        float savedNearZ = 0.1f, savedFarZ = 100000.0f;
+        // マウスで見回す間、カーソルを隠してここへ戻す（画面座標）。
+        bool captured = false;
+        int anchorX = 0, anchorY = 0;
+        // 人形を置く場所の指定（ワールド座標 m。右クリックの「ここから歩く」）。無ければ注視点。入ったら消す。
+        bool placeSet = false;
+        float placeX = 0.0f, placeZ = 0.0f;
+        // 開発用（--walk-forward）。残りのフレーム数だけ前へ走らせる。
+        uint32_t autoFrames = 0;
+        // 開発用。--walk-forward で進む向き（入ったときの人形の向き）と、進み終えた姿勢で止めているか（--walk-freeze）。
+        float autoX = 0.0f, autoZ = 1.0f;
+        bool frozen = false;
+        // 開発用。--walk の要求を出したか、入ってから何フレーム描いたか（撮影の待ちに使う）。
+        bool optionApplied = false;
+        uint32_t framesActive = 0;
+        std::array<DirectX::XMFLOAT4X4, character::kPartCount> parts{};
+    } m_walk;
+    renderer::CharacterRenderer m_character;
+    bool WalkModeActive() const { return m_walk.active; }
+    void RequestWalkMode(bool enter);
+    // 指定した場所（ワールド座標 m）に人形を置いて入る。
+    void RequestWalkModeAt(float x, float z);
+    // ビューポートの右クリックのメニュー（「ここから歩く」「ここを注視」）。動かさずに放したとき、カーソルの下が
+    // 地形なら開く。enabled は、右ボタンをほかの編集（ブラシ・パス）や視点操作が使っていないとき。
+    struct ViewportMenu {
+        bool pressed = false;           // ビューポートの上で右ボタンを押した
+        DirectX::XMFLOAT3 point{};      // 開いたときのカーソルの下の地形（ワールド座標）
+    } m_viewportMenu;
+    void HandleViewportContextMenu(bool itemHovered, bool enabled, const ImVec2& viewportMin, const ImVec2& viewportMax);
+    // 歩ける面（道路のメッシュ）を、描くメッシュの一覧から作り直す。PrepareRoadMeshes の終わりに呼ぶ
+    // （一覧のメッシュへのポインタが確かに生きている所）。歩行中か、入る要求が出ている間だけ持つ。
+    void UpdateWalkSurface(const std::vector<renderer::GeneratedMeshItem>& items);
+    // フレームの外で呼ぶ。入る / 抜ける要求を処理し、地形が変わっていれば高さを読み直す。
+    void PrepareWalkMode();
+    // ビューポートの入力。歩行中なら true（ほかの視点操作・編集へ入力を渡さない）。
+    bool HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewportMax);
+    // 影の段と本描画で呼ぶ（道路のメッシュと同じ所）。
+    void DrawWalkCharacter(ID3D12GraphicsCommandList* commandList, const DirectX::XMFLOAT4X4& viewProjection,
+                           bool shadow);
+    // 歩行モードが読む地形の高さ（ワールドの Y。m）。
+    float WalkGroundHeight(float x, float z);
+    // 開発用の撮影が待つ条件。--walk の指定が無ければ常に真。
+    bool WalkModeSettled() const;
+    void ReleaseWalkCapture();
     // 帯（路面・路肩）の材質を GPU の定数へ。通常の Material は 1 層の Layered Material として
     // 繰り返し長で組む。材質が無ければ偽（error は空）。組めなければ偽で error に理由。
     bool SurfaceMaterialGpu(compositor::MaterialAssetId material, float uvRepeatMeters,

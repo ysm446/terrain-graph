@@ -134,7 +134,11 @@ void Application::PrepareModelScatters() {
     }
     m_renderer.drawInstances = [this](auto* list,const auto& matrix,bool shadow) { DrawModelScatters(list,matrix,shadow); };
     // Mesh Output のユニークなメッシュ（道路）。描く所は配置と同じ。
-    m_renderer.drawMeshes = [this](auto* list,const auto& matrix,bool shadow) { DrawGeneratedMeshes(list,matrix,shadow); };
+    // 歩行モードの人形も同じ所で描く。
+    m_renderer.drawMeshes = [this](auto* list,const auto& matrix,bool shadow) {
+        DrawGeneratedMeshes(list,matrix,shadow);
+        DrawWalkCharacter(list,matrix,shadow);
+    };
 }
 float Application::TerrainBaseElevation() const {
     const auto* scale = m_graph.FindChainScale(0);

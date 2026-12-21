@@ -112,6 +112,17 @@ set(tg_sources
     src/renderer/ModelAsset.cpp
     src/renderer/ModelPreview.cpp
     src/renderer/GeneratedMeshes.cpp
+    src/renderer/CharacterRenderer.cpp
+    src/renderer/CharacterRenderer.h
+    src/character/Locomotion.cpp
+    src/character/Locomotion.h
+    src/character/Mannequin.cpp
+    src/character/Mannequin.h
+    src/character/WalkController.cpp
+    src/character/WalkController.h
+    src/character/WalkSurface.cpp
+    src/character/WalkSurface.h
+    src/app/ApplicationWalkMode.cpp
     src/renderer/SnowPlume.cpp
     src/renderer/SnowPlume.h
     src/app/ApplicationPathEdit.cpp
@@ -346,6 +357,11 @@ add_executable(terrain_graph_tests
     tests/ShadowCascadeTests.cpp
     tests/StarCatalogTests.cpp
     tests/EphemerisTests.cpp
+    tests/WalkModeTests.cpp
+    src/character/Locomotion.cpp
+    src/character/Mannequin.cpp
+    src/character/WalkController.cpp
+    src/character/WalkSurface.cpp
     src/renderer/Ephemeris.cpp
     src/renderer/ShadowCascades.cpp
     src/renderer/StarCatalog.cpp

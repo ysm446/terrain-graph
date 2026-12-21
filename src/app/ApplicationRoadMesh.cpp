@@ -497,6 +497,7 @@ void Application::PrepareRoadMeshes() {
         m_graphStack.MarkDirty();
     }
     m_generatedMeshes.Update(m_device, items);
+    UpdateWalkSurface(items);
 }
 
 void Application::DrawGeneratedMeshes(ID3D12GraphicsCommandList* commandList,

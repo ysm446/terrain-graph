@@ -443,6 +443,11 @@ public:
     // いまマスクをプレビューしているか。Application が毎フレーム写す。
     bool& MaskPreviewActive() { return m_maskPreviewActive; }
     const compositor::MaterialEvaluator& Evaluator() const { return m_evaluator; }
+    // 表示している合成の Height を、合成の解像度のまま CPU へ読み戻す（同期。**フレームの外で、
+    // 評価が走っていないときに呼ぶこと**）。歩行モードの足元の高さに使う。
+    bool ReadbackTerrainHeight(rhi::Device& device, compositor::CpuHeightfield& out) {
+        return m_evaluator.ReadbackHeight(device, out);
+    }
     // メッシュの足跡の置き場（Mask Mesh の op が読む）。アプリが持ち、評価器より長生きすること。
     void SetMeshFootprints(const compositor::MeshFootprintStore* footprints) {
         m_evaluator.SetMeshFootprints(footprints);

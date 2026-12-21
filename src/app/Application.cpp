@@ -251,6 +251,7 @@ void Application::Shutdown() {
     m_modelPlaceSlots.clear();
     for (auto& [id,mesh] : m_instanceMeshes) mesh->Destroy(m_device);
     m_generatedMeshes.Destroy(m_device);
+    m_character.Destroy(m_device);
     m_instanceMeshes.clear();
     m_materialSphere.Destroy(m_device);
     m_skySphere.Destroy(m_device);
@@ -618,6 +619,8 @@ int Application::Run() {
         }
         // グラフエディタのビューポートの描画先と評価器も、フレームの外で用意する。
         PrepareEditorView();
+        // 歩行モードの出入りと、地形の高さの読み直し（読み戻しは GPU 待機を伴う）。
+        PrepareWalkMode();
 
         m_imgui.BeginFrame();
         ApplyCelestialSettings();
@@ -818,7 +821,7 @@ int Application::Run() {
 
         // UI 込みの書き出しは、バックバッファが描き終わったこのフレームで写す。
         // **合成の評価は非同期なので、走っている最中は撮らない**（前回の絵が写る）。
-        const bool evaluationIdle = !m_renderer.Evaluator().IsEvaluating() && EditorPreviewSettled() &&
+        const bool evaluationIdle = !m_renderer.Evaluator().IsEvaluating() && EditorPreviewSettled() && WalkModeSettled() &&
             m_cloudMasks[0].Idle() && m_cloudMasks[1].Idle() &&
             std::all_of(m_snowPlumeMasks.begin(), m_snowPlumeMasks.end(),
                         [](const auto& entry) { return entry.second->mask.Idle(); });

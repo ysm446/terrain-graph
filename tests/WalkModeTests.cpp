@@ -1,0 +1,359 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+// 歩行モードの人形（関節とパーツの行列）と移動（速さ・向き・地形への吸着）を確かめる。
+
+#include "character/Locomotion.h"
+#include "character/Mannequin.h"
+#include "character/WalkController.h"
+#include "character/WalkSurface.h"
+
+#include "TestSupport.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+using namespace tg::character;
+using namespace DirectX;
+using tg::tests::Check;
+using tg::tests::Section;
+
+bool Near(float a, float b, float tolerance) { return std::abs(a - b) <= tolerance; }
+
+float Distance(const Pose& pose, Joint a, Joint b) {
+    return XMVectorGetX(XMVector3Length(XMVectorSubtract(XMLoadFloat3(&pose.joints[static_cast<size_t>(a)]),
+                                                         XMLoadFloat3(&pose.joints[static_cast<size_t>(b)]))));
+}
+
+}  // namespace
+
+void RunWalkModeTests() {
+    Section("歩行モード: 人形");
+    {
+        const Pose rest = RestPose();
+        Check(Near(rest.joints[static_cast<size_t>(Joint::HeadTop)].y, kHeight, 1e-4f), "頭の先が身長（1.8 m）");
+        Check(Near(Distance(rest, Joint::HipL, Joint::KneeL), kThighLength, 1e-4f) &&
+                  Near(Distance(rest, Joint::KneeR, Joint::AnkleR), kShinLength, 1e-4f),
+              "腿と脛の長さが IK の寸法と同じ");
+        Check(Near(rest.joints[static_cast<size_t>(Joint::HipL)].x, -rest.joints[static_cast<size_t>(Joint::HipR)].x, 1e-6f) &&
+                  rest.joints[static_cast<size_t>(Joint::HipL)].x > 0.0f,
+              "左が +X、右はその鏡");
+
+        const tg::renderer::MeshData mesh = BuildMesh();
+        bool partsInRange = !mesh.vertices.empty() && mesh.indices.size() % 3 == 0;
+        float lowest = 1.0e9f, highest = -1.0e9f;
+        const auto transforms = PartTransforms(rest, XMMatrixIdentity());
+        for (const auto& vertex : mesh.vertices) {
+            const size_t part = static_cast<size_t>(vertex.uv.x + 0.5f);
+            if (part >= kPartCount) {
+                partsInRange = false;
+                break;
+            }
+            const XMVECTOR world = XMVector3Transform(XMLoadFloat3(&vertex.position), XMLoadFloat4x4(&transforms[part]));
+            lowest = std::min(lowest, XMVectorGetY(world));
+            highest = std::max(highest, XMVectorGetY(world));
+        }
+        Check(partsInRange, "頂点のパーツ番号が範囲内");
+        Check(Near(lowest, 0.0f, 0.005f), "直立で足の裏が地面（高さ 0）に付く");
+        Check(Near(highest, kHeight, 0.005f), "直立でメッシュの上端が身長と同じ");
+
+        // 行列は回転と平行移動だけ（法線を同じ行列で回せる）。
+        bool rigid = true;
+        const XMMATRIX root = XMMatrixRotationY(0.7f) * XMMatrixTranslation(10.0f, 5.0f, -3.0f);
+        for (const XMFLOAT4X4& stored : PartTransforms(rest, root)) {
+            const XMMATRIX m = XMLoadFloat4x4(&stored);
+            for (int axis = 0; axis < 3; ++axis) rigid &= Near(XMVectorGetX(XMVector3Length(m.r[axis])), 1.0f, 1e-4f);
+            rigid &= Near(XMVectorGetX(XMMatrixDeterminant(m)), 1.0f, 1e-3f);
+        }
+        Check(rigid, "パーツの行列は拡大も鏡映も含まない");
+    }
+
+    Section("歩行モード: 移動");
+    {
+        // 進む向き（X）には平らで、横（Z）へ傾いた地面。速さは変わらず、高さだけ地形に付く。
+        const GroundHeight slope = [](float, float z) { return z * 0.1f; };
+        WalkController walker;
+        walker.Place(0.0f, 0.0f, 0.0f, slope);
+        WalkInput input;
+        input.moveX = 2.0f;  // 長さは見ない（向きだけ）
+        for (int i = 0; i < 600; ++i) walker.Update(1.0f / 60.0f, input, slope, 1000.0f);
+        Check(Near(walker.Speed(), kWalkSpeed, 0.01f), "歩きの速さへ落ち着く（1.4 m/s）");
+        Check(walker.X() > 13.0f && walker.X() < 14.0f, "10 秒でおよそ 14 m 進む");
+        walker.Place(walker.X(), 20.0f, walker.Heading(), slope);
+        Check(Near(walker.Y(), 2.0f, 1e-4f), "高さは地形に付く");
+        for (int i = 0; i < 120; ++i) walker.Update(1.0f / 60.0f, input, slope, 1000.0f);
+        Check(Near(walker.Heading(), 3.14159265f * 0.5f, 0.01f), "進む向き（+X）を向く");
+
+        input.gait = Gait::Run;
+        for (int i = 0; i < 120; ++i) walker.Update(1.0f / 60.0f, input, slope, 1000.0f);
+        Check(Near(walker.Speed(), kRunSpeed, 0.05f), "走りの速さへ移る（5 m/s）");
+
+        input = {};
+        for (int i = 0; i < 120; ++i) walker.Update(1.0f / 60.0f, input, slope, 1000.0f);
+        Check(walker.Speed() < 0.01f, "入力を離すと止まる");
+        Check(Near(walker.Heading(), 3.14159265f * 0.5f, 0.01f), "止まっても向きは残る");
+
+        input.moveX = 1.0f;
+        input.gait = Gait::FastTravel;
+        for (int i = 0; i < 6000; ++i) walker.Update(1.0f / 60.0f, input, slope, 50.0f);
+        Check(Near(walker.X(), 50.0f, 1e-3f), "歩ける範囲の端で止まる");
+
+        const float before = walker.X();
+        walker.Update(5.0f, WalkInput{-1.0f, 0.0f, Gait::FastTravel}, slope, 50.0f);
+        Check(before - walker.X() < kFastTravelSpeed * 0.11f, "長く止まったフレームの後でも跳ばない");
+    }
+
+    Section("歩行モード: 傾斜と速さ");
+    {
+        Check(Near(SlopeSpeedFactor(0.0f), 1.0f, 1e-5f), "平地は 1 倍");
+        Check(SlopeSpeedFactor(-0.05f) > SlopeSpeedFactor(0.0f) && SlopeSpeedFactor(-0.05f) > SlopeSpeedFactor(-0.10f),
+              "緩い下り（-5 %）が一番速い");
+        Check(Near(SlopeSpeedFactor(0.3f), std::exp(-3.5f * 0.35f) / std::exp(-3.5f * 0.05f), 1e-5f),
+              "30 % の登りは Tobler の関数どおり（0.35 倍）");
+        Check(SlopeSpeedFactor(kSlopeLimitEnd) == 0.0f && SlopeSpeedFactor(-kSlopeLimitEnd) == 0.0f,
+              "40° から先は登れず、下れない");
+
+        // X 方向に 30 % の登り。
+        const GroundHeight climb = [](float x, float) { return x * 0.3f; };
+        WalkController walker;
+        walker.Place(0.0f, 0.0f, 0.0f, climb);
+        WalkInput input;
+        input.moveX = 1.0f;
+        for (int i = 0; i < 300; ++i) walker.Update(1.0f / 60.0f, input, climb, 1000.0f);
+        Check(Near(walker.Speed(), kWalkSpeed * SlopeSpeedFactor(0.3f), 0.01f) && Near(walker.Grade(), 0.3f, 1e-3f),
+              "登りでは遅くなる");
+        input.moveX = 0.0f;
+        input.moveZ = 1.0f;
+        for (int i = 0; i < 300; ++i) walker.Update(1.0f / 60.0f, input, climb, 1000.0f);
+        Check(Near(walker.Speed(), kWalkSpeed, 0.01f), "斜面を横切るなら平地と同じ速さ");
+
+        // 45° の壁。
+        const GroundHeight wall = [](float x, float) { return x; };
+        walker.Place(0.0f, 0.0f, 0.0f, wall);
+        input = {};
+        input.moveX = 1.0f;
+        input.gait = Gait::Run;
+        for (int i = 0; i < 300; ++i) walker.Update(1.0f / 60.0f, input, wall, 1000.0f);
+        Check(walker.X() < 0.01f, "45° の斜面は登れない");
+        input.gait = Gait::FastTravel;
+        for (int i = 0; i < 60; ++i) walker.Update(1.0f / 60.0f, input, wall, 1000.0f);
+        Check(walker.X() > 20.0f, "高速移動は傾斜に依らず進む");
+    }
+
+    Section("歩行モード: 歩ける面");
+    {
+        // 高さ 1 m の水平な四角（0〜4 m）、その上に傾いた四角（X とともに 2 → 4 m）、立った壁。
+        tg::renderer::MeshData mesh;
+        const auto vertex = [&](float x, float y, float z) {
+            tg::renderer::MeshVertex v{};
+            v.position = {x, y, z};
+            mesh.vertices.push_back(v);
+        };
+        const auto quad = [&](uint32_t base) {
+            for (const uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) mesh.indices.push_back(base + i);
+        };
+        vertex(0, 1, 0); vertex(0, 1, 4); vertex(4, 1, 0); vertex(4, 1, 4);
+        quad(0);
+        vertex(0, 2, 0); vertex(0, 2, 4); vertex(4, 4, 0); vertex(4, 4, 4);
+        quad(4);
+        vertex(10, 0, 0); vertex(10, 0, 4); vertex(10, 5, 0); vertex(10, 5, 4);
+        quad(8);
+        WalkSurface surface;
+        float y = 0.0f;
+        Check(surface.Empty() && !surface.Height(1.0f, 1.0f, -10.0f, 10.0f, y), "作る前は面が無い");
+        surface.Add(mesh);
+        surface.Build();
+        Check(surface.TriangleCount() == 4, "立った三角形は入れない");
+        Check(surface.Height(1.0f, 1.0f, 0.0f, 1.5f, y) && Near(y, 1.0f, 1e-4f), "範囲の中の面の高さを返す");
+        Check(surface.Height(1.0f, 3.0f, 0.0f, 10.0f, y) && Near(y, 2.5f, 1e-4f), "重なっていれば高いほう（傾いた面は補間）");
+        Check(!surface.Height(1.0f, 1.0f, 1.2f, 2.0f, y), "範囲の外の面は返さない");
+        Check(!surface.Height(5.0f, 1.0f, -10.0f, 10.0f, y) && !surface.Height(-1.0f, 1.0f, -10.0f, 10.0f, y) &&
+                  !surface.Height(10.0f, 2.0f, -10.0f, 10.0f, y), "面の外では返さない");
+        Check(surface.Height(4.0f, 4.0f, 0.0f, 1.5f, y) && Near(y, 1.0f, 1e-4f), "縁の上でも返す");
+        surface.Clear();
+        Check(surface.Empty() && !surface.Height(1.0f, 1.0f, -10.0f, 10.0f, y), "消すと面が無い");
+    }
+
+    Section("歩行モード: 歩容");
+    {
+        // 歩容を 1 つの条件で回して、数を数える。
+        struct Result {
+            float maxSlide = 0.0f;       // 接地中の爪先が動いた量の最大（m）
+            float maxBoneError = 0.0f;   // 腿・脛の長さの狂いの最大（m）
+            float lowestFoot = 1.0e9f;   // 足の関節の、地面からの高さの最小（m）
+            float minKnee = 1.0e9f, maxKnee = 0.0f;  // 膝の、体の真下の地面からの高さ
+            int lifts = 0;               // 遊脚を始めた回数
+            int bothSwing = 0, bothStance = 0, frames = 0;
+            bool kneesForward = true;
+            float lean = 0.0f;           // 終わりの前傾（rad）
+            float maxElbow = 0.0f;       // 肘の曲げの最大（rad）
+            float maxArmError = 0.0f;    // 上腕・前腕の長さの狂いの最大（m）
+            float opposition = 0.0f;     // 手の前後の差 × 足の前後の差の合計（腕が脚と逆なら負）
+            int toeUpStance = 0;         // 接地した足の爪先が踵より 2 cm 以上高いフレーム（踵からの着地）
+            float footSide = 0.0f;       // 左足のねじれの向きの横成分の平均（足の裏が横へ傾くと 0 から外れる）
+            float headForward = 0.0f;    // 頭の骨（付け根から頭頂）の前への傾きの最大（rad）
+        };
+        const auto run = [](const GroundHeight& ground, float moveX, float moveZ, Gait gait, int warmup, int frames) {
+            WalkController walker;
+            Locomotion gaitState;
+            walker.Place(0.0f, 0.0f, std::atan2(moveX, moveZ), ground);
+            gaitState.Reset({0.0f, 0.0f, walker.Heading()}, ground);
+            WalkInput input{moveX, moveZ, gait};
+            Result result;
+            bool wasStance[2] = {true, true};
+            XMFLOAT3 lastTip[2] = {gaitState.FootTip(0), gaitState.FootTip(1)};
+            for (int frame = 0; frame < warmup + frames; ++frame) {
+                walker.Update(1.0f / 60.0f, input, ground, 10000.0f);
+                const BodyState body{walker.X(), walker.Z(), walker.Heading(), walker.VelocityX(), walker.VelocityZ()};
+                const Pose pose = gaitState.Update(1.0f / 60.0f, body, ground);
+                const bool measure = frame >= warmup;
+                for (int foot = 0; foot < 2; ++foot) {
+                    const bool stance = gaitState.InStance(foot);
+                    const XMFLOAT3 tip = gaitState.FootTip(foot);
+                    if (measure && stance && wasStance[foot]) {
+                        result.maxSlide = std::max(result.maxSlide, std::hypot(tip.x - lastTip[foot].x, tip.z - lastTip[foot].z));
+                    }
+                    if (measure && !stance && wasStance[foot]) ++result.lifts;
+                    wasStance[foot] = stance;
+                    lastTip[foot] = tip;
+                }
+                if (!measure) continue;
+                ++result.frames;
+                if (!gaitState.InStance(0) && !gaitState.InStance(1)) ++result.bothSwing;
+                if (gaitState.InStance(0) && gaitState.InStance(1)) ++result.bothStance;
+                // 姿勢は人形の座標系（+Z が正面、原点は体の真下の地面）。ワールドへ戻して地面と比べる。
+                const float fx = std::sin(body.heading), fz = std::cos(body.heading);
+                const float lx = std::cos(body.heading), lz = -std::sin(body.heading);
+                const float baseY = ground(body.x, body.z);
+                {
+                    const auto at = [&](Joint joint) { return pose.joints[static_cast<size_t>(joint)]; };
+                    result.opposition += (at(Joint::HandTipL).z - at(Joint::HandTipR).z) * (at(Joint::ToeL).z - at(Joint::ToeR).z);
+                    result.footSide += pose.hints[static_cast<size_t>(Part::FootL)].x / static_cast<float>(frames);
+                    const XMFLOAT3 headBase = at(Joint::HeadBase), headTop = at(Joint::HeadTop);
+                    result.headForward = std::max(result.headForward, std::atan2(headTop.z - headBase.z, headTop.y - headBase.y));
+                }
+                result.lean = gaitState.Lean();
+                for (int foot = 0; foot < 2; ++foot) {
+                    const size_t offset = foot == 0 ? 0 : kSideJointCount;
+                    const auto joint = [&](Joint left) { return pose.joints[static_cast<size_t>(left) + offset]; };
+                    const auto length = [](const XMFLOAT3& a, const XMFLOAT3& b) {
+                        return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+                    };
+                    {
+                        const XMFLOAT3 shoulder = joint(Joint::ShoulderL), elbow = joint(Joint::ElbowL), wrist = joint(Joint::WristL);
+                        const float upper = length(shoulder, elbow), lower = length(elbow, wrist);
+                        result.maxArmError = std::max({result.maxArmError, std::abs(upper - 0.2912f), std::abs(lower - 0.2619f)});
+                        const float cosine = ((elbow.x - shoulder.x) * (wrist.x - elbow.x) + (elbow.y - shoulder.y) * (wrist.y - elbow.y) +
+                                              (elbow.z - shoulder.z) * (wrist.z - elbow.z)) / (upper * lower);
+                        result.maxElbow = std::max(result.maxElbow, std::acos(std::clamp(cosine, -1.0f, 1.0f)));
+                    }
+                    if (gaitState.InStance(foot) && joint(Joint::ToeL).y > joint(Joint::HeelL).y + 0.02f) ++result.toeUpStance;
+                    result.maxBoneError = std::max({result.maxBoneError,
+                                                    std::abs(length(joint(Joint::HipL), joint(Joint::KneeL)) - kThighLength),
+                                                    std::abs(length(joint(Joint::KneeL), joint(Joint::AnkleL)) - kShinLength)});
+                    result.minKnee = std::min(result.minKnee, joint(Joint::KneeL).y);
+                    result.maxKnee = std::max(result.maxKnee, joint(Joint::KneeL).y);
+                    // 膝は股関節と足首を結ぶ線より前にある（逆に折れない）。
+                    const XMFLOAT3 hip = joint(Joint::HipL), knee = joint(Joint::KneeL), ankle = joint(Joint::AnkleL);
+                    const float t = std::clamp((knee.y - hip.y) / std::min(ankle.y - hip.y, -1e-3f), 0.0f, 1.0f);
+                    result.kneesForward &= knee.z >= hip.z + (ankle.z - hip.z) * t - 1e-3f;
+                    for (const Joint left : {Joint::HeelL, Joint::ToeL}) {
+                        const XMFLOAT3 local = joint(left);
+                        const float worldX = body.x + lx * local.x + fx * local.z, worldZ = body.z + lz * local.x + fz * local.z;
+                        result.lowestFoot = std::min(result.lowestFoot, baseY + local.y - ground(worldX, worldZ));
+                    }
+                }
+            }
+            return result;
+        };
+        const GroundHeight flat = [](float, float) { return 0.0f; };
+
+        const Result walk = run(flat, 0.0f, 1.0f, Gait::Walk, 180, 600);
+        Check(walk.maxSlide < 1e-4f, "歩き: 接地した足は滑らない");
+        Check(walk.maxBoneError < 1e-3f, "歩き: 腿と脛の長さが変わらない");
+        Check(walk.lifts >= 19 && walk.lifts <= 21, "歩き: 10 秒で 20 歩（1 周 1 秒）");
+        Check(walk.bothSwing == 0 && walk.bothStance > walk.frames / 10, "歩き: 両足が離れる時間が無く、両足が着く時間がある");
+        Check(walk.lowestFoot > 0.03f, "歩き: 足が地面に潜らない");
+        Check(walk.kneesForward, "歩き: 膝が前へ曲がる");
+
+        const Result jog = run(flat, 0.0f, 1.0f, Gait::Run, 180, 600);
+        Check(jog.maxSlide < 1e-4f, "走り: 接地した足は滑らない");
+        Check(jog.maxBoneError < 1e-3f, "走り: 腿と脛の長さが変わらない");
+        Check(jog.lifts >= 27 && jog.lifts <= 30, "走り: 10 秒でおよそ 28 歩（1 周 0.7 秒）");
+        Check(jog.bothSwing > jog.frames / 5 && jog.bothStance == 0, "走り: 両足が離れる時間があり、両足が着く時間が無い");
+        Check(jog.lowestFoot > 0.03f && jog.kneesForward, "走り: 足が地面に潜らず、膝が前へ曲がる");
+        Check(jog.maxKnee > walk.maxKnee + 0.05f, "走りは歩きより膝が高く上がる");
+
+        // X 方向に 40 % の登り（22°）。登り・下り・横切り。
+        const GroundHeight hill = [](float x, float) { return x * 0.4f; };
+        const Result up = run(hill, 1.0f, 0.0f, Gait::Walk, 180, 600);
+        const Result down = run(hill, -1.0f, 0.0f, Gait::Walk, 180, 600);
+        const Result across = run(hill, 0.0f, 1.0f, Gait::Walk, 180, 600);
+        Check(up.maxSlide < 1e-4f && down.maxSlide < 1e-4f && across.maxSlide < 1e-4f, "斜面: 接地した足は滑らない");
+        Check(up.maxBoneError < 1e-3f && down.maxBoneError < 1e-3f && across.maxBoneError < 1e-3f,
+              "斜面: 腿と脛の長さが変わらない");
+        Check(up.lowestFoot > 0.03f && down.lowestFoot > 0.03f && across.lowestFoot > 0.03f, "斜面: 足が地面に潜らない");
+        Check(up.lifts < walk.lifts && up.minKnee < walk.minKnee - 0.03f, "登り: 歩みが遅くなり、後ろの脚を低い所まで伸ばす");
+        Check(up.kneesForward && down.kneesForward && across.kneesForward, "斜面: 膝が前へ曲がる");
+
+        // 上半身。
+        Check(walk.maxArmError < 1e-3f && jog.maxArmError < 1e-3f, "上腕と前腕の長さが変わらない");
+        Check(walk.opposition < 0.0f && jog.opposition < 0.0f, "腕は脚と逆に振る");
+        Check(walk.maxElbow > 0.3f && walk.maxElbow < 0.9f && jog.maxElbow > 1.3f, "肘は歩きで軽く、走りで深く曲がる");
+        Check(walk.lean > 0.03f && jog.lean > walk.lean + 0.05f && jog.lean < 0.35f, "走りは歩きより前へ傾く");
+        Check(up.lean > walk.lean + 0.08f && down.lean < walk.lean, "登りは前へ、下りは後ろへ傾く");
+        Check(jog.headForward < jog.lean * 0.6f, "頭は前傾より起きている");
+        Check(walk.toeUpStance > 20 && jog.toeUpStance == 0, "歩きは踵から着き、走りは足の裏で着く");
+        // 横切り（+Z へ歩く。左 = +X が高い）: 足の裏の法線が谷側（右）へ傾く。
+        Check(across.footSide < -0.2f && std::abs(walk.footSide) < 1e-3f, "斜面を横切ると足の裏が横へ傾く");
+
+        // 段差（路面の縁。Z = 3 m から先が 10 cm 高い）を越えても、骨盤が跳ねない。
+        {
+            const GroundHeight step = [](float, float z) { return z > 3.0f ? 0.1f : 0.0f; };
+            WalkController walker;
+            Locomotion gaitState;
+            walker.Place(0.0f, 0.0f, 0.0f, step);
+            gaitState.Reset({0.0f, 0.0f, 0.0f}, step);
+            const WalkInput input{0.0f, 1.0f, Gait::Walk};
+            float lastPelvis = 0.0f, maxJump = 0.0f, lowest = 1.0e9f;
+            for (int frame = 0; frame < 420; ++frame) {
+                walker.Update(1.0f / 60.0f, input, step, 10000.0f);
+                const Pose pose = gaitState.Update(1.0f / 60.0f, {walker.X(), walker.Z(), walker.Heading(), walker.VelocityX(), walker.VelocityZ()}, step);
+                const float baseY = step(walker.X(), walker.Z());
+                const float pelvis = baseY + pose.joints[static_cast<size_t>(Joint::Pelvis)].y;
+                if (frame > 0) maxJump = std::max(maxJump, std::abs(pelvis - lastPelvis));
+                lastPelvis = pelvis;
+                for (const Joint joint : {Joint::HeelL, Joint::ToeL, Joint::HeelR, Joint::ToeR}) {
+                    const XMFLOAT3 local = pose.joints[static_cast<size_t>(joint)];
+                    lowest = std::min(lowest, baseY + local.y - step(walker.X() + local.x, walker.Z() + local.z));
+                }
+            }
+            // 段差は 10 cm。骨盤は 1 フレームに 5 cm も動かない（受けなければ 10 cm 跳ねる）。
+            Check(walker.Z() > 4.0f && maxJump < 0.05f, "段差を越えても骨盤が跳ねない");
+            Check(lowest > 0.03f, "段差で足が潜らない");
+        }
+
+        // 止まると足を揃える。
+        WalkController walker;
+        Locomotion gaitState;
+        walker.Place(0.0f, 0.0f, 0.0f, flat);
+        gaitState.Reset({0.0f, 0.0f, 0.0f}, flat);
+        WalkInput input{0.0f, 1.0f, Gait::Walk};
+        const auto step = [&] {
+            walker.Update(1.0f / 60.0f, input, flat, 10000.0f);
+            gaitState.Update(1.0f / 60.0f, {walker.X(), walker.Z(), walker.Heading(), walker.VelocityX(), walker.VelocityZ()}, flat);
+        };
+        for (int i = 0; i < 200; ++i) step();
+        input = {};
+        for (int i = 0; i < 240; ++i) step();
+        const XMFLOAT3 left = gaitState.FootTip(0), right = gaitState.FootTip(1);
+        Check(gaitState.InStance(0) && gaitState.InStance(1), "止まると両足が着く");
+        Check(Near(left.z, right.z, 0.08f) && Near(left.z - walker.Z(), 0.19f, 0.08f) && Near(left.x - right.x, 0.18f, 0.08f),
+              "止まると足を股関節の下へ揃える");
+        const XMFLOAT3 settled = gaitState.FootTip(0);
+        for (int i = 0; i < 120; ++i) step();
+        Check(Near(gaitState.FootTip(0).z, settled.z, 1e-5f), "揃えた後は足踏みしない");
+    }
+}

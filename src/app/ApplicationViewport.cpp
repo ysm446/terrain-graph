@@ -152,6 +152,29 @@ void Application::DrawViewportOverlay(const ImVec2& viewportMin, const ImVec2& v
         ImGui::EndPopup();
     }
 
+    // --- 歩行モード ----------------------------------------------------------
+    // 入っている間はカーソルを隠すので、このボタンでは抜けられない（Esc で抜ける）。文字を強調して知らせる。
+    ImGui::SameLine();
+    const bool walking = WalkModeActive();
+    if (walking) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ui::WarnColor());
+    }
+    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
+    const bool walkClicked = ImGui::Button(walking ? ui::Tr("歩行中", "Walking") : ui::Tr("歩く", "Walk"));
+    ImGui::PopStyleColor();
+    if (walking) {
+        ImGui::PopStyleColor();
+    }
+    if (walkClicked) {
+        RequestWalkMode(!walking);
+    }
+    if (!walking && ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", ui::Tr("注視点の場所に人形（身長 1.8 m）を置き、地形の上を歩く（場所を指すなら、地形を右クリック →「ここから歩く」）。\n"
+                                       "WASD: 歩く / Shift: 走る / Space: 高速移動 / マウス: 見回す / Esc: 終了",
+                                       "Place a mannequin (1.8 m tall) at the camera target and walk on the terrain.\n"
+                                       "WASD: walk / Shift: run / Space: fast travel / Mouse: look / Esc: exit"));
+    }
+
     // --- LOD の凡例 ----------------------------------------------------------
     // 色分け表示のときだけ、ボタンの右に段の色を並べる。色は描画と同じ定数から取る。
     if (current == renderer::DebugView::Lod) {
@@ -357,6 +380,40 @@ float Application::FlySpeed() const {
     // 基準は被写体の半径の 1 %（2 km 角の地形で約 14 m/s）。素材の 2 m 角でも止まらないよう下限を置く。
     const float base = std::max(m_renderer.BoundingRadius() * 0.01f, 0.5f);
     return base * m_fly.speedScale;
+}
+
+// ビューポートの右クリックのメニュー。カーソルの下の地形を指して「ここから歩く」「ここを注視」。
+// 右ボタンを押している間はフライになりうるので、動かさずに放したときに開く（パスのメニューと同じ）。
+// 地形に当たらない所（空、地形の外）では開かない。
+void Application::HandleViewportContextMenu(bool itemHovered, bool enabled, const ImVec2& viewportMin,
+                                            const ImVec2& viewportMax) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        m_viewportMenu.pressed = itemHovered && enabled;
+    }
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        const bool clicked = m_viewportMenu.pressed && itemHovered && enabled && !m_fly.flew;
+        m_viewportMenu.pressed = false;
+        float u = 0.0f, v = 0.0f;
+        if (clicked && m_renderer.Evaluator().Heightfield().IsValid() &&
+            PickTerrainUv(io.MousePos, viewportMin, viewportMax, u, v)) {
+            const float size = m_renderer.PlaneSize();
+            m_viewportMenu.point = {(u - 0.5f) * size,
+                                    (m_renderer.Evaluator().Heightfield().Sample(u, v) - 0.5f) * m_renderer.DisplacementScale(),
+                                    (v - 0.5f) * size};
+            ImGui::OpenPopup("##viewportContextMenu");
+        }
+    }
+    if (ImGui::BeginPopup("##viewportContextMenu")) {
+        // 歩行モードは、シーンの地形を表示しているときだけ（地形グラフの単独編集では入れない）。
+        if (ImGui::MenuItem(ui::Tr("ここから歩く", "Walk from here"), nullptr, false, !DetachedTerrain())) {
+            RequestWalkModeAt(m_viewportMenu.point.x, m_viewportMenu.point.z);
+        }
+        if (ImGui::MenuItem(ui::Tr("ここを注視", "Look at here"))) {
+            m_renderer.GetCamera().Focus(m_viewportMenu.point);
+        }
+        ImGui::EndPopup();
+    }
 }
 
 // フライ（UE5 のビューポートと同じ）。右ボタンを押している間:
@@ -1008,20 +1065,22 @@ void Application::DrawViewportPanel() {
             const ImGuiID viewportInputId = ImGui::GetItemID();
 
             // L + 左ドラッグはライトの向き。ブラシや軌道より先に見る。
-            const bool lightDragging = HandleLightDrag(itemActive);
+            const ImVec2 imageMax(imageOrigin.x + available.x, imageOrigin.y + available.y);
+            // 歩行モード。入っている間は、マウスとキーをほかの視点操作・編集へ渡さない。
+            const bool walking = HandleWalkMode(imageOrigin, imageMax);
+            const bool lightDragging = HandleLightDrag(itemActive && !walking);
             // 右ボタンのフライ（UE5 と同じ）。ペイント中は右ボタンが消しゴムなので出さない。
             const bool flying =
-                HandleFlyCamera(itemActive, CurrentPaintLayer() == nullptr && !lightDragging && !io.KeyAlt);
-            const ImVec2 imageMax(imageOrigin.x + available.x, imageOrigin.y + available.y);
+                HandleFlyCamera(itemActive, CurrentPaintLayer() == nullptr && !lightDragging && !io.KeyAlt && !walking);
             // ガイド線は毎フレーム積み直す（選択を外したら消える）。
             m_renderer.ClearGuideLines();
             DrawCloudShapeGizmo(imageOrigin, imageMax);
-            const bool cloudDragging=HandleCloudTransformGizmo(itemActive && !lightDragging,itemHovered && !lightDragging,imageOrigin,imageMax);
+            const bool cloudDragging=HandleCloudTransformGizmo(itemActive && !lightDragging && !walking,itemHovered && !lightDragging && !walking,imageOrigin,imageMax);
 
             // ペイントモードの間は左 / 右ドラッグをブラシが受け取る。
             // 視点操作を残すため、軌道は Alt + 左ドラッグへ移す。
             compositor::MaterialLayer* paintLayer = CurrentPaintLayer();
-            const bool brushEnabled = (paintLayer != nullptr) && !io.KeyAlt && !lightDragging && !cloudDragging;
+            const bool brushEnabled = (paintLayer != nullptr) && !io.KeyAlt && !lightDragging && !cloudDragging && !walking;
 
             if (brushEnabled) {
                 HandlePaintInput(*paintLayer, itemActive, imageOrigin, available);
@@ -1032,7 +1091,7 @@ void Application::DrawViewportPanel() {
             // Path ノードを選んでいる間は、左クリック / ドラッグと右クリックがパスの編集。
             // ペイントと同じく、視点は Alt を押している間だけ動く。
             graph::Node* pathNode = CurrentPathNode();
-            const bool pathEnabled = (pathNode != nullptr) && !brushEnabled && !lightDragging;
+            const bool pathEnabled = (pathNode != nullptr) && !brushEnabled && !lightDragging && !walking;
             if (pathEnabled && !io.KeyAlt) {
                 // Road Path の縦断ポイント（菱形）が先。掴んでいる / カーソルの下にある間はパスの編集に渡さない。
                 const bool profileTaken = pathNode->kind == graph::NodeKind::RoadPath &&
@@ -1048,12 +1107,18 @@ void Application::DrawViewportPanel() {
                 m_pathEdit.dragPoint = 0;
             }
 
+            // 右クリックのメニュー。右ボタンをブラシ（消す）・パスの編集（パスのメニュー）が使う間と、歩行中は出さない。
+            HandleViewportContextMenu(itemHovered,
+                                      !walking && !brushEnabled && !pathEnabled && !lightDragging && !cloudDragging &&
+                                          !io.KeyAlt,
+                                      imageOrigin, imageMax);
+
             // 視点操作は Alt を押している間だけ受ける（Maya と同じ割り当て）。
             //
             // Alt なしのドラッグは、将来の選択や範囲選択のために空けてある。
             // Alt を押している間はブラシもライトも無効になる（上の brushEnabled と
             // HandleLightDrag が !io.KeyAlt を見る）ので、ここで競合は起きない。
-            if (itemActive && io.KeyAlt) {
+            if (itemActive && io.KeyAlt && !walking) {
                 // Alt をビューポートの持ち物にする。持ち主がいないと、ドラッグを終えた後の
                 // Alt の離し方で ImGui のナビがメニュー層へ切り替わり、ビューポートの
                 // ホバーが外れる（クリックするまで F / A / 数字キーが効かなくなる）。
@@ -1069,7 +1134,7 @@ void Application::DrawViewportPanel() {
                 }
             }
 
-            if (itemHovered && !cloudDragging && !m_fly.held && io.MouseWheel != 0.0f) {
+            if (itemHovered && !cloudDragging && !m_fly.held && !walking && io.MouseWheel != 0.0f) {
                 // カーソルの下の点へ寄る・離れる（地図アプリと同じ）。注視点はその点の奥行きへ移るので、
                 // 回転の中心とピント面も寄った場所になる。当たる所が無ければ注視点へ。
                 DirectX::XMFLOAT3 zoomPoint;
@@ -1081,7 +1146,7 @@ void Application::DrawViewportPanel() {
             }
 
             // フライ中の WASD / Q / E を、F / A などの視点のショートカットに渡さない。
-            if (!flying) HandleCameraShortcuts(itemHovered);
+            if (!flying && !walking) HandleCameraShortcuts(itemHovered);
 
             DrawAxisGizmo(camera, imageOrigin, imageMax);
             DrawHeightGuide(imageOrigin, imageMax);

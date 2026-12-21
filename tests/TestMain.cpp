@@ -19,6 +19,7 @@ void RunUndoHistoryTests();
 void RunShadowCascadeTests();
 void RunStarCatalogTests();
 void RunEphemerisTests();
+void RunWalkModeTests();
 
 int main() {
     RunAtmosphereIntegrationTests();
@@ -34,6 +35,7 @@ int main() {
     RunPathFitTests();
     RunGraphLayoutTests();
     RunMultiScaleBreachingTests();
+    RunWalkModeTests();
 
     std::printf("\n%s\n", (tg::tests::g_failures == 0) ? "すべて成功" : "失敗あり");
     return (tg::tests::g_failures == 0) ? 0 : 1;
