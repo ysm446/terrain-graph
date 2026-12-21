@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace {
 
@@ -44,10 +45,12 @@ void RunWalkModeTests() {
 
         const tg::renderer::MeshData mesh = BuildMesh();
         bool partsInRange = !mesh.vertices.empty() && mesh.indices.size() % 3 == 0;
+        bool uniformHead = true;
         float lowest = 1.0e9f, highest = -1.0e9f;
         const auto transforms = PartTransforms(rest, XMMatrixIdentity());
         for (const auto& vertex : mesh.vertices) {
             const size_t part = static_cast<size_t>(vertex.uv.x + 0.5f);
+            if (part == static_cast<size_t>(Part::Head)) uniformHead &= vertex.uv.y == 0.0f;
             if (part >= kPartCount) {
                 partsInRange = false;
                 break;
@@ -57,8 +60,44 @@ void RunWalkModeTests() {
             highest = std::max(highest, XMVectorGetY(world));
         }
         Check(partsInRange, "頂点のパーツ番号が範囲内");
+        Check(uniformHead, "顔を含む頭部全体が本体色");
         Check(Near(lowest, 0.0f, 0.005f), "直立で足の裏が地面（高さ 0）に付く");
         Check(Near(highest, kHeight, 0.005f), "直立でメッシュの上端が身長と同じ");
+
+        // 継ぎ目と両端を共有する閉じた面。隣り合う三角形が辺を逆向きに 1 回ずつ使う。
+        std::map<std::pair<uint32_t, uint32_t>, int> edges;
+        std::array<int, kPartCount> vertices{}, faces{};
+        bool clean = partsInRange;
+        for (const auto& vertex : mesh.vertices) {
+            clean &= Near(XMVectorGetX(XMVector3Length(XMLoadFloat3(&vertex.normal))), 1.0f, 1e-4f);
+            if (partsInRange) ++vertices[static_cast<size_t>(vertex.uv.x)];
+        }
+        for (size_t i = 0; clean && i < mesh.indices.size(); i += 3) {
+            const auto a = mesh.indices[i], b = mesh.indices[i + 1], c = mesh.indices[i + 2];
+            if (std::max({a, b, c}) >= mesh.vertices.size()) {
+                clean = false;
+                break;
+            }
+            const auto& va = mesh.vertices[a];
+            const auto& vb = mesh.vertices[b];
+            const auto& vc = mesh.vertices[c];
+            clean &= va.uv.x == vb.uv.x && va.uv.x == vc.uv.x;
+            const XMVECTOR ab = XMLoadFloat3(&vb.position) - XMLoadFloat3(&va.position);
+            const XMVECTOR ac = XMLoadFloat3(&vc.position) - XMLoadFloat3(&va.position);
+            clean &= XMVectorGetX(XMVector3LengthSq(XMVector3Cross(ab, ac))) > 0.0f;
+            ++faces[static_cast<size_t>(va.uv.x)];
+            ++edges[{a, b}];
+            ++edges[{b, c}];
+            ++edges[{c, a}];
+        }
+        Check(clean, "人形の各面は一つのパーツに属し、面積があり、頂点法線が単位長");
+        for (const auto& [edge, count] : edges) {
+            clean &= count == 1 && edges.contains({edge.second, edge.first});
+        }
+        Check(clean, "人形の面に穴や辺の重複がない");
+        // 閉じた三角形メッシュでは辺数は面数の 3/2。各パーツのオイラー標数は 2。
+        for (size_t i = 0; i < kPartCount; ++i) clean &= 2 * vertices[i] - faces[i] == 4;
+        Check(clean, "各パーツが球面と同じオイラー標数を持つ");
 
         // 行列は回転と平行移動だけ（法線を同じ行列で回せる）。
         bool rigid = true;
