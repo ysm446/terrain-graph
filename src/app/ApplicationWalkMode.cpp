@@ -54,6 +54,8 @@ constexpr float kEdgeMargin = 1.0f;
 constexpr float kSurfaceBelow = 1.0f, kSurfaceAbove = 2.0f;
 // カメラの軸の高さが足元を追う速さ（1 / 秒）と、離れられる量（m）。
 constexpr float kPivotResponse = 12.0f, kPivotMaxLag = 0.3f;
+// 近景の影の段の終わり（視点からの距離 m）= カメラの腕の長さ × kNearShadowPerBoom。範囲と、丸める刻み（倍率）。
+constexpr float kNearShadowPerBoom = 2.5f, kNearShadowMin = 6.0f, kNearShadowMax = 60.0f, kNearShadowStep = 1.25f;
 // --walk-forward の 1 フレームの時間（秒）。実時間に依らず、同じ所まで進む。
 constexpr float kAutoStepSeconds = 1.0f / 60.0f;
 // --walk の撮影が、歩き終えてから待つフレーム数。
@@ -171,6 +173,14 @@ void Application::RequestWalkModeAt(float x, float z) {
 
 void Application::PrepareWalkMode() {
     renderer::Camera& camera = m_renderer.GetCamera();
+    // 人形の影を細かく写すための近景の影の段。カメラの腕の長さ（望みの値。地形に当たって縮めた値ではない）から
+    // 決め、段階的に丸める（腕の長さを変えるたびに影の細かさが連続に変わると、影がちらつく）。
+    if (m_walk.active) {
+        const float wanted = std::clamp(m_walk.boom * kNearShadowPerBoom, kNearShadowMin, kNearShadowMax);
+        m_renderer.SetNearShadowCascade(std::pow(kNearShadowStep, std::ceil(std::log(wanted) / std::log(kNearShadowStep))));
+    } else {
+        m_renderer.SetNearShadowCascade(0.0f);
+    }
     if (m_options.walk && !m_walk.optionApplied) {
         m_walk.optionApplied = true;
         RequestWalkMode(true);

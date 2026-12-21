@@ -415,6 +415,11 @@ void PreviewRenderer::Shutdown(rhi::Device& device) {
     for (bool& pending : m_meterPending) pending = false;
 }
 
+uint32_t PreviewRenderer::ShadowCascadeSlots() const {
+    const uint32_t count = uint32_t(std::clamp(m_shadowCascadeCount, 1, int(kShadowCascadeCount)));
+    return m_nearShadowCascadeEnd > 0.0f && count >= 2 ? std::min(count + 1, kShadowCascadeCount) : count;
+}
+
 void PreviewRenderer::ProcessPendingWork(rhi::Device& device,
                                         rhi::PipelineCache& pipelineCache, const AtmosphereSettings* cloudOverride) {
     // UIで切り替えた資源の作り直しはフレームの外へ集める。
@@ -432,7 +437,7 @@ void PreviewRenderer::ProcessPendingWork(rhi::Device& device,
     }
     for (uint32_t i = 0; i < kShadowCascadeCount; ++i) {
         auto& texture = m_shadowCascades[i];
-        if (m_shadowEnabled && m_cascadedShadows && i < uint32_t(m_shadowCascadeCount)) {
+        if (m_shadowEnabled && m_cascadedShadows && i < ShadowCascadeSlots()) {
             if (!texture.IsValid() && !CreateShadowTexture(device, texture, L"ShadowCascade", m_shadowResolutionApplied)) {
                 m_cascadedShadows = false;
                 TG_LOG_WARN(ui::Tr("CSMのテクスチャを確保できません。従来の影へ戻します", "Could not allocate the CSM textures. Falling back to the legacy shadow"));
@@ -964,7 +969,8 @@ void PreviewRenderer::Render(rhi::Device& device, rhi::PipelineCache& pipelineCa
     constants.shadowBias = kShadowBias;
     std::fill_n(constants.cascadeShadowIndices, kShadowCascadeCount, kNoShadowIndex);
     uint32_t activeCascadeCount = 0;
-    const uint32_t requestedCascadeCount = uint32_t(std::clamp(m_shadowCascadeCount,1,int(kShadowCascadeCount)));
+    const uint32_t userCascadeCount = uint32_t(std::clamp(m_shadowCascadeCount,1,int(kShadowCascadeCount)));
+    const uint32_t requestedCascadeCount = ShadowCascadeSlots();
     while (activeCascadeCount < requestedCascadeCount && m_shadowCascades[activeCascadeCount].IsValid())
         ++activeCascadeCount;
     // UIで増やした直後は、次のフレームで資源が揃うまで既存の枚数で描く。
@@ -1033,9 +1039,13 @@ void PreviewRenderer::Render(rhi::Device& device, rhi::PipelineCache& pipelineCa
             return target.SrvIndex();
         };
         if (useCascades) {
+            // 近景の段（歩行モード）。足した段のテクスチャが揃うまでは、今までどおりに割る。
+            const bool nearAdded = activeCascadeCount > userCascadeCount;
+            const bool nearCascade = m_nearShadowCascadeEnd > 0.0f && userCascadeCount >= 2 &&
+                                     (nearAdded || activeCascadeCount == kShadowCascadeCount);
             const auto cascades = BuildShadowCascades(m_camera, light.Direction(),
                 BoundingRadius(), float(m_width) / float(std::max(m_height, 1u)), shadowResolution, activeCascadeCount,
-                m_shadowSplitLambda);
+                m_shadowSplitLambda, nearCascade ? m_nearShadowCascadeEnd : 0.0f, nearAdded);
             constants.shadowCascadeCount = activeCascadeCount;
             constants.cascadeBlend = kShadowCascadeBlend;
             constants.cascadeNear = cascades.nearDistance;

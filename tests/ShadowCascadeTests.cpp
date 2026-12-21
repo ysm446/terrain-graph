@@ -28,6 +28,30 @@ void RunShadowCascadeTests() {
                      "分割の偏りを変えても最後の段は同じ奥まで覆う");
         tests::Check(log.biases[0] < old.biases[0], "1 段目が短いほど 1 画素が小さい（深度バイアスも小さい）");
     }
+    {
+        // 近景の段（歩行モード）。段を足すと、残りの段は足す前と同じ区切りのまま後ろへ並ぶ。
+        const XMFLOAT3 light{0.4f, 0.8f, 0.3f};
+        const auto base = renderer::BuildShadowCascades(camera, light, 25, 1.5f, 2048, 3, 0.97f);
+        const auto added = renderer::BuildShadowCascades(camera, light, 25, 1.5f, 2048, 4, 0.97f, base.splits[0] * 0.25f, true);
+        tests::Check(std::abs(added.splits[0] - base.splits[0] * 0.25f) < 1e-4f, "近景の段は指定した距離で終わる");
+        tests::Check(added.splits[1] == base.splits[0] && added.splits[2] == base.splits[1] && added.splits[3] == base.splits[2],
+                     "近景の段を足しても、残りの段の区切りは変わらない");
+        tests::Check(added.biases[0] < base.biases[0] * 0.5f, "近景の段は 1 画素が小さい");
+        // 段を足せないとき（上限）は、1 段目の終わりを縮めるだけ。伸ばしはしない。
+        const auto full = renderer::BuildShadowCascades(camera, light, 25, 1.5f, 2048, 4, 0.97f);
+        const auto shortened = renderer::BuildShadowCascades(camera, light, 25, 1.5f, 2048, 4, 0.97f, full.splits[0] * 0.5f, false);
+        const auto longer = renderer::BuildShadowCascades(camera, light, 25, 1.5f, 2048, 4, 0.97f, full.splits[0] * 4.0f, false);
+        tests::Check(std::abs(shortened.splits[0] - full.splits[0] * 0.5f) < 1e-4f && shortened.splits[1] == full.splits[1] &&
+                         shortened.splits[3] == full.splits[3], "上限では 1 段目の終わりだけを縮める");
+        tests::Check(longer.splits[0] == full.splits[0], "1 段目を伸ばしはしない");
+        // 遠すぎる指定は、次の段の半分で止める。
+        const auto far = renderer::BuildShadowCascades(camera, light, 25, 1.5f, 2048, 4, 0.97f, 1.0e6f, true);
+        tests::Check(std::abs(far.splits[0] - far.splits[1] * 0.5f) < 1e-4f, "近景の段は次の段の半分より先へ伸びない");
+        // 1 枚方式（1 段）には効かない。
+        const auto single = renderer::BuildShadowCascades(camera, light, 25, 1.5f, 2048, 1, 0.97f);
+        const auto singleNear = renderer::BuildShadowCascades(camera, light, 25, 1.5f, 2048, 1, 0.97f, 1.0f, false);
+        tests::Check(std::memcmp(&single.matrices[0], &singleNear.matrices[0], sizeof(XMFLOAT4X4)) == 0, "1 段のときは近景の段を作らない");
+    }
     for (const uint32_t count : {2u,3u,4u})
     for (const float aspect : {0.5f, 2.0f})
         for (const XMFLOAT3 light :

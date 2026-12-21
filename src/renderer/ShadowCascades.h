@@ -29,5 +29,11 @@ inline constexpr float kDefaultShadowSplitLambda = 0.97f;
 ShadowCascadeData BuildShadowCascades(const Camera& camera, const DirectX::XMFLOAT3& lightDirection,
                                       float sceneRadius, float aspect, uint32_t resolution,
                                       uint32_t count = kShadowCascadeCount,
-                                      float splitLambda = kDefaultShadowSplitLambda);
+                                      float splitLambda = kDefaultShadowSplitLambda,
+                                      float nearCascadeEnd = 0.0f, bool nearCascadeAdded = false);
+// nearCascadeEnd（視点からの距離 m。0 なら無し）は、近景だけを細かく写す 1 段目の終わり（歩行モードの人形の影）。
+// - nearCascadeAdded が真: count のうち 1 段目をこの近景の段にし、残りの count - 1 段を今までどおりに割る
+//   （近景の段を足しても、中景・遠景の段は変わらない）。
+// - 偽: 段は足さず、1 段目の終わりだけをここまで縮める（段の数が上限のとき）。
+// count が 1（シーン全体を 1 枚で覆う方式）のときは効かない。
 }  // namespace tg::renderer

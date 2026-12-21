@@ -6,7 +6,8 @@
 namespace tg::renderer {
 ShadowCascadeData BuildShadowCascades(const Camera& camera, const DirectX::XMFLOAT3& lightDirection,
                                       float sceneRadius, float aspect, uint32_t resolution,
-                                      uint32_t count, float splitLambda) {
+                                      uint32_t count, float splitLambda, float nearCascadeEnd,
+                                      bool nearCascadeAdded) {
     using namespace DirectX;
     ShadowCascadeData result{};
     count = std::clamp(count, 1u, kShadowCascadeCount);
@@ -20,12 +21,23 @@ ShadowCascadeData BuildShadowCascades(const Camera& camera, const DirectX::XMFLO
     result.nearDistance = nearDistance;
     // 均等割りと対数割りを splitLambda で混ぜる（practical split）。対数寄りほど近景の段が短くなり細かい。
     const float lambda = std::clamp(std::isfinite(splitLambda) ? splitLambda : kDefaultShadowSplitLambda, 0.0f, 1.0f);
-    for (uint32_t i = 0; i < count; ++i) {
-        const float t = float(i + 1) / float(count);
-        result.splits[i] = std::lerp(std::lerp(nearDistance, farDistance, t),
-                                     nearDistance * std::pow(farDistance / nearDistance, t), lambda);
+    // 近景の段を足すときは、残りの段を今までどおりに割って後ろへ並べる。
+    const bool nearCascade = nearCascadeEnd > 0.0f && count >= 2;
+    const uint32_t first = nearCascade && nearCascadeAdded ? 1u : 0u;
+    const uint32_t baseCount = count - first;
+    for (uint32_t i = 0; i < baseCount; ++i) {
+        const float t = float(i + 1) / float(baseCount);
+        result.splits[first + i] = std::lerp(std::lerp(nearDistance, farDistance, t),
+                                             nearDistance * std::pow(farDistance / nearDistance, t), lambda);
     }
     result.splits[count-1] = farDistance;
+    if (nearCascade) {
+        // 近景の段は、次の段の半分より手前で終える（視点が遠いときに、次の段を潰さない）。
+        const float end = std::clamp(nearCascadeEnd, nearDistance + 0.01f,
+                                     std::max(result.splits[1] * 0.5f, nearDistance + 0.02f));
+        // 足したときは 1 段目がそのまま近景の段。足さないときは、今の 1 段目の終わりを縮めるだけ（伸ばさない）。
+        result.splits[0] = first == 1 ? end : std::min(result.splits[0], end);
+    }
     const auto direction = XMVector3Normalize(XMLoadFloat3(&lightDirection));
     const auto up = std::abs(XMVectorGetY(direction)) > 0.99f ? XMVectorSet(0, 0, 1, 0)
                                                               : XMVectorSet(0, 1, 0, 0);

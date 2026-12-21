@@ -396,6 +396,11 @@ public:
     bool& ShadowEnabled() { return m_shadowEnabled; }
     bool& CascadedShadows() { return m_cascadedShadows; }
     int& ShadowCascadeCount() { return m_shadowCascadeCount; }
+    // 近景だけを細かく写す影の段（歩行モードの人形の影）。視点からこの距離（m）までを 1 段目にする。0 で無し。
+    // カスケード数の設定はそのままで、空きがあれば段を 1 つ足し、上限（4 段）なら 1 段目の終わりを縮める。
+    // カスケードシャドウを使っていて、カスケード数が 2 以上のときだけ効く。
+    void SetNearShadowCascade(float endDistance) { m_nearShadowCascadeEnd = std::max(endDistance, 0.0f); }
+    float NearShadowCascade() const { return m_nearShadowCascadeEnd; }
     float& ShadowSplitLambda() { return m_shadowSplitLambda; }
     // 影のテクスチャの一辺。変えるとフレームの外で作り直す（ProcessPendingWork）。
     int& ShadowResolution() { return m_shadowResolution; }
@@ -567,6 +572,9 @@ private:
     bool m_cascadedShadows = kPreviewDefaults.cascadedShadows;
     int m_shadowCascadeCount = kPreviewDefaults.shadowCascadeCount;
     float m_shadowSplitLambda = kPreviewDefaults.shadowSplitLambda;
+    float m_nearShadowCascadeEnd = 0.0f;
+    // 影の段の数（設定の数に、近景の段を足したもの）。
+    uint32_t ShadowCascadeSlots() const;
     int m_shadowResolution = kPreviewDefaults.shadowResolution;
     bool m_nearMaterial = kPreviewDefaults.nearMaterial;
     float m_nearFadeStart = kPreviewDefaults.nearFadeStart;
