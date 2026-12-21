@@ -242,6 +242,8 @@ void Application::PrepareWalkMode() {
         m_walk.boomCurrent = m_walk.boom;
         m_walk.pivotY = m_walk.controller.Y();
         m_walk.autoFrames = m_options.walkForwardFrames;
+        m_walk.gamepad = {};
+        m_walk.showPadControls = false;
         m_walk.captured = false;
         m_walk.framesActive = 0;
         // 向きはそのまま、仰角だけ人形を追う高さへ直す（真上から見ていた視点のまま入ると、頭しか見えない）。
@@ -271,6 +273,16 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
     const bool focused = m_window.IsForeground() && !io.WantTextInput &&
                          !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
 
+    // 自動撮影の移動には接続中のコントローラーを混ぜない。
+    const float padDt = std::clamp(io.DeltaTime, 0.0f, 0.1f);
+    WalkPadInput pad;
+    if (focused && m_walk.autoFrames == 0 && !m_walk.frozen) {
+        pad = m_walk.gamepad.Poll(io.DeltaTime, XInputGetState);
+        if (pad.exit) RequestWalkMode(false);
+    } else {
+        m_walk.gamepad = {};
+    }
+
     // --- 見回す。カーソルを隠し、ビューポートの中央へ戻し続ける（画面の端で止まらないように） ---
     float lookX = 0.0f, lookY = 0.0f;
     if (focused) {
@@ -297,10 +309,11 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
     renderer::CameraState state = camera.State();
     const auto& settings = m_settings.Character();
     const float sensitivity = kLookRadiansPerPixel * settings.sensitivity;
-    state.yaw = std::remainder(state.yaw - lookX * sensitivity, kTwoPi);
-    state.pitch = std::clamp(state.pitch + lookY * sensitivity, kMinPitch, kMaxPitch);
-    if (focused && io.MouseWheel != 0.0f) {
-        m_walk.boom = std::clamp(m_walk.boom * std::pow(1.1f, -io.MouseWheel), kMinBoom, kMaxBoom);
+    state.yaw = std::remainder(state.yaw - lookX * sensitivity + pad.yaw * padDt, kTwoPi);
+    state.pitch = std::clamp(state.pitch + lookY * sensitivity + pad.pitch * padDt, kMinPitch, kMaxPitch);
+    const float zoom = io.MouseWheel + pad.zoom * padDt;
+    if (focused && zoom != 0.0f) {
+        m_walk.boom = std::clamp(m_walk.boom * std::pow(1.1f, -zoom), kMinBoom, kMaxBoom);
     }
 
     // --- 動く。前はカメラの向いている方（水平）、右はその右 ---
@@ -327,11 +340,24 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
         if (ImGui::IsKeyDown(ImGuiKey_S)) forward -= 1.0f;
         if (ImGui::IsKeyDown(ImGuiKey_D)) right += 1.0f;
         if (ImGui::IsKeyDown(ImGuiKey_A)) right -= 1.0f;
+        const bool keyboardMove = forward != 0.0f || right != 0.0f;
+        if (!keyboardMove) {
+            forward = pad.forward;
+            right = pad.right;
+        }
+        if (!m_walk.gamepad.Connected() || keyboardMove || lookX != 0.0f || lookY != 0.0f || io.MouseWheel != 0.0f) {
+            m_walk.showPadControls = false;
+        } else if (pad.Active()) {
+            m_walk.showPadControls = true;
+        }
         input.moveX = forwardX * forward + rightX * right;
         input.moveZ = forwardZ * forward + rightZ * right;
-        input.gait = ImGui::IsKeyDown(ImGuiKey_Space) ? character::Gait::FastTravel
-                     : io.KeyShift ? character::Gait::Run
-                                   : character::Gait::Walk;
+        if (ImGui::IsKeyDown(ImGuiKey_Space) || (!keyboardMove && pad.fast)) {
+            input.gait = character::Gait::FastTravel;
+        } else if (io.KeyShift || (!keyboardMove && pad.run > 0.0f)) {
+            input.gait = character::Gait::Run;
+            if (!io.KeyShift) input.runSpeed = std::lerp(settings.walkSpeed, settings.runSpeed, pad.run);
+        }
     }
     const character::GroundHeight ground = [this](float x, float z) { return WalkGroundHeight(x, z); };
     const float half = std::max(m_renderer.PlaneSize() * 0.5f - kEdgeMargin, 0.0f);
@@ -386,18 +412,21 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
     // --- 操作の案内（下の中央） ---
     {
         char text[256] = {};
-        std::snprintf(text, sizeof(text),
-                      ui::Tr("歩行モード  %.1f m/s  傾斜 %+.0f°   WASD: 歩く / Shift: 走る / Space: 高速移動 / マウス: 見回す / ホイール: カメラの距離 / Esc: 終了",
-                             "Walk mode  %.1f m/s  slope %+.0f°   WASD: walk / Shift: run / Space: fast travel / Mouse: look / Wheel: camera distance / Esc: exit"),
-                      controller.Speed(), std::atan(controller.Grade()) * (360.0f / kTwoPi));
+        const char* controls = m_walk.showPadControls
+            ? ui::Tr("左スティック: 移動 / RT: 走る / RB: 高速移動 / 右スティック: 見回す / 十字キー上下: 距離 / B: 終了",
+                     "Left stick: move / RT: run / RB: fast travel / Right stick: look / D-pad up/down: zoom / B: exit")
+            : ui::Tr("WASD: 歩く / Shift: 走る / Space: 高速移動 / マウス: 見回す / ホイール: カメラの距離 / Esc: 終了",
+                     "WASD: walk / Shift: run / Space: fast travel / Mouse: look / Wheel: camera distance / Esc: exit");
+        std::snprintf(text, sizeof(text), ui::Tr("歩行モード  %.1f m/s  傾斜 %+.0f°   %s", "Walk mode  %.1f m/s  slope %+.0f°   %s"),
+                      controller.Speed(), std::atan(controller.Grade()) * (360.0f / kTwoPi), controls);
         const ImVec2 size = ImGui::CalcTextSize(text);
-        const float pad = ui::Scaled(6.0f);
-        const ImVec2 min((viewportMin.x + viewportMax.x - size.x) * 0.5f - pad,
-                         viewportMax.y - size.y - pad * 2.0f - ui::Scaled(16.0f));
-        const ImVec2 max(min.x + size.x + pad * 2.0f, min.y + size.y + pad * 2.0f);
+        const float padding = ui::Scaled(6.0f);
+        const ImVec2 min((viewportMin.x + viewportMax.x - size.x) * 0.5f - padding,
+                         viewportMax.y - size.y - padding * 2.0f - ui::Scaled(16.0f));
+        const ImVec2 max(min.x + size.x + padding * 2.0f, min.y + size.y + padding * 2.0f);
         ImDrawList* drawList = ImGui::GetWindowDrawList();
         drawList->AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_PopupBg), ImGui::GetStyle().FrameRounding);
-        drawList->AddText(ImVec2(min.x + pad, min.y + pad), ImGui::GetColorU32(ImGuiCol_Text), text);
+        drawList->AddText(ImVec2(min.x + padding, min.y + padding), ImGui::GetColorU32(ImGuiCol_Text), text);
     }
     return true;
 }

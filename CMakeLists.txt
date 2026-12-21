@@ -120,6 +120,7 @@ set(tg_sources
     src/character/Mannequin.h
     src/character/WalkController.cpp
     src/character/WalkController.h
+    src/app/WalkGamepad.h
     src/character/WalkSurface.cpp
     src/character/WalkSurface.h
     src/app/ApplicationWalkMode.cpp
@@ -294,6 +295,7 @@ target_link_libraries(terrain_graph PRIVATE
     d3d12
     dxgi
     dxguid
+    xinput9_1_0
     shell32
     # IFileDialog（ファイル選択ダイアログ）に必要。
     ole32

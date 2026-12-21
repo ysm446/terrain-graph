@@ -3,6 +3,7 @@
 #endif
 // 歩行モードの人形（関節とパーツの行列）と移動（速さ・向き・地形への吸着）を確かめる。
 
+#include "app/WalkGamepad.h"
 #include "character/Locomotion.h"
 #include "character/Mannequin.h"
 #include "character/WalkController.h"
@@ -104,6 +105,49 @@ void RunWalkModeTests() {
         const float before = walker.X();
         walker.Update(5.0f, WalkInput{-1.0f, 0.0f, Gait::FastTravel}, slope, 50.0f);
         Check(before - walker.X() < kFastTravelSpeed * 0.11f, "長く止まったフレームの後でも跳ばない");
+    }
+
+    Section("歩行モード: Xbox コントローラー");
+    {
+        tg::WalkGamepad gamepad;
+        XINPUT_GAMEPAD raw{};
+        bool connected = false;
+        int reads = 0;
+        const auto read = [&](DWORD slot, XINPUT_STATE* state) -> DWORD {
+            ++reads;
+            if (!connected || slot != 2) return ERROR_DEVICE_NOT_CONNECTED;
+            state->Gamepad = raw;
+            return ERROR_SUCCESS;
+        };
+        const float dt = 1.0f / 60.0f;
+        gamepad.Poll(dt, read);
+        const int initialReads = reads;
+        Check(!gamepad.Poll(dt, read).Active() && reads == initialReads, "未接続時は毎フレーム探索しない");
+        connected = true;
+        raw.sThumbLX = XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE;
+        raw.sThumbRY = -XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE;
+        raw.bRightTrigger = XINPUT_GAMEPAD_TRIGGER_THRESHOLD;
+        raw.wButtons = XINPUT_GAMEPAD_B;
+        Check(!gamepad.Poll(1.0f, read).Active() && gamepad.Connected(), "途中接続時の B 長押しとデッドゾーン内の入力を無視する");
+        raw = {};
+        raw.sThumbLY = (32767 + XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE) / 2;
+        const auto half = gamepad.Poll(dt, read);
+        WalkController walker;
+        for (int i = 0; i < 60; ++i) walker.Update(dt, {half.right, half.forward}, {}, 100.0f);
+        Check(Near(walker.Speed(), kWalkSpeed * 0.5f, 0.001f), "左スティックの有効範囲の半分で歩行速度も半分になる");
+        raw.sThumbLX = -32768;
+        raw.sThumbLY = 32767;
+        raw.sThumbRX = raw.sThumbRY = 32767;
+        raw.bRightTrigger = 255;
+        raw.wButtons = XINPUT_GAMEPAD_RIGHT_SHOULDER | XINPUT_GAMEPAD_DPAD_UP | XINPUT_GAMEPAD_B;
+        const auto diagonal = gamepad.Poll(dt, read);
+        Check(Near(std::hypot(diagonal.right, diagonal.forward), 1.0f, 1e-5f) && diagonal.right < 0 && diagonal.forward > 0,
+              "左上へ倒し切っても移動量は 1");
+        Check(diagonal.yaw < 0 && diagonal.pitch < 0 && diagonal.zoom > 0, "右スティックの右上で右上を向き、十字キー上で寄る");
+        Check(diagonal.run == 1 && diagonal.fast && diagonal.exit && !gamepad.Poll(dt, read).exit,
+              "RT と RB を読み、B は押した瞬間にだけ終了する");
+        connected = false;
+        Check(!gamepad.Poll(dt, read).Active() && !gamepad.Connected(), "切断したフレームで移動・視点・ボタンの入力が消える");
     }
 
     Section("歩行モード: 操作への応答");

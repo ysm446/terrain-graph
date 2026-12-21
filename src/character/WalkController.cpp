@@ -59,7 +59,7 @@ void WalkController::Update(float deltaSeconds, const WalkInput& input, const Gr
     m_grade = 0.0f;
     if (length > 1.0e-4f) {
         const float directionX = input.moveX / length, directionZ = input.moveZ / length;
-        float speed = TargetSpeed(input);
+        float speed = TargetSpeed(input) * std::min(length, 1.0f);
         if (ground) {
             const float half = kGradeSpan * 0.5f;
             m_grade = (ground(m_x + directionX * half, m_z + directionZ * half) -

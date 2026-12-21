@@ -13,6 +13,7 @@
 #include "core/Window.h"
 #include "graph/NodeGraph.h"
 #include "app/UndoHistory.h"
+#include "app/WalkGamepad.h"
 #include "app/RemoteServer.h"
 #include "io/AppSettings.h"
 #include "io/MaterialExport.h"
@@ -310,6 +311,8 @@ private:
         bool enterRequested = false;
         bool exitRequested = false;
         character::WalkController controller;
+        WalkGamepad gamepad;
+        bool showPadControls = false;
         // 歩容（足の置き場所と脚の IK から姿勢を組む）。
         character::Locomotion locomotion;
         // 合成のハイトの写し（合成の解像度そのまま）。評価器が持つ 512² の写しは、足元には粗い。

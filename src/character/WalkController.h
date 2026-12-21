@@ -29,7 +29,7 @@ enum class Gait { Walk, Run, FastTravel };
 float SlopeSpeedFactor(float grade);
 
 struct WalkInput {
-    // 進みたい向き（ワールドの XZ）。長さ 0 なら止まる。長さは 1 に正規化して使う。
+    // 進みたい向き（ワールドの XZ）。長さは速度の割合。斜め入力など 1 を超えたら 1 に丸める。
     float moveX = 0.0f, moveZ = 0.0f;
     Gait gait = Gait::Walk;
     float walkSpeed = kWalkSpeed, runSpeed = kRunSpeed;
