@@ -55,9 +55,9 @@ constexpr float kLatestLiftPhase = 0.85f;
 // 接地した爪先が股関節から離れられる水平距離（m）。超えたら引きずる（高速移動、急な向き変え）。
 constexpr float kMaxStanceReach = 0.72f;
 // 遊脚の高さ（m）。登り段差があればその分も足す。
-constexpr float kWalkClearance = 0.035f, kRunClearance = 0.21f, kStepClearance = 0.24f;
-// 遊脚の中ほどで踵を引き上げる量（rad）。歩きは離地後に素早く足首を起こし、走りは踵を尻の近くまで畳む。
-constexpr float kWalkTuck = 0.10f, kRunTuck = 0.9f;
+constexpr float kWalkClearance = 0.042f, kRunClearance = 0.21f, kStepClearance = 0.24f;
+// 遊脚の中ほどで踵を引き上げる量（rad）。歩きは滑らかに足首を起こし、走りは踵を尻の近くまで畳む。
+constexpr float kWalkTuck = 0.14f, kRunTuck = 0.9f;
 // 踵からの着地（歩き）。着地のとき爪先を上げておく量（rad）と、足の裏が着くまでの速さ（1 / 秒）。
 // 走りは足の裏の全体で着く。登りでは小さく、下りでは大きくなる。
 constexpr float kHeelStrike = 0.24f, kStrikeResponse = 12.0f;
@@ -95,22 +95,19 @@ constexpr float kLeanBase = 0.02f, kLeanPerSpeed = 0.035f, kLeanUphill = 0.5f, k
 constexpr float kMinLean = -0.15f, kMaxLean = 0.45f, kLeanResponse = 6.0f, kHeadLevel = 0.6f;
 
 // --- 跳躍 ---
-// 上昇 / 下降の度合いを測る速さ（m/s）。これ以上の速さでは、脚を伸ばしきった姿勢のまま。
+// 上昇 / 下降の度合いを測る速さ（m/s）。
 constexpr float kAirRiseSpeed = 3.0f;
-// 頂点の近くで足を引き上げる量（m）と、それが出きる地面からの高さ（m）。
-constexpr float kAirTuck = 0.20f, kAirTuckHeight = 0.25f;
-// 上昇中に爪先を伸ばす量（m / rad）と、下降中の爪先の下がり（rad）。
-constexpr float kAirReach = 0.17f, kAirPoint = 0.7f, kAirFallPoint = 0.15f;
-// 助走つきで跳んだとき、前の足と後ろの足を前後に開く量（m）。
-constexpr float kAirLeadAhead = 0.26f, kAirTrailBehind = 0.30f;
+// 頂点の近くで足を引き上げる動きが出きる地面からの高さ（m）。
+constexpr float kAirTuckHeight = 0.25f;
 // 空中の足が望みの位置（体から見た位置）へ寄る速さ（1 / 秒）。
 constexpr float kAirFootResponse = 16.0f;
 // 空中の骨盤の高さ（原点から。m）と、頂点で縮める量。
-constexpr float kAirHipHeight = 0.93f, kAirHipTuck = 0.05f;
-// 着地で腰を沈める量（落ちてきた速さ 1 m/s あたりの m）、その上限、戻る速さ（1 / 秒）。
-constexpr float kLandingCrouch = 0.045f, kMaxLandingCrouch = 0.30f, kLandingRecovery = 5.0f;
-// 空中の腕。上腕の前への角度（下降 / 上昇。rad）、横への開き、肘の曲げ。
-constexpr float kAirArmFall = 0.15f, kAirArmRise = 1.05f, kAirArmSpread = 0.42f, kAirElbow = 0.75f;
+constexpr float kAirHipHeight = 0.935f, kAirHipTuck = 0.03f;
+// 着地で腰を沈める量（落ちてきた速さ 1 m/s あたりの m。停止 / 走り）、その上限、戻る速さ（停止 / 移動。1 / 秒）。
+constexpr float kStandLandingCrouch = 0.044f, kRunLandingCrouch = 0.036f;
+constexpr float kMaxLandingCrouch = 0.26f, kStandLandingRecovery = 8.5f, kMoveLandingRecovery = 12.0f;
+// 空中の腕の横への開き（rad）。
+constexpr float kAirArmSpread = 0.34f;
 
 float Saturate(float value) { return std::clamp(value, 0.0f, 1.0f); }
 float Lerp(float a, float b, float t) { return a + (b - a) * t; }
@@ -211,35 +208,25 @@ Pose Locomotion::Update(float deltaSeconds, const BodyState& body, const GroundH
     }
     m_groundY = groundY;
     const float airRise = body.airborne ? std::clamp(body.velocityY / kAirRiseSpeed, -1.0f, 1.0f) : 0.0f;
-    m_air = Lerp(m_air, body.airborne ? 1.0f : 0.0f, 1.0f - std::exp(-12.0f * dt));
-    m_airRise = Lerp(m_airRise, airRise, 1.0f - std::exp(-10.0f * dt));
+    // 着地したら空中の腕を素早く歩行・走行の腕振りへ戻し、前のめりの残りを作らない。
+    const float airRate = body.airborne ? 14.0f : 24.0f;
+    m_air = Lerp(m_air, body.airborne ? 1.0f : 0.0f, 1.0f - std::exp(-airRate * dt));
+    m_airRise = Lerp(m_airRise, airRise, 1.0f - std::exp(-12.0f * dt));
     if (body.airborne) {
         m_fallSpeed = std::max(0.0f, -body.velocityY);
         m_landing = 0.0f;
     } else {
-        m_landing *= std::exp(-kLandingRecovery * dt);
-    }
-    if (touchdown) {
-        // 着地。両足をその場の地面へ下ろし、落ちてきた速さのぶん腰を沈める。前の足が着いたばかりの位相から
-        // 歩容を続ける（走りでは後ろの足がそのまま次の 1 歩へ出る。両足が同時に離れない）。
-        for (Foot& foot : m_feet) {
-            foot.stance = true;
-            foot.tip.y = ground(foot.tip.x, foot.tip.z) + kTipHeight;
-            foot.strike = 0.0f;
-        }
-        const float gap = (m_feet[0].tip.x - m_feet[1].tip.x) * dx + (m_feet[0].tip.z - m_feet[1].tip.z) * dz;
-        m_phase = gap >= 0.0f ? 0.0f : 0.5f;
-        m_moving = moving;
-        m_landing = std::min(kLandingCrouch * m_fallSpeed, kMaxLandingCrouch);
+        const float recovery = Lerp(kStandLandingRecovery, kMoveLandingRecovery, Saturate(speed / kWalkSpeed));
+        m_landing *= std::exp(-recovery * dt);
     }
 
     // --- 歩幅・歩調・接地の割合 ---
-    float cycle = kSettleCycle, duty = kWalkDuty, travel = 0.0f, grade = 0.0f;
+    float cycle = kSettleCycle, duty = kWalkDuty, travel = 0.0f, stride = 0.0f, grade = 0.0f;
     if (moving) {
         grade = (ground(body.x + dx * 0.4f, body.z + dz * 0.4f) - ground(body.x - dx * 0.4f, body.z - dz * 0.4f)) / 0.8f;
         const float wanted = (kStrideBase + kStridePerSpeed * gaitSpeed) / (1.0f + kStrideSlope * std::abs(grade));
         cycle = Lerp(std::clamp(wanted / gaitSpeed, kMinCycle, kMaxCycle), kSprintCycle, sprint);
-        const float stride = gaitSpeed * cycle;
+        stride = gaitSpeed * cycle;
         // 速歩から走りに移る前に接地時間を縮め、踏み込む側の膝に余裕を残す。
         const float stanceTravel = Lerp(kWalkStanceTravel, kRunStanceTravel, Smoothstep(kWalkSpeed, kRunFullSpeed, gaitSpeed));
         duty = std::min(Lerp(kWalkDuty, kRunDuty, run), stanceTravel / stride);
@@ -263,11 +250,57 @@ Pose Locomotion::Update(float deltaSeconds, const BodyState& body, const GroundH
     const float center = Lerp(kRestTipAhead, Lerp(walkCenter, kRunStanceCenter, run), Saturate(travel / 0.6f));
     // 急旋回では小股で早く踏み替える。体と速度の向きが違う間は前進成分だけを歩幅に使う。
     const float pivot = Smoothstep(0.12f, 0.9f, std::abs(m_turn));
-    const float strideScale = Saturate(dx * fx + dz * fz) * (1.0f - 0.55f * pivot);
+    const float forwardAlign = Saturate(dx * fx + dz * fz);
+    const float strideScale = forwardAlign * (1.0f - 0.55f * pivot);
     const float ahead = Lerp(kRestTipAhead, travel * 0.5f + center, strideScale);
     const float halfWidth = Lerp(kHipHalfWidth, Lerp(0.064f, kRunHipHalfWidth, run), effort) +
                             0.035f * std::max(descent, traverse) + 0.045f * pivot * stepping;
     cycle = Lerp(cycle, std::min(cycle, 0.52f), pivot);
+
+    // 踵からの着地の深さ。歩きだけ。登りでは足の裏の前から、下りでは踵から深く着く。
+    const float strikeAmount = moving ? kHeelStrike * (1.0f - run) * Saturate(speed / 0.8f) * std::clamp(1.0f - 2.5f * grade, 0.0f, 1.3f) : 0.0f;
+
+    if (touchdown) {
+        // 着地。移動中は前の足だけを接地させ、後ろの足は空中の位置のまま次の遊脚へつなぐ
+        // （両足を地面へ揃えて落とすと、後ろ足が瞬間移動し、直後の歩行・走行の歩幅と位相が崩れる）。
+        if (speed > 0.25f) {
+            const int lead = m_airLead, trail = 1 - lead;
+            m_phase = lead == 0 ? 0.0f : 0.5f;
+            Foot& leadFoot = m_feet[lead];
+            leadFoot.stance = true;
+            leadFoot.tip.y = ground(leadFoot.tip.x, leadFoot.tip.z) + kTipHeight;
+            leadFoot.strike = strikeAmount;
+
+            Foot& trailFoot = m_feet[trail];
+            const float trailSide = trail == 0 ? 1.0f : -1.0f;
+            const float ox = trailFoot.tip.x - body.x, oz = trailFoot.tip.z - body.z;
+            trailFoot.stance = false;
+            trailFoot.targetX = trailSide * halfWidth;
+            trailFoot.targetZ = ahead;
+            trailFoot.swingSpeed = gaitSpeed;
+            trailFoot.liftRelX = trailSide * std::clamp(trailSide * (ox * lx + oz * lz), kFootMargin, kMaxFootSide);
+            trailFoot.liftRelZ = ox * fx + oz * fz;
+            trailFoot.liftY = std::max(trailFoot.tip.y, ground(trailFoot.tip.x, trailFoot.tip.z) + kTipHeight);
+            trailFoot.liftYaw = std::remainder(trailFoot.yaw - body.heading, kTwoPi);
+            trailFoot.liftPitch = trailFoot.pitch;
+            trailFoot.liftRoll = trailFoot.roll;
+            trailFoot.liftPhase = 0.5f;
+            const float rawTravel = std::min(gaitSpeed * cycle * 0.5f, 2.4f) * strideScale;
+            trailFoot.liftTravel = rawTravel * 0.25f;
+            trailFoot.landTravel = rawTravel * Lerp(0.35f, 0.82f, run);
+        } else {
+            for (Foot& foot : m_feet) {
+                foot.stance = true;
+                foot.tip.y = ground(foot.tip.x, foot.tip.z) + kTipHeight;
+                foot.strike = 0.0f;
+            }
+            const float gap = (m_feet[0].tip.x - m_feet[1].tip.x) * dx + (m_feet[0].tip.z - m_feet[1].tip.z) * dz;
+            m_phase = gap >= 0.0f ? 0.0f : 0.5f;
+        }
+        m_moving = moving;
+        const float crouchScale = Lerp(kStandLandingCrouch, kRunLandingCrouch, Saturate(speed / kRunSpeed));
+        m_landing = std::min(crouchScale * m_fallSpeed, kMaxLandingCrouch);
+    }
 
     // --- 位相。動いているか、どちらかの足が宙にある間だけ進める ---
     const bool anySwing = !m_feet[0].stance || !m_feet[1].stance;
@@ -293,12 +326,9 @@ Pose Locomotion::Update(float deltaSeconds, const BodyState& body, const GroundH
                 break;
             }
         }
-    } else {
+    } else if (!touchdown) {
         m_phase = Frac(m_phase + dt / cycle);
     }
-
-    // 踵からの着地の深さ。歩きだけ。登りでは足の裏の前から、下りでは踵から深く着く。
-    const float strikeAmount = moving ? kHeelStrike * (1.0f - run) * Saturate(speed / 0.8f) * std::clamp(1.0f - 2.5f * grade, 0.0f, 1.3f) : 0.0f;
     // 足の裏の横の傾き（足の中ほどで、左右の地面の高さの差から）。
     const auto rollAt = [&](float tipX, float tipZ, float yaw) {
         const float ax = std::sin(yaw), az = std::cos(yaw);
@@ -315,24 +345,39 @@ Pose Locomotion::Update(float deltaSeconds, const BodyState& body, const GroundH
         return body.heading + side * std::clamp(angle, -0.12f, std::min(0.26f, limit));
     };
 
-    // --- 足（空中）。体から見た位置で運ぶ。上昇中は爪先まで伸ばし、頂点で引き上げ、下降中は地面へ伸ばす ---
+    // --- 足（空中）。その場では踵を少し後ろへ畳み、移動中は前足を着地点へ伸ばして後ろ足を残す ---
     if (takeoff) {
-        const float gap = (m_feet[0].tip.x - m_feet[1].tip.x) * fx + (m_feet[0].tip.z - m_feet[1].tip.z) * fz;
-        m_airLead = gap >= 0.0f ? 0 : 1;
+        if (m_feet[0].stance != m_feet[1].stance) {
+            m_airLead = !m_feet[0].stance ? 0 : 1;
+        } else {
+            const float gap = (m_feet[0].tip.x - m_feet[1].tip.x) * fx + (m_feet[0].tip.z - m_feet[1].tip.z) * fz;
+            m_airLead = gap >= 0.0f ? 0 : 1;
+        }
     }
+    const float moveAir = Smoothstep(0.15f, 2.0f, speed) * forwardAlign;
+    const float runAir = Smoothstep(1.4f, kRunSpeed, speed) * forwardAlign;
     for (int i = 0; body.airborne && i < 2; ++i) {
         Foot& foot = m_feet[i];
         const float side = i == 0 ? 1.0f : -1.0f;
         const bool lead = i == m_airLead;
-        const float runAir = Saturate(speed / kRunSpeed) * Saturate(dx * fx + dz * fz);
         const float apex = (1.0f - std::abs(airRise)) * Saturate(body.height / kAirTuckHeight);
         const float up = std::max(airRise, 0.0f);
-        // 助走つきなら、踏み切った足を後ろへ残し、反対の膝を前へ上げる。下降中は両足を体の下へ戻す。
-        const float split = runAir * Lerp(0.35f, 1.0f, Saturate(airRise * 0.5f + 0.5f));
-        const float wantedX = side * Lerp(kHipHalfWidth, 0.075f, runAir);
-        const float wantedZ = kRestTipAhead + split * (lead ? kAirLeadAhead : -kAirTrailBehind);
-        const float wantedY = kTipHeight - kAirReach * up + kAirTuck * apex * (lead ? 1.0f + runAir : 1.0f);
-        const float wantedPitch = Lerp(kAirFallPoint, kAirPoint, up) + (lead ? 0.0f : 0.35f * split);
+        const float down = std::max(-airRise, 0.0f);
+        const float wantedX = side * Lerp(kHipHalfWidth, halfWidth, moveAir);
+        const float standZ = kRestTipAhead - 0.16f * apex - 0.06f * up;
+        const float backSpan = std::clamp(travel * 0.78f, 0.34f, 0.66f) * strideScale;
+        const float leadZ = Lerp(Lerp(kRestTipAhead, ahead, 0.68f) + 0.05f * strideScale, ahead, down);
+        const float trailZ = Lerp(ahead - backSpan, ahead - backSpan * 0.78f, down);
+        const float wantedZ = Lerp(standZ, lead ? leadZ : trailZ, moveAir);
+        const float standY = -0.14f * up + 0.12f * apex;
+        const float moveY = -(lead ? 0.08f : 0.15f) * up +
+                            (lead ? 0.19f + 0.06f * runAir : 0.14f + 0.08f * runAir) * apex +
+                            (lead ? 0.0f : (0.06f + 0.08f * runAir) * down);
+        const float wantedY = kTipHeight + Lerp(standY, moveY, moveAir);
+        const float standPitch = 0.62f * up + 0.48f * apex + 0.12f * down;
+        const float leadPitch = 0.28f * up + 0.12f * apex - strikeAmount * Smoothstep(0.2f, 0.9f, down);
+        const float trailPitch = 0.68f * up + 0.58f * apex + 0.42f * down;
+        const float wantedPitch = Lerp(standPitch, lead ? leadPitch : trailPitch, moveAir);
         // 足は前のフレームの体に対する位置を持っている。そこから望みの位置へ寄せ、今の体の位置へ置き直す。
         const float ox = foot.tip.x - m_lastX, oz = foot.tip.z - m_lastZ;
         const float follow = 1.0f - std::exp(-kAirFootResponse * dt);
@@ -360,36 +405,38 @@ Pose Locomotion::Update(float deltaSeconds, const BodyState& body, const GroundH
         const float phase = Frac(m_phase + 0.5f * static_cast<float>(i));
         const float hipX = body.x + lx * side * kHipHalfWidth, hipZ = body.z + lz * side * kHipHalfWidth;
 
-        bool landed = false;
-        if (foot.stance) {
-            // 接地が半周期未満なら両足が離れる。反対の足を待つと、切り替わりの速さで脚が伸び切る。
-            if (phase >= duty && phase < kLatestLiftPhase && (other.stance || duty < 0.5f)) {
-                foot.stance = false;
-                // 遊脚の始点・終点は人形の座標系に保つ。旋回で左右が反転しない。
-                foot.targetX = side * halfWidth;
-                foot.targetZ = ahead;
-                foot.swingSpeed = gaitSpeed;
-                const float ox = foot.tip.x - body.x, oz = foot.tip.z - body.z;
-                foot.liftRelX = side * std::clamp(side * (ox * lx + oz * lz), kFootMargin, kMaxFootSide);
-                foot.liftRelZ = ox * fx + oz * fz;
-                foot.liftY = foot.tip.y;
-                foot.liftYaw = std::remainder(foot.yaw - body.heading, kTwoPi);
-                foot.liftPitch = foot.pitch;
-                foot.liftRoll = foot.roll;
-                foot.liftPhase = phase;
-                const float rawTravel = std::min(gaitSpeed * cycle * (1.0f - phase), 2.4f) * strideScale;
-                foot.liftTravel = rawTravel * Lerp(0.80f, 0.92f, run);
-                foot.landTravel = rawTravel * Lerp(0.35f, 0.82f, run);
+        bool landed = touchdown && foot.stance;
+        if (!touchdown) {
+            if (foot.stance) {
+                // 接地が半周期未満なら両足が離れる。反対の足を待つと、切り替わりの速さで脚が伸び切る。
+                if (phase >= duty && phase < kLatestLiftPhase && (other.stance || duty < 0.5f)) {
+                    foot.stance = false;
+                    // 遊脚の始点・終点は人形の座標系に保つ。旋回で左右が反転しない。
+                    foot.targetX = side * halfWidth;
+                    foot.targetZ = ahead;
+                    foot.swingSpeed = gaitSpeed;
+                    const float ox = foot.tip.x - body.x, oz = foot.tip.z - body.z;
+                    foot.liftRelX = side * std::clamp(side * (ox * lx + oz * lz), kFootMargin, kMaxFootSide);
+                    foot.liftRelZ = ox * fx + oz * fz;
+                    foot.liftY = foot.tip.y;
+                    foot.liftYaw = std::remainder(foot.yaw - body.heading, kTwoPi);
+                    foot.liftPitch = foot.pitch;
+                    foot.liftRoll = foot.roll;
+                    foot.liftPhase = phase;
+                    const float rawTravel = std::min(gaitSpeed * cycle * (1.0f - phase), 2.4f) * strideScale;
+                    foot.liftTravel = rawTravel * Lerp(0.80f, 0.92f, run);
+                    foot.landTravel = rawTravel * Lerp(0.35f, 0.82f, run);
+                }
+            } else if (phase < foot.liftPhase) {
+                // 位相が一巡した。着地する。
+                foot.stance = true;
+                landed = true;
+                foot.tip.x = body.x + lx * foot.targetX + fx * foot.targetZ;
+                foot.tip.z = body.z + lz * foot.targetX + fz * foot.targetZ;
+                foot.tip.y = ground(foot.tip.x, foot.tip.z) + kTipHeight;
+                foot.yaw = body.heading;
+                foot.strike = strikeAmount;
             }
-        } else if (phase < foot.liftPhase) {
-            // 位相が一巡した。着地する。
-            foot.stance = true;
-            landed = true;
-            foot.tip.x = body.x + lx * foot.targetX + fx * foot.targetZ;
-            foot.tip.z = body.z + lz * foot.targetX + fz * foot.targetZ;
-            foot.tip.y = ground(foot.tip.x, foot.tip.z) + kTipHeight;
-            foot.yaw = body.heading;
-            foot.strike = strikeAmount;
         }
 
         if (foot.stance) {
@@ -459,14 +506,14 @@ Pose Locomotion::Update(float deltaSeconds, const BodyState& body, const GroundH
             const float landY = ground(body.x + relX, body.z + relZ) + kTipHeight;
             const float landHeel = ground(body.x + relX - fx * kFootLength, body.z + relZ - fz * kFootLength) + kTipHeight;
             const float landPitch = std::atan2(landHeel - landY, kFootLength);
-            // 歩きは離地後に素早く足首を起こして地面すれすれを通し、走りは踵を畳んでから振り出す。
+            // 歩きは離地から着地まで足首を止めずに連続で起こし、走りは踵を畳んでから振り出す。
             // 終盤にかけて爪先を上げ、爪先が上がるぶんだけ爪先の軌道も持ち上げて踵が着地の瞬間に接地するようにする。
             const float arc = std::sin(kPi * u);
-            const float recovery = arc * (1.0f + (0.16f + 0.30f * swingRun) * std::cos(kPi * u));
+            const float recovery = arc * (1.0f + (0.14f + 0.32f * swingRun) * std::cos(kPi * u));
             const float tuck = Lerp(kWalkTuck, kRunTuck, swingRun) * Saturate(foot.swingSpeed / 0.6f);
-            const float unfold = Smoothstep(0.04f * swingRun, Lerp(0.42f, 0.82f, swingRun), u);
-            const float strikeNow = strikeAmount * Smoothstep(0.55f, 1.0f, u);
-            foot.pitch = Lerp(foot.liftPitch, landPitch, unfold) + Lerp(0.20f, 0.45f, swingRun) * tuck * arc * (1.0f - unfold) -
+            const float unfold = Smoothstep(0.04f * swingRun, Lerp(0.72f, 0.84f, swingRun), u);
+            const float strikeNow = strikeAmount * Smoothstep(0.48f, 1.0f, u);
+            foot.pitch = Lerp(foot.liftPitch, landPitch, unfold) + Lerp(0.25f, 0.45f, swingRun) * tuck * arc * (1.0f - unfold) -
                          strikeNow;
             const float stepDiff = landY - foot.liftY;
             const float stepExtra = kStepClearance * std::max(0.0f, stepDiff) + 0.06f * std::max(0.0f, -stepDiff);
@@ -536,12 +583,14 @@ Pose Locomotion::Update(float deltaSeconds, const BodyState& body, const GroundH
     m_hipHeight = Lerp(m_hipHeight, std::min(wantedHeight - crouch - m_landing, reachable), 1.0f - std::exp(-kHipResponse * dt));
     m_hipHeight = std::min(m_hipHeight, reachable);
 
-    // --- 前傾。速いほど、登りほど前へ。下りは少し後ろへ ---
+    // --- 前傾。速いほど、登りほど前へ。下りは少し後ろへ。跳躍の上昇では体を起こし、着地で少し受ける ---
     const float slopeAngle = std::atan(m_grade);
-    const float wantedLean = std::clamp(kLeanBase * effort + kLeanPerSpeed * gaitSpeed + 0.07f * climb +
+    const float groundLean = std::clamp(kLeanBase * effort + kLeanPerSpeed * gaitSpeed + 0.07f * climb +
                                             (slopeAngle > 0.0f ? kLeanUphill : kLeanDownhill) * slopeAngle * stepping,
-                                        kMinLean, kMaxLean) + 0.5f * m_landing;
-    m_lean += (wantedLean - m_lean) * (1.0f - std::exp(-kLeanResponse * dt));
+                                        kMinLean, kMaxLean);
+    const float airLean = -0.05f * std::max(m_airRise, 0.0f) + 0.08f * std::max(-m_airRise, 0.0f) * moveAir;
+    const float wantedLean = groundLean * (1.0f - 0.35f * m_air) + airLean * m_air + 0.35f * m_landing;
+    m_lean += (wantedLean - m_lean) * (1.0f - std::exp(-8.0f * dt));
 
     // --- 姿勢を人形の座標系で組む ---
     Pose pose = RestPose();
@@ -609,14 +658,19 @@ Pose Locomotion::Update(float deltaSeconds, const BodyState& body, const GroundH
         const size_t offset = i == 0 ? 0 : kSideJointCount;
         const size_t partOffset = i == 0 ? 0 : sideParts;
         // 後ろへ引く腕は肘を開く。下りと斜面の横断では腕を広げ、谷側を大きく開く。
-        // 跳んでいる間は、上昇で両腕を前へ振り上げ、下降で横へ開いて釣り合いを取る。
-        const float swing = -side * m_armSwing;
-        const float airAngle = Lerp(kAirArmFall, kAirArmRise, Saturate(m_airRise));
+        // 跳んでいる間は、その場では上昇で軽く振り上げて横へ開き、移動中は前の足と逆の腕を前へ振り上げて釣り合いを取る。
+        const float swing = -side * m_armSwing * (1.0f - m_air);
+        const float oppLead = (i != m_airLead) ? 1.0f : -1.0f;
+        const float standArm = Lerp(-0.12f, 0.52f, Saturate(m_airRise));
+        const float strideArm = Lerp(-0.22f, 0.10f, Saturate(m_airRise)) +
+                                oppLead * Lerp(0.34f, 0.58f, Saturate(m_airRise * 0.5f + 0.5f));
+        const float airAngle = Lerp(standArm, strideArm, moveAir);
+        const float airElbow = Lerp(0.40f, Lerp(0.65f, 1.10f, runAir), moveAir);
         const float angle = Lerp(kRestArmAngle + m_armBias, airAngle, m_air) + swing;
         const float elbowSwing = Lerp(kElbowSwing, 0.16f, m_armRun);
-        const float fore = angle + Lerp(m_elbow, kAirElbow, m_air) + elbowSwing * swing / Lerp(kWalkArmSwing, kRunArmSwing, m_armRun);
+        const float fore = angle + Lerp(m_elbow, airElbow, m_air) + elbowSwing * swing / Lerp(kWalkArmSwing, kRunArmSwing, m_armRun);
         const float spread = 0.24f * descent + traverse * (0.20f - side * 0.27f * m_crossGrade) +
-                             kAirArmSpread * m_air * (1.0f - Saturate(m_airRise));
+                             kAirArmSpread * m_air * (0.35f + 0.65f * (1.0f - Saturate(m_airRise)));
         Vec3 upper{side * (kArmOut + spread), -std::cos(angle), std::sin(angle)};
         upper = upper * (1.0f / Length(upper));
         Vec3 lower{side * (spread - kRunForearmIn * m_armRun - 0.13f * swing), -std::cos(fore), std::sin(fore)};

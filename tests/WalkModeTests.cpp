@@ -405,6 +405,52 @@ void RunWalkModeTests() {
             Check(lowest < standing - (running ? 0.04f : 0.06f) && (running || Near(previousPelvis, standing, 0.01f)),
                   "着地で腰を沈めて受け、元の高さへ戻る");
         }
+        for (const Gait gait : {Gait::Walk, Gait::Run}) {
+            // 移動中のジャンプ。空中で前足と逆の腕を振り出し、着地で後ろ足を地面へ瞬間移動させずそのまま次の歩へつなぐ。
+            WalkController walker;
+            Locomotion motion;
+            walker.Place(0.0f, 0.0f, 0.0f, flat);
+            motion.Reset({}, flat);
+            const WalkInput move{0.0f, 1.0f, gait};
+            Pose lastPose{};
+            for (int i = 0; i < 90; ++i) {
+                walker.Update(dt, move, flat, 100.0f);
+                lastPose = motion.Update(dt, {walker.X(), walker.Z(), walker.Heading(), walker.VelocityX(), walker.VelocityZ(),
+                                              BodyState{}.bounce, walker.Height(), walker.VelocityY(), walker.Airborne()}, flat);
+            }
+            WalkInput jump = move;
+            jump.jump = true;
+            float armOpposition = 0.0f, maxFootDrop = 0.0f;
+            bool singlePlant = false, resumedAlternating = false;
+            int postLandLifts = 0;
+            bool prevStance[2] = {true, true};
+            for (int i = 0; i < 120; ++i) {
+                const bool wasAirborne = walker.Airborne();
+                const float prevTipY[2] = {motion.FootTip(0).y, motion.FootTip(1).y};
+                walker.Update(dt, i == 0 ? jump : move, flat, 100.0f);
+                lastPose = motion.Update(dt, {walker.X(), walker.Z(), walker.Heading(), walker.VelocityX(), walker.VelocityZ(),
+                                              BodyState{}.bounce, walker.Height(), walker.VelocityY(), walker.Airborne()}, flat);
+                const auto z = [&](Joint joint) { return lastPose.joints[static_cast<size_t>(joint)].z; };
+                if (walker.Airborne()) {
+                    armOpposition += (z(Joint::HandTipL) - z(Joint::HandTipR)) * (z(Joint::ToeL) - z(Joint::ToeR));
+                } else if (wasAirborne) {
+                    singlePlant = motion.InStance(0) != motion.InStance(1);
+                    for (int foot = 0; foot < 2; ++foot) {
+                        if (!motion.InStance(foot)) maxFootDrop = std::max(maxFootDrop, std::abs(prevTipY[foot] - motion.FootTip(foot).y));
+                    }
+                } else if (i > 5) {
+                    for (int foot = 0; foot < 2; ++foot) {
+                        if (!motion.InStance(foot) && prevStance[foot]) ++postLandLifts;
+                    }
+                    if (std::abs(z(Joint::ToeL) - z(Joint::ToeR)) > 0.35f) resumedAlternating = true;
+                }
+                prevStance[0] = motion.InStance(0);
+                prevStance[1] = motion.InStance(1);
+            }
+            Check(armOpposition < -0.5f, "移動ジャンプの空中では前足と逆の腕を前へ振り出す");
+            Check(singlePlant && maxFootDrop < 0.04f, "移動ジャンプの着地では前足で受け、後ろ足が空中で跳ばずに遊脚へ移る");
+            Check(postLandLifts >= 2 && resumedAlternating, "移動ジャンプの着地後に歩幅を保って交互の歩容へ戻る");
+        }
     }
 
     Section("歩行モード: 高速移動の歩調");
