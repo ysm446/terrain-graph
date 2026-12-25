@@ -1,0 +1,4963 @@
+{
+ "format": "terrain-graph.building-graph",
+ "version": 1,
+ "name": "千畳敷駅・ホテル千畳敷",
+ "seed": 0,
+ "nextId": 409,
+ "nodes": [
+  {
+   "id": 2,
+   "type": "lot.polygon",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "points": "20.36,-24.04 27,-12.81 8.48,-2.91 7.15,0.12 0.95,12.51 4.95,14.32 2.17,18.64 -19.83,4.8 -16.79,-0.67 -11.52,2.04 -3.59,-11.25"
+   },
+   "name": "ホテルの外周",
+   "group": 1
+  },
+  {
+   "id": 3,
+   "type": "lot.polygon",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "points": "-19.83,4.8 2.17,18.64 -4.24,29.22 -26.58,15.88"
+   },
+   "name": "駅舎の外周",
+   "group": 1
+  },
+  {
+   "id": 4,
+   "type": "shape.extrude",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "height": 10.0
+   },
+   "name": "ホテルの基礎",
+   "group": 1
+  },
+  {
+   "id": 6,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 1
+  },
+  {
+   "id": 8,
+   "type": "shape.extrude",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "height": 8.0
+   },
+   "name": "駅舎の基礎",
+   "group": 1
+  },
+  {
+   "id": 10,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 1
+  },
+  {
+   "id": 13,
+   "type": "shape.extrude",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "height": 7.1
+   },
+   "name": "ホテルの躯体",
+   "group": 12
+  },
+  {
+   "id": 15,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 12
+  },
+  {
+   "id": 17,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 11,
+    "index": 10
+   },
+   "name": "テラス側の壁",
+   "group": 12
+  },
+  {
+   "id": 19,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 11,
+    "index": 8
+   },
+   "name": "裏の壁",
+   "group": 12
+  },
+  {
+   "id": 21,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 11,
+    "index": 0
+   },
+   "name": "入口側の壁",
+   "group": 12
+  },
+  {
+   "id": 23,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 11,
+    "index": 9
+   },
+   "name": "北東の壁",
+   "group": 12
+  },
+  {
+   "id": 25,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 11,
+    "index": 6
+   },
+   "name": "南東の壁",
+   "group": 12
+  },
+  {
+   "id": 27,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 11,
+    "index": 3
+   },
+   "name": "駅舎との境",
+   "group": 12
+  },
+  {
+   "id": 29,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 1,
+    "size": 4.0
+   },
+   "name": "階に分ける",
+   "group": 12
+  },
+  {
+   "id": 31,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 1,
+    "size": 4.0
+   },
+   "name": "階に分ける",
+   "group": 12
+  },
+  {
+   "id": 33,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 1,
+    "size": 4.0
+   },
+   "name": "階に分ける",
+   "group": 12
+  },
+  {
+   "id": 36,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 1,
+    "size": 4.0
+   },
+   "name": "階に分ける",
+   "group": 12
+  },
+  {
+   "id": 38,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 3.394
+   },
+   "name": "8 スパン",
+   "group": 12
+  },
+  {
+   "id": 40,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 2.625
+   },
+   "name": "8 スパン",
+   "group": 12
+  },
+  {
+   "id": 42,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 3.394
+   },
+   "name": "8 スパン",
+   "group": 12
+  },
+  {
+   "id": 44,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 2.625
+   },
+   "name": "8 スパン",
+   "group": 12
+  },
+  {
+   "id": 46,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 3.2
+   },
+   "name": "スパン",
+   "group": 12
+  },
+  {
+   "id": 48,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 3.2
+   },
+   "name": "スパン",
+   "group": 12
+  },
+  {
+   "id": 50,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 3.2
+   },
+   "name": "スパン",
+   "group": 12
+  },
+  {
+   "id": 53,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 5,
+    "index": 3
+   },
+   "name": "入口のスパン",
+   "group": 12
+  },
+  {
+   "id": 56,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.4,
+    "top": 0.475,
+    "bottom": 0.375
+   },
+   "name": "カフェの窓",
+   "group": 55
+  },
+  {
+   "id": 58,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.12
+   },
+   "name": "カフェの窓の奥行き",
+   "group": 55
+  },
+  {
+   "id": 60,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 1.3
+   },
+   "name": "カフェの窓の割り",
+   "group": 55
+  },
+  {
+   "id": 62,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "カフェの窓の框",
+   "group": 55
+  },
+  {
+   "id": 64,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.08,
+    "depth": 0.14,
+    "alignY": 0
+   },
+   "name": "カフェの窓の水切り",
+   "group": 55
+  },
+  {
+   "id": 66,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.6,
+    "top": 0.825,
+    "bottom": 0.725
+   },
+   "name": "客室の窓",
+   "group": 55
+  },
+  {
+   "id": 68,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.12
+   },
+   "name": "客室の窓の奥行き",
+   "group": 55
+  },
+  {
+   "id": 70,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 1.1
+   },
+   "name": "客室の窓の割り",
+   "group": 55
+  },
+  {
+   "id": 72,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "客室の窓の框",
+   "group": 55
+  },
+  {
+   "id": 74,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.08,
+    "depth": 0.14,
+    "alignY": 0
+   },
+   "name": "客室の窓の水切り",
+   "group": 55
+  },
+  {
+   "id": 76,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.05,
+    "top": 0.475,
+    "bottom": 0.375
+   },
+   "name": "裏の窓（1 階）",
+   "group": 55
+  },
+  {
+   "id": 78,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.12
+   },
+   "name": "裏の窓（1 階）の奥行き",
+   "group": 55
+  },
+  {
+   "id": 80,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 1.26
+   },
+   "name": "裏の窓（1 階）の割り",
+   "group": 55
+  },
+  {
+   "id": 82,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "裏の窓（1 階）の框",
+   "group": 55
+  },
+  {
+   "id": 84,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.08,
+    "depth": 0.14,
+    "alignY": 0
+   },
+   "name": "裏の窓（1 階）の水切り",
+   "group": 55
+  },
+  {
+   "id": 86,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.23,
+    "top": 0.825,
+    "bottom": 0.725
+   },
+   "name": "裏の窓（2 階）",
+   "group": 55
+  },
+  {
+   "id": 88,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.12
+   },
+   "name": "裏の窓（2 階）の奥行き",
+   "group": 55
+  },
+  {
+   "id": 90,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 1.08
+   },
+   "name": "裏の窓（2 階）の割り",
+   "group": 55
+  },
+  {
+   "id": 92,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "裏の窓（2 階）の框",
+   "group": 55
+  },
+  {
+   "id": 94,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.08,
+    "depth": 0.14,
+    "alignY": 0
+   },
+   "name": "裏の窓（2 階）の水切り",
+   "group": 55
+  },
+  {
+   "id": 96,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.78,
+    "top": 1.5,
+    "bottom": 1.1
+   },
+   "name": "側面の窓（1 階）",
+   "group": 55
+  },
+  {
+   "id": 99,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.12
+   },
+   "name": "側面の窓（1 階）の奥行き",
+   "group": 55
+  },
+  {
+   "id": 101,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 0.85
+   },
+   "name": "側面の窓（1 階）の割り",
+   "group": 55
+  },
+  {
+   "id": 103,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "側面の窓（1 階）の框",
+   "group": 55
+  },
+  {
+   "id": 105,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.08,
+    "depth": 0.14,
+    "alignY": 0
+   },
+   "name": "側面の窓（1 階）の水切り",
+   "group": 55
+  },
+  {
+   "id": 107,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.78,
+    "top": 1.05,
+    "bottom": 0.65
+   },
+   "name": "側面の窓（2 階）",
+   "group": 55
+  },
+  {
+   "id": 109,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.12
+   },
+   "name": "側面の窓（2 階）の奥行き",
+   "group": 55
+  },
+  {
+   "id": 111,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 0.85
+   },
+   "name": "側面の窓（2 階）の割り",
+   "group": 55
+  },
+  {
+   "id": 113,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "側面の窓（2 階）の框",
+   "group": 55
+  },
+  {
+   "id": 115,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.08,
+    "depth": 0.14,
+    "alignY": 0
+   },
+   "name": "側面の窓（2 階）の水切り",
+   "group": 55
+  },
+  {
+   "id": 118,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -13.0
+   },
+   "name": "主棟の屋根の奥の線",
+   "group": 117
+  },
+  {
+   "id": 120,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.0,
+    "depth": 13.0,
+    "axis": 2
+   },
+   "name": "主棟の屋根の下の箱",
+   "group": 117
+  },
+  {
+   "id": 122,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 117
+  },
+  {
+   "id": 124,
+   "type": "roof.pitched",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "type": 0,
+    "height": 1.7,
+    "overhang": 0.5,
+    "direction": 1
+   },
+   "name": "主棟の屋根",
+   "group": 117
+  },
+  {
+   "id": 126,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.0,
+    "depth": 0.14
+   },
+   "name": "主棟の屋根の板",
+   "group": 117
+  },
+  {
+   "id": 128,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.2,
+    "depth": 0.18,
+    "alignY": 2
+   },
+   "name": "主棟の屋根の棟",
+   "group": 117
+  },
+  {
+   "id": 130,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 117
+  },
+  {
+   "id": 132,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 0.65
+   },
+   "name": "主棟の屋根の働き幅",
+   "group": 117
+  },
+  {
+   "id": 134,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.04,
+    "height": 0.0,
+    "depth": 0.05,
+    "alignX": 0
+   },
+   "name": "主棟の屋根のハゼ",
+   "group": 117
+  },
+  {
+   "id": 136,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -16.2
+   },
+   "name": "接続棟の屋根の奥の線",
+   "group": 117
+  },
+  {
+   "id": 138,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.0,
+    "depth": 16.2,
+    "axis": 2
+   },
+   "name": "接続棟の屋根の下の箱",
+   "group": 117
+  },
+  {
+   "id": 140,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 117
+  },
+  {
+   "id": 142,
+   "type": "roof.pitched",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "type": 0,
+    "height": 1.0,
+    "overhang": 0.5,
+    "direction": 1
+   },
+   "name": "接続棟の屋根",
+   "group": 117
+  },
+  {
+   "id": 144,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.0,
+    "depth": 0.14
+   },
+   "name": "接続棟の屋根の板",
+   "group": 117
+  },
+  {
+   "id": 146,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.2,
+    "depth": 0.18,
+    "alignY": 2
+   },
+   "name": "接続棟の屋根の棟",
+   "group": 117
+  },
+  {
+   "id": 148,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 117
+  },
+  {
+   "id": 150,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 0.65
+   },
+   "name": "接続棟の屋根の働き幅",
+   "group": 117
+  },
+  {
+   "id": 152,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.04,
+    "height": 0.0,
+    "depth": 0.05,
+    "alignX": 0
+   },
+   "name": "接続棟の屋根のハゼ",
+   "group": 117
+  },
+  {
+   "id": 154,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.1,
+    "height": 0.0,
+    "depth": 0.1,
+    "alignX": 0,
+    "offsetX": 0.6,
+    "shape": 1,
+    "axis": 2
+   },
+   "name": "縦樋",
+   "group": 117
+  },
+  {
+   "id": 157,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.1,
+    "height": 0.0,
+    "depth": 0.1,
+    "alignX": 2,
+    "offsetX": -0.6,
+    "shape": 1,
+    "axis": 2
+   },
+   "name": "縦樋",
+   "group": 117
+  },
+  {
+   "id": 161,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.35,
+    "top": 1.2,
+    "bottom": 0.0
+   },
+   "name": "入口の扉",
+   "group": 160
+  },
+  {
+   "id": 163,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.3
+   },
+   "name": "入口の扉の奥行き",
+   "group": 160
+  },
+  {
+   "id": 165,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 1.2
+   },
+   "name": "入口の扉の割り",
+   "group": 160
+  },
+  {
+   "id": 167,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "入口の扉の框",
+   "group": 160
+  },
+  {
+   "id": 169,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 4.8,
+    "height": 0.2,
+    "depth": 3.2,
+    "alignY": 0,
+    "offsetX": 3.0952,
+    "offsetY": 3.0
+   },
+   "name": "庇",
+   "group": 160
+  },
+  {
+   "id": 171,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": 2.72
+   },
+   "name": "柱の位置",
+   "group": 160
+  },
+  {
+   "id": 173,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.16,
+    "height": 3.0,
+    "depth": 0.16,
+    "alignY": 0,
+    "offsetX": 0.9452000000000003
+   },
+   "name": "庇の柱",
+   "group": 160
+  },
+  {
+   "id": 175,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.16,
+    "height": 3.0,
+    "depth": 0.16,
+    "alignY": 0,
+    "offsetX": 5.2452000000000005
+   },
+   "name": "庇の柱",
+   "group": 160
+  },
+  {
+   "id": 178,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 11,
+    "index": 10
+   },
+   "name": "テラス側の基礎",
+   "group": 177
+  },
+  {
+   "id": 180,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 9.25,
+    "depth": 6.5,
+    "alignY": 0,
+    "axis": 2
+   },
+   "name": "テラスの土台",
+   "group": 177
+  },
+  {
+   "id": 182,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 177
+  },
+  {
+   "id": 184,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.0,
+    "depth": 0.8
+   },
+   "name": "1 段目",
+   "group": 177
+  },
+  {
+   "id": 186,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 177
+  },
+  {
+   "id": 188,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 6.0,
+    "height": 0.0,
+    "depth": 0.16,
+    "alignX": 0
+   },
+   "name": "2 段目",
+   "group": 177
+  },
+  {
+   "id": 190,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 177
+  },
+  {
+   "id": 192,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 5.5,
+    "height": 0.0,
+    "depth": 0.16,
+    "alignX": 0
+   },
+   "name": "3 段目",
+   "group": 177
+  },
+  {
+   "id": 194,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 177
+  },
+  {
+   "id": 196,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 0,
+    "size": 0.18
+   },
+   "name": "板の幅",
+   "group": 177
+  },
+  {
+   "id": 198,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.012,
+    "depth": 0.01,
+    "alignY": 0
+   },
+   "name": "板の目地",
+   "group": 177
+  },
+  {
+   "id": 200,
+   "type": "part.railing",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "height": 1.1,
+    "type": 1,
+    "pitch": 0.6,
+    "edges": 2
+   },
+   "name": "手すり（北東の端）",
+   "group": 177
+  },
+  {
+   "id": 202,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 2,
+    "size": 0.2
+   },
+   "name": "反対の端",
+   "group": 177
+  },
+  {
+   "id": 204,
+   "type": "part.railing",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "height": 1.1,
+    "type": 1,
+    "pitch": 0.6,
+    "edges": 2
+   },
+   "name": "手すり（南西の端）",
+   "group": 177
+  },
+  {
+   "id": 206,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 0,
+    "size": 9.05
+   },
+   "name": "ベンチの間隔",
+   "group": 177
+  },
+  {
+   "id": 208,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.4,
+    "height": 0.08,
+    "depth": 0.42,
+    "offsetY": -0.8
+   },
+   "name": "ベンチの脚",
+   "group": 177
+  },
+  {
+   "id": 210,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.4,
+    "height": 0.08,
+    "depth": 0.42,
+    "offsetY": 0.8
+   },
+   "name": "ベンチの脚",
+   "group": 177
+  },
+  {
+   "id": 212,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 177
+  },
+  {
+   "id": 214,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 4,
+    "index": 2
+   },
+   "name": "内側の面",
+   "group": 177
+  },
+  {
+   "id": 216,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.07,
+    "depth": 1.52,
+    "alignY": 2
+   },
+   "name": "ベンチの座面",
+   "group": 177
+  },
+  {
+   "id": 219,
+   "type": "shape.extrude",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "height": 14.4
+   },
+   "name": "駅舎の躯体",
+   "group": 218
+  },
+  {
+   "id": 221,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 218
+  },
+  {
+   "id": 223,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 4,
+    "index": 2
+   },
+   "name": "ホテル側の壁",
+   "group": 218
+  },
+  {
+   "id": 225,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 4,
+    "index": 1
+   },
+   "name": "ロープウェイ側の壁",
+   "group": 218
+  },
+  {
+   "id": 227,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 4,
+    "index": 3
+   },
+   "name": "カール側の壁",
+   "group": 218
+  },
+  {
+   "id": 229,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 1,
+    "size": 4.7
+   },
+   "name": "窓の下",
+   "group": 218
+  },
+  {
+   "id": 231,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 2,
+    "size": 1.3
+   },
+   "name": "窓の上",
+   "group": 218
+  },
+  {
+   "id": 233,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 0,
+    "size": 4.2
+   },
+   "name": "2 段",
+   "group": 218
+  },
+  {
+   "id": 235,
+   "type": "shape.pattern",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "period": 2,
+    "index": 1
+   },
+   "name": "ホテルの屋根より上の段",
+   "group": 218
+  },
+  {
+   "id": 237,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 6.5
+   },
+   "name": "小窓 4 つ",
+   "group": 218
+  },
+  {
+   "id": 239,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 1,
+    "size": 4.7
+   },
+   "name": "窓の下",
+   "group": 218
+  },
+  {
+   "id": 241,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 2,
+    "size": 1.3
+   },
+   "name": "窓の上",
+   "group": 218
+  },
+  {
+   "id": 243,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 0,
+    "size": 4.2
+   },
+   "name": "2 段",
+   "group": 218
+  },
+  {
+   "id": 245,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 3.24
+   },
+   "name": "小窓 4 つ",
+   "group": 218
+  },
+  {
+   "id": 247,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 2.9,
+    "top": 1.75,
+    "bottom": 1.75
+   },
+   "name": "駅舎の小窓",
+   "group": 218
+  },
+  {
+   "id": 249,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.12
+   },
+   "name": "駅舎の小窓の奥行き",
+   "group": 218
+  },
+  {
+   "id": 251,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 0.4
+   },
+   "name": "駅舎の小窓の割り",
+   "group": 218
+  },
+  {
+   "id": 253,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "駅舎の小窓の框",
+   "group": 218
+  },
+  {
+   "id": 255,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.08,
+    "depth": 0.14,
+    "alignY": 0
+   },
+   "name": "駅舎の小窓の水切り",
+   "group": 218
+  },
+  {
+   "id": 257,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 1.27,
+    "top": 1.75,
+    "bottom": 1.75
+   },
+   "name": "駅舎の小窓",
+   "group": 218
+  },
+  {
+   "id": 259,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.12
+   },
+   "name": "駅舎の小窓の奥行き",
+   "group": 218
+  },
+  {
+   "id": 261,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 0.4
+   },
+   "name": "駅舎の小窓の割り",
+   "group": 218
+  },
+  {
+   "id": 263,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "駅舎の小窓の框",
+   "group": 218
+  },
+  {
+   "id": 265,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.08,
+    "depth": 0.14,
+    "alignY": 0
+   },
+   "name": "駅舎の小窓の水切り",
+   "group": 218
+  },
+  {
+   "id": 267,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 1,
+    "size": 2.0
+   },
+   "name": "発着口の下",
+   "group": 218
+  },
+  {
+   "id": 269,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 1,
+    "mode": 1,
+    "size": 5.4
+   },
+   "name": "発着口の高さ",
+   "group": 218
+  },
+  {
+   "id": 271,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 6.18
+   },
+   "name": "発着口 2 つ",
+   "group": 218
+  },
+  {
+   "id": 273,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 1.29,
+    "top": 0.0,
+    "bottom": 0.0
+   },
+   "name": "ロープウェイの発着口",
+   "group": 218
+  },
+  {
+   "id": 275,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -0.12
+   },
+   "name": "ロープウェイの発着口の奥行き",
+   "group": 218
+  },
+  {
+   "id": 277,
+   "type": "shape.split",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "axis": 0,
+    "mode": 0,
+    "size": 1.8
+   },
+   "name": "ロープウェイの発着口の割り",
+   "group": 218
+  },
+  {
+   "id": 279,
+   "type": "shape.inset",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "side": 0.045,
+    "top": 0.045,
+    "bottom": 0.045
+   },
+   "name": "ロープウェイの発着口の框",
+   "group": 218
+  },
+  {
+   "id": 281,
+   "type": "shape.push",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "depth": -12.6
+   },
+   "name": "駅舎の屋根の奥の線",
+   "group": 218
+  },
+  {
+   "id": 283,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.0,
+    "depth": 12.6,
+    "axis": 2
+   },
+   "name": "駅舎の屋根の下の箱",
+   "group": 218
+  },
+  {
+   "id": 285,
+   "type": "shape.faces",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "group": 218
+  },
+  {
+   "id": 287,
+   "type": "roof.pitched",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "type": 0,
+    "height": 2.7,
+    "overhang": 0.5,
+    "direction": 1
+   },
+   "name": "駅舎の屋根",
+   "group": 218
+  },
+  {
+   "id": 289,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.0,
+    "depth": 0.14
+   },
+   "name": "駅舎の屋根の板",
+   "group": 218
+  },
+  {
+   "id": 291,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.0,
+    "height": 0.2,
+    "depth": 0.18,
+    "alignY": 2
+   },
+   "name": "駅舎の屋根の棟",
+   "group": 218
+  },
+  {
+   "id": 293,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.85,
+    "height": 0.85,
+    "depth": 3.15,
+    "offsetX": 1.6,
+    "offsetY": -2.5
+   },
+   "name": "換気塔",
+   "group": 218
+  },
+  {
+   "id": 295,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.85,
+    "height": 0.85,
+    "depth": 3.15,
+    "offsetX": -1.6,
+    "offsetY": 2.5
+   },
+   "name": "換気塔",
+   "group": 218
+  },
+  {
+   "id": 297,
+   "type": "shape.box",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "width": 0.055,
+    "height": 0.055,
+    "depth": 5.6,
+    "shape": 1
+   },
+   "name": "避雷針",
+   "group": 218
+  },
+  {
+   "id": 300,
+   "type": "mat.set",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "material": "Wall"
+   },
+   "name": "ホテルの壁",
+   "group": 299
+  },
+  {
+   "id": 311,
+   "type": "mat.set",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "material": "StationWall"
+   },
+   "name": "駅舎の壁",
+   "group": 299
+  },
+  {
+   "id": 325,
+   "type": "mat.set",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "material": "Roof"
+   },
+   "name": "ホテルの屋根",
+   "group": 299
+  },
+  {
+   "id": 334,
+   "type": "mat.set",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "material": "StationRoof"
+   },
+   "name": "駅舎の屋根",
+   "group": 299
+  },
+  {
+   "id": 339,
+   "type": "mat.set",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "material": "Glass"
+   },
+   "name": "ガラス",
+   "group": 299
+  },
+  {
+   "id": 350,
+   "type": "mat.set",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "material": "Trim"
+   },
+   "name": "金物・枠",
+   "group": 299
+  },
+  {
+   "id": 386,
+   "type": "mat.set",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "material": "Concrete"
+   },
+   "name": "基礎",
+   "group": 299
+  },
+  {
+   "id": 390,
+   "type": "mat.set",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "material": "Deck"
+   },
+   "name": "デッキ",
+   "group": 299
+  },
+  {
+   "id": 395,
+   "type": "mat.set",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "material": "Dark"
+   },
+   "name": "目地・脚",
+   "group": 299
+  },
+  {
+   "id": 399,
+   "type": "out.building",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {}
+  }
+ ],
+ "links": [
+  {
+   "id": 5,
+   "from": [
+    2,
+    "shapes"
+   ],
+   "to": [
+    4,
+    "shapes"
+   ]
+  },
+  {
+   "id": 7,
+   "from": [
+    4,
+    "shapes"
+   ],
+   "to": [
+    6,
+    "shapes"
+   ]
+  },
+  {
+   "id": 9,
+   "from": [
+    3,
+    "shapes"
+   ],
+   "to": [
+    8,
+    "shapes"
+   ]
+  },
+  {
+   "id": 11,
+   "from": [
+    8,
+    "shapes"
+   ],
+   "to": [
+    10,
+    "shapes"
+   ]
+  },
+  {
+   "id": 14,
+   "from": [
+    6,
+    "top"
+   ],
+   "to": [
+    13,
+    "shapes"
+   ]
+  },
+  {
+   "id": 16,
+   "from": [
+    13,
+    "shapes"
+   ],
+   "to": [
+    15,
+    "shapes"
+   ]
+  },
+  {
+   "id": 18,
+   "from": [
+    15,
+    "sides"
+   ],
+   "to": [
+    17,
+    "shapes"
+   ]
+  },
+  {
+   "id": 20,
+   "from": [
+    17,
+    "rest"
+   ],
+   "to": [
+    19,
+    "shapes"
+   ]
+  },
+  {
+   "id": 22,
+   "from": [
+    19,
+    "rest"
+   ],
+   "to": [
+    21,
+    "shapes"
+   ]
+  },
+  {
+   "id": 24,
+   "from": [
+    21,
+    "rest"
+   ],
+   "to": [
+    23,
+    "shapes"
+   ]
+  },
+  {
+   "id": 26,
+   "from": [
+    23,
+    "rest"
+   ],
+   "to": [
+    25,
+    "shapes"
+   ]
+  },
+  {
+   "id": 28,
+   "from": [
+    25,
+    "rest"
+   ],
+   "to": [
+    27,
+    "shapes"
+   ]
+  },
+  {
+   "id": 30,
+   "from": [
+    17,
+    "match"
+   ],
+   "to": [
+    29,
+    "shapes"
+   ]
+  },
+  {
+   "id": 32,
+   "from": [
+    19,
+    "match"
+   ],
+   "to": [
+    31,
+    "shapes"
+   ]
+  },
+  {
+   "id": 34,
+   "from": [
+    23,
+    "match"
+   ],
+   "to": [
+    33,
+    "shapes"
+   ]
+  },
+  {
+   "id": 35,
+   "from": [
+    25,
+    "match"
+   ],
+   "to": [
+    33,
+    "shapes"
+   ]
+  },
+  {
+   "id": 37,
+   "from": [
+    21,
+    "match"
+   ],
+   "to": [
+    36,
+    "shapes"
+   ]
+  },
+  {
+   "id": 39,
+   "from": [
+    29,
+    "first"
+   ],
+   "to": [
+    38,
+    "shapes"
+   ]
+  },
+  {
+   "id": 41,
+   "from": [
+    31,
+    "first"
+   ],
+   "to": [
+    40,
+    "shapes"
+   ]
+  },
+  {
+   "id": 43,
+   "from": [
+    29,
+    "middle"
+   ],
+   "to": [
+    42,
+    "shapes"
+   ]
+  },
+  {
+   "id": 45,
+   "from": [
+    31,
+    "middle"
+   ],
+   "to": [
+    44,
+    "shapes"
+   ]
+  },
+  {
+   "id": 47,
+   "from": [
+    33,
+    "first"
+   ],
+   "to": [
+    46,
+    "shapes"
+   ]
+  },
+  {
+   "id": 49,
+   "from": [
+    36,
+    "first"
+   ],
+   "to": [
+    48,
+    "shapes"
+   ]
+  },
+  {
+   "id": 51,
+   "from": [
+    33,
+    "middle"
+   ],
+   "to": [
+    50,
+    "shapes"
+   ]
+  },
+  {
+   "id": 52,
+   "from": [
+    36,
+    "middle"
+   ],
+   "to": [
+    50,
+    "shapes"
+   ]
+  },
+  {
+   "id": 54,
+   "from": [
+    48,
+    "all"
+   ],
+   "to": [
+    53,
+    "shapes"
+   ]
+  },
+  {
+   "id": 57,
+   "from": [
+    38,
+    "all"
+   ],
+   "to": [
+    56,
+    "shapes"
+   ]
+  },
+  {
+   "id": 59,
+   "from": [
+    56,
+    "inner"
+   ],
+   "to": [
+    58,
+    "shapes"
+   ]
+  },
+  {
+   "id": 61,
+   "from": [
+    58,
+    "face"
+   ],
+   "to": [
+    60,
+    "shapes"
+   ]
+  },
+  {
+   "id": 63,
+   "from": [
+    60,
+    "all"
+   ],
+   "to": [
+    62,
+    "shapes"
+   ]
+  },
+  {
+   "id": 65,
+   "from": [
+    56,
+    "inner"
+   ],
+   "to": [
+    64,
+    "shapes"
+   ]
+  },
+  {
+   "id": 67,
+   "from": [
+    42,
+    "all"
+   ],
+   "to": [
+    66,
+    "shapes"
+   ]
+  },
+  {
+   "id": 69,
+   "from": [
+    66,
+    "inner"
+   ],
+   "to": [
+    68,
+    "shapes"
+   ]
+  },
+  {
+   "id": 71,
+   "from": [
+    68,
+    "face"
+   ],
+   "to": [
+    70,
+    "shapes"
+   ]
+  },
+  {
+   "id": 73,
+   "from": [
+    70,
+    "all"
+   ],
+   "to": [
+    72,
+    "shapes"
+   ]
+  },
+  {
+   "id": 75,
+   "from": [
+    66,
+    "inner"
+   ],
+   "to": [
+    74,
+    "shapes"
+   ]
+  },
+  {
+   "id": 77,
+   "from": [
+    40,
+    "all"
+   ],
+   "to": [
+    76,
+    "shapes"
+   ]
+  },
+  {
+   "id": 79,
+   "from": [
+    76,
+    "inner"
+   ],
+   "to": [
+    78,
+    "shapes"
+   ]
+  },
+  {
+   "id": 81,
+   "from": [
+    78,
+    "face"
+   ],
+   "to": [
+    80,
+    "shapes"
+   ]
+  },
+  {
+   "id": 83,
+   "from": [
+    80,
+    "all"
+   ],
+   "to": [
+    82,
+    "shapes"
+   ]
+  },
+  {
+   "id": 85,
+   "from": [
+    76,
+    "inner"
+   ],
+   "to": [
+    84,
+    "shapes"
+   ]
+  },
+  {
+   "id": 87,
+   "from": [
+    44,
+    "all"
+   ],
+   "to": [
+    86,
+    "shapes"
+   ]
+  },
+  {
+   "id": 89,
+   "from": [
+    86,
+    "inner"
+   ],
+   "to": [
+    88,
+    "shapes"
+   ]
+  },
+  {
+   "id": 91,
+   "from": [
+    88,
+    "face"
+   ],
+   "to": [
+    90,
+    "shapes"
+   ]
+  },
+  {
+   "id": 93,
+   "from": [
+    90,
+    "all"
+   ],
+   "to": [
+    92,
+    "shapes"
+   ]
+  },
+  {
+   "id": 95,
+   "from": [
+    86,
+    "inner"
+   ],
+   "to": [
+    94,
+    "shapes"
+   ]
+  },
+  {
+   "id": 97,
+   "from": [
+    46,
+    "all"
+   ],
+   "to": [
+    96,
+    "shapes"
+   ]
+  },
+  {
+   "id": 98,
+   "from": [
+    53,
+    "rest"
+   ],
+   "to": [
+    96,
+    "shapes"
+   ]
+  },
+  {
+   "id": 100,
+   "from": [
+    96,
+    "inner"
+   ],
+   "to": [
+    99,
+    "shapes"
+   ]
+  },
+  {
+   "id": 102,
+   "from": [
+    99,
+    "face"
+   ],
+   "to": [
+    101,
+    "shapes"
+   ]
+  },
+  {
+   "id": 104,
+   "from": [
+    101,
+    "all"
+   ],
+   "to": [
+    103,
+    "shapes"
+   ]
+  },
+  {
+   "id": 106,
+   "from": [
+    96,
+    "inner"
+   ],
+   "to": [
+    105,
+    "shapes"
+   ]
+  },
+  {
+   "id": 108,
+   "from": [
+    50,
+    "all"
+   ],
+   "to": [
+    107,
+    "shapes"
+   ]
+  },
+  {
+   "id": 110,
+   "from": [
+    107,
+    "inner"
+   ],
+   "to": [
+    109,
+    "shapes"
+   ]
+  },
+  {
+   "id": 112,
+   "from": [
+    109,
+    "face"
+   ],
+   "to": [
+    111,
+    "shapes"
+   ]
+  },
+  {
+   "id": 114,
+   "from": [
+    111,
+    "all"
+   ],
+   "to": [
+    113,
+    "shapes"
+   ]
+  },
+  {
+   "id": 116,
+   "from": [
+    107,
+    "inner"
+   ],
+   "to": [
+    115,
+    "shapes"
+   ]
+  },
+  {
+   "id": 119,
+   "from": [
+    17,
+    "match"
+   ],
+   "to": [
+    118,
+    "shapes"
+   ]
+  },
+  {
+   "id": 121,
+   "from": [
+    118,
+    "face"
+   ],
+   "to": [
+    120,
+    "shapes"
+   ]
+  },
+  {
+   "id": 123,
+   "from": [
+    120,
+    "shapes"
+   ],
+   "to": [
+    122,
+    "shapes"
+   ]
+  },
+  {
+   "id": 125,
+   "from": [
+    122,
+    "top"
+   ],
+   "to": [
+    124,
+    "shapes"
+   ]
+  },
+  {
+   "id": 127,
+   "from": [
+    124,
+    "roof"
+   ],
+   "to": [
+    126,
+    "shapes"
+   ]
+  },
+  {
+   "id": 129,
+   "from": [
+    124,
+    "roof"
+   ],
+   "to": [
+    128,
+    "shapes"
+   ]
+  },
+  {
+   "id": 131,
+   "from": [
+    126,
+    "shapes"
+   ],
+   "to": [
+    130,
+    "shapes"
+   ]
+  },
+  {
+   "id": 133,
+   "from": [
+    130,
+    "top"
+   ],
+   "to": [
+    132,
+    "shapes"
+   ]
+  },
+  {
+   "id": 135,
+   "from": [
+    132,
+    "all"
+   ],
+   "to": [
+    134,
+    "shapes"
+   ]
+  },
+  {
+   "id": 137,
+   "from": [
+    21,
+    "match"
+   ],
+   "to": [
+    136,
+    "shapes"
+   ]
+  },
+  {
+   "id": 139,
+   "from": [
+    136,
+    "face"
+   ],
+   "to": [
+    138,
+    "shapes"
+   ]
+  },
+  {
+   "id": 141,
+   "from": [
+    138,
+    "shapes"
+   ],
+   "to": [
+    140,
+    "shapes"
+   ]
+  },
+  {
+   "id": 143,
+   "from": [
+    140,
+    "top"
+   ],
+   "to": [
+    142,
+    "shapes"
+   ]
+  },
+  {
+   "id": 145,
+   "from": [
+    142,
+    "roof"
+   ],
+   "to": [
+    144,
+    "shapes"
+   ]
+  },
+  {
+   "id": 147,
+   "from": [
+    142,
+    "roof"
+   ],
+   "to": [
+    146,
+    "shapes"
+   ]
+  },
+  {
+   "id": 149,
+   "from": [
+    144,
+    "shapes"
+   ],
+   "to": [
+    148,
+    "shapes"
+   ]
+  },
+  {
+   "id": 151,
+   "from": [
+    148,
+    "top"
+   ],
+   "to": [
+    150,
+    "shapes"
+   ]
+  },
+  {
+   "id": 153,
+   "from": [
+    150,
+    "all"
+   ],
+   "to": [
+    152,
+    "shapes"
+   ]
+  },
+  {
+   "id": 155,
+   "from": [
+    17,
+    "match"
+   ],
+   "to": [
+    154,
+    "shapes"
+   ]
+  },
+  {
+   "id": 156,
+   "from": [
+    21,
+    "match"
+   ],
+   "to": [
+    154,
+    "shapes"
+   ]
+  },
+  {
+   "id": 158,
+   "from": [
+    17,
+    "match"
+   ],
+   "to": [
+    157,
+    "shapes"
+   ]
+  },
+  {
+   "id": 159,
+   "from": [
+    21,
+    "match"
+   ],
+   "to": [
+    157,
+    "shapes"
+   ]
+  },
+  {
+   "id": 162,
+   "from": [
+    53,
+    "match"
+   ],
+   "to": [
+    161,
+    "shapes"
+   ]
+  },
+  {
+   "id": 164,
+   "from": [
+    161,
+    "inner"
+   ],
+   "to": [
+    163,
+    "shapes"
+   ]
+  },
+  {
+   "id": 166,
+   "from": [
+    163,
+    "face"
+   ],
+   "to": [
+    165,
+    "shapes"
+   ]
+  },
+  {
+   "id": 168,
+   "from": [
+    165,
+    "all"
+   ],
+   "to": [
+    167,
+    "shapes"
+   ]
+  },
+  {
+   "id": 170,
+   "from": [
+    21,
+    "match"
+   ],
+   "to": [
+    169,
+    "shapes"
+   ]
+  },
+  {
+   "id": 172,
+   "from": [
+    21,
+    "match"
+   ],
+   "to": [
+    171,
+    "shapes"
+   ]
+  },
+  {
+   "id": 174,
+   "from": [
+    171,
+    "face"
+   ],
+   "to": [
+    173,
+    "shapes"
+   ]
+  },
+  {
+   "id": 176,
+   "from": [
+    171,
+    "face"
+   ],
+   "to": [
+    175,
+    "shapes"
+   ]
+  },
+  {
+   "id": 179,
+   "from": [
+    6,
+    "sides"
+   ],
+   "to": [
+    178,
+    "shapes"
+   ]
+  },
+  {
+   "id": 181,
+   "from": [
+    178,
+    "match"
+   ],
+   "to": [
+    180,
+    "shapes"
+   ]
+  },
+  {
+   "id": 183,
+   "from": [
+    180,
+    "shapes"
+   ],
+   "to": [
+    182,
+    "shapes"
+   ]
+  },
+  {
+   "id": 185,
+   "from": [
+    182,
+    "top"
+   ],
+   "to": [
+    184,
+    "shapes"
+   ]
+  },
+  {
+   "id": 187,
+   "from": [
+    184,
+    "shapes"
+   ],
+   "to": [
+    186,
+    "shapes"
+   ]
+  },
+  {
+   "id": 189,
+   "from": [
+    186,
+    "top"
+   ],
+   "to": [
+    188,
+    "shapes"
+   ]
+  },
+  {
+   "id": 191,
+   "from": [
+    188,
+    "shapes"
+   ],
+   "to": [
+    190,
+    "shapes"
+   ]
+  },
+  {
+   "id": 193,
+   "from": [
+    190,
+    "top"
+   ],
+   "to": [
+    192,
+    "shapes"
+   ]
+  },
+  {
+   "id": 195,
+   "from": [
+    192,
+    "shapes"
+   ],
+   "to": [
+    194,
+    "shapes"
+   ]
+  },
+  {
+   "id": 197,
+   "from": [
+    194,
+    "top"
+   ],
+   "to": [
+    196,
+    "shapes"
+   ]
+  },
+  {
+   "id": 199,
+   "from": [
+    196,
+    "all"
+   ],
+   "to": [
+    198,
+    "shapes"
+   ]
+  },
+  {
+   "id": 201,
+   "from": [
+    194,
+    "top"
+   ],
+   "to": [
+    200,
+    "shapes"
+   ]
+  },
+  {
+   "id": 203,
+   "from": [
+    194,
+    "top"
+   ],
+   "to": [
+    202,
+    "shapes"
+   ]
+  },
+  {
+   "id": 205,
+   "from": [
+    202,
+    "last"
+   ],
+   "to": [
+    204,
+    "shapes"
+   ]
+  },
+  {
+   "id": 207,
+   "from": [
+    194,
+    "top"
+   ],
+   "to": [
+    206,
+    "shapes"
+   ]
+  },
+  {
+   "id": 209,
+   "from": [
+    206,
+    "all"
+   ],
+   "to": [
+    208,
+    "shapes"
+   ]
+  },
+  {
+   "id": 211,
+   "from": [
+    206,
+    "all"
+   ],
+   "to": [
+    210,
+    "shapes"
+   ]
+  },
+  {
+   "id": 213,
+   "from": [
+    208,
+    "shapes"
+   ],
+   "to": [
+    212,
+    "shapes"
+   ]
+  },
+  {
+   "id": 215,
+   "from": [
+    212,
+    "sides"
+   ],
+   "to": [
+    214,
+    "shapes"
+   ]
+  },
+  {
+   "id": 217,
+   "from": [
+    214,
+    "match"
+   ],
+   "to": [
+    216,
+    "shapes"
+   ]
+  },
+  {
+   "id": 220,
+   "from": [
+    10,
+    "top"
+   ],
+   "to": [
+    219,
+    "shapes"
+   ]
+  },
+  {
+   "id": 222,
+   "from": [
+    219,
+    "shapes"
+   ],
+   "to": [
+    221,
+    "shapes"
+   ]
+  },
+  {
+   "id": 224,
+   "from": [
+    221,
+    "sides"
+   ],
+   "to": [
+    223,
+    "shapes"
+   ]
+  },
+  {
+   "id": 226,
+   "from": [
+    223,
+    "rest"
+   ],
+   "to": [
+    225,
+    "shapes"
+   ]
+  },
+  {
+   "id": 228,
+   "from": [
+    225,
+    "rest"
+   ],
+   "to": [
+    227,
+    "shapes"
+   ]
+  },
+  {
+   "id": 230,
+   "from": [
+    223,
+    "match"
+   ],
+   "to": [
+    229,
+    "shapes"
+   ]
+  },
+  {
+   "id": 232,
+   "from": [
+    229,
+    "middle"
+   ],
+   "to": [
+    231,
+    "shapes"
+   ]
+  },
+  {
+   "id": 234,
+   "from": [
+    231,
+    "middle"
+   ],
+   "to": [
+    233,
+    "shapes"
+   ]
+  },
+  {
+   "id": 236,
+   "from": [
+    233,
+    "all"
+   ],
+   "to": [
+    235,
+    "shapes"
+   ]
+  },
+  {
+   "id": 238,
+   "from": [
+    235,
+    "match"
+   ],
+   "to": [
+    237,
+    "shapes"
+   ]
+  },
+  {
+   "id": 240,
+   "from": [
+    227,
+    "match"
+   ],
+   "to": [
+    239,
+    "shapes"
+   ]
+  },
+  {
+   "id": 242,
+   "from": [
+    239,
+    "middle"
+   ],
+   "to": [
+    241,
+    "shapes"
+   ]
+  },
+  {
+   "id": 244,
+   "from": [
+    241,
+    "middle"
+   ],
+   "to": [
+    243,
+    "shapes"
+   ]
+  },
+  {
+   "id": 246,
+   "from": [
+    243,
+    "all"
+   ],
+   "to": [
+    245,
+    "shapes"
+   ]
+  },
+  {
+   "id": 248,
+   "from": [
+    237,
+    "all"
+   ],
+   "to": [
+    247,
+    "shapes"
+   ]
+  },
+  {
+   "id": 250,
+   "from": [
+    247,
+    "inner"
+   ],
+   "to": [
+    249,
+    "shapes"
+   ]
+  },
+  {
+   "id": 252,
+   "from": [
+    249,
+    "face"
+   ],
+   "to": [
+    251,
+    "shapes"
+   ]
+  },
+  {
+   "id": 254,
+   "from": [
+    251,
+    "all"
+   ],
+   "to": [
+    253,
+    "shapes"
+   ]
+  },
+  {
+   "id": 256,
+   "from": [
+    247,
+    "inner"
+   ],
+   "to": [
+    255,
+    "shapes"
+   ]
+  },
+  {
+   "id": 258,
+   "from": [
+    245,
+    "all"
+   ],
+   "to": [
+    257,
+    "shapes"
+   ]
+  },
+  {
+   "id": 260,
+   "from": [
+    257,
+    "inner"
+   ],
+   "to": [
+    259,
+    "shapes"
+   ]
+  },
+  {
+   "id": 262,
+   "from": [
+    259,
+    "face"
+   ],
+   "to": [
+    261,
+    "shapes"
+   ]
+  },
+  {
+   "id": 264,
+   "from": [
+    261,
+    "all"
+   ],
+   "to": [
+    263,
+    "shapes"
+   ]
+  },
+  {
+   "id": 266,
+   "from": [
+    257,
+    "inner"
+   ],
+   "to": [
+    265,
+    "shapes"
+   ]
+  },
+  {
+   "id": 268,
+   "from": [
+    225,
+    "match"
+   ],
+   "to": [
+    267,
+    "shapes"
+   ]
+  },
+  {
+   "id": 270,
+   "from": [
+    267,
+    "middle"
+   ],
+   "to": [
+    269,
+    "shapes"
+   ]
+  },
+  {
+   "id": 272,
+   "from": [
+    269,
+    "first"
+   ],
+   "to": [
+    271,
+    "shapes"
+   ]
+  },
+  {
+   "id": 274,
+   "from": [
+    271,
+    "all"
+   ],
+   "to": [
+    273,
+    "shapes"
+   ]
+  },
+  {
+   "id": 276,
+   "from": [
+    273,
+    "inner"
+   ],
+   "to": [
+    275,
+    "shapes"
+   ]
+  },
+  {
+   "id": 278,
+   "from": [
+    275,
+    "face"
+   ],
+   "to": [
+    277,
+    "shapes"
+   ]
+  },
+  {
+   "id": 280,
+   "from": [
+    277,
+    "all"
+   ],
+   "to": [
+    279,
+    "shapes"
+   ]
+  },
+  {
+   "id": 282,
+   "from": [
+    223,
+    "match"
+   ],
+   "to": [
+    281,
+    "shapes"
+   ]
+  },
+  {
+   "id": 284,
+   "from": [
+    281,
+    "face"
+   ],
+   "to": [
+    283,
+    "shapes"
+   ]
+  },
+  {
+   "id": 286,
+   "from": [
+    283,
+    "shapes"
+   ],
+   "to": [
+    285,
+    "shapes"
+   ]
+  },
+  {
+   "id": 288,
+   "from": [
+    285,
+    "top"
+   ],
+   "to": [
+    287,
+    "shapes"
+   ]
+  },
+  {
+   "id": 290,
+   "from": [
+    287,
+    "roof"
+   ],
+   "to": [
+    289,
+    "shapes"
+   ]
+  },
+  {
+   "id": 292,
+   "from": [
+    287,
+    "roof"
+   ],
+   "to": [
+    291,
+    "shapes"
+   ]
+  },
+  {
+   "id": 294,
+   "from": [
+    285,
+    "top"
+   ],
+   "to": [
+    293,
+    "shapes"
+   ]
+  },
+  {
+   "id": 296,
+   "from": [
+    285,
+    "top"
+   ],
+   "to": [
+    295,
+    "shapes"
+   ]
+  },
+  {
+   "id": 298,
+   "from": [
+    285,
+    "top"
+   ],
+   "to": [
+    297,
+    "shapes"
+   ]
+  },
+  {
+   "id": 301,
+   "from": [
+    27,
+    "rest"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 302,
+   "from": [
+    56,
+    "frame"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 303,
+   "from": [
+    66,
+    "frame"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 304,
+   "from": [
+    76,
+    "frame"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 305,
+   "from": [
+    86,
+    "frame"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 306,
+   "from": [
+    96,
+    "frame"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 307,
+   "from": [
+    107,
+    "frame"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 308,
+   "from": [
+    124,
+    "gable"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 309,
+   "from": [
+    142,
+    "gable"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 310,
+   "from": [
+    161,
+    "frame"
+   ],
+   "to": [
+    300,
+    "shapes"
+   ]
+  },
+  {
+   "id": 312,
+   "from": [
+    221,
+    "top"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 313,
+   "from": [
+    227,
+    "rest"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 314,
+   "from": [
+    229,
+    "first"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 315,
+   "from": [
+    231,
+    "last"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 316,
+   "from": [
+    235,
+    "rest"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 317,
+   "from": [
+    239,
+    "first"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 318,
+   "from": [
+    241,
+    "last"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 319,
+   "from": [
+    247,
+    "frame"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 320,
+   "from": [
+    257,
+    "frame"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 321,
+   "from": [
+    267,
+    "first"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 322,
+   "from": [
+    269,
+    "middle"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 323,
+   "from": [
+    273,
+    "frame"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 324,
+   "from": [
+    287,
+    "gable"
+   ],
+   "to": [
+    311,
+    "shapes"
+   ]
+  },
+  {
+   "id": 326,
+   "from": [
+    15,
+    "top"
+   ],
+   "to": [
+    325,
+    "shapes"
+   ]
+  },
+  {
+   "id": 327,
+   "from": [
+    126,
+    "shapes"
+   ],
+   "to": [
+    325,
+    "shapes"
+   ]
+  },
+  {
+   "id": 328,
+   "from": [
+    128,
+    "shapes"
+   ],
+   "to": [
+    325,
+    "shapes"
+   ]
+  },
+  {
+   "id": 329,
+   "from": [
+    134,
+    "shapes"
+   ],
+   "to": [
+    325,
+    "shapes"
+   ]
+  },
+  {
+   "id": 330,
+   "from": [
+    144,
+    "shapes"
+   ],
+   "to": [
+    325,
+    "shapes"
+   ]
+  },
+  {
+   "id": 331,
+   "from": [
+    146,
+    "shapes"
+   ],
+   "to": [
+    325,
+    "shapes"
+   ]
+  },
+  {
+   "id": 332,
+   "from": [
+    152,
+    "shapes"
+   ],
+   "to": [
+    325,
+    "shapes"
+   ]
+  },
+  {
+   "id": 333,
+   "from": [
+    169,
+    "shapes"
+   ],
+   "to": [
+    325,
+    "shapes"
+   ]
+  },
+  {
+   "id": 335,
+   "from": [
+    289,
+    "shapes"
+   ],
+   "to": [
+    334,
+    "shapes"
+   ]
+  },
+  {
+   "id": 336,
+   "from": [
+    291,
+    "shapes"
+   ],
+   "to": [
+    334,
+    "shapes"
+   ]
+  },
+  {
+   "id": 337,
+   "from": [
+    293,
+    "shapes"
+   ],
+   "to": [
+    334,
+    "shapes"
+   ]
+  },
+  {
+   "id": 338,
+   "from": [
+    295,
+    "shapes"
+   ],
+   "to": [
+    334,
+    "shapes"
+   ]
+  },
+  {
+   "id": 340,
+   "from": [
+    62,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 341,
+   "from": [
+    72,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 342,
+   "from": [
+    82,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 343,
+   "from": [
+    92,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 344,
+   "from": [
+    103,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 345,
+   "from": [
+    113,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 346,
+   "from": [
+    167,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 347,
+   "from": [
+    253,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 348,
+   "from": [
+    263,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 349,
+   "from": [
+    279,
+    "inner"
+   ],
+   "to": [
+    339,
+    "shapes"
+   ]
+  },
+  {
+   "id": 351,
+   "from": [
+    58,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 352,
+   "from": [
+    62,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 353,
+   "from": [
+    64,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 354,
+   "from": [
+    68,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 355,
+   "from": [
+    72,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 356,
+   "from": [
+    74,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 357,
+   "from": [
+    78,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 358,
+   "from": [
+    82,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 359,
+   "from": [
+    84,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 360,
+   "from": [
+    88,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 361,
+   "from": [
+    92,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 362,
+   "from": [
+    94,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 363,
+   "from": [
+    99,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 364,
+   "from": [
+    103,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 365,
+   "from": [
+    105,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 366,
+   "from": [
+    109,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 367,
+   "from": [
+    113,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 368,
+   "from": [
+    115,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 369,
+   "from": [
+    154,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 370,
+   "from": [
+    157,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 371,
+   "from": [
+    163,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 372,
+   "from": [
+    167,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 373,
+   "from": [
+    173,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 374,
+   "from": [
+    175,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 375,
+   "from": [
+    200,
+    "rail"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 376,
+   "from": [
+    204,
+    "rail"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 377,
+   "from": [
+    249,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 378,
+   "from": [
+    253,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 379,
+   "from": [
+    255,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 380,
+   "from": [
+    259,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 381,
+   "from": [
+    263,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 382,
+   "from": [
+    265,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 383,
+   "from": [
+    275,
+    "sides"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 384,
+   "from": [
+    279,
+    "frame"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 385,
+   "from": [
+    297,
+    "shapes"
+   ],
+   "to": [
+    350,
+    "shapes"
+   ]
+  },
+  {
+   "id": 387,
+   "from": [
+    6,
+    "sides"
+   ],
+   "to": [
+    386,
+    "shapes"
+   ]
+  },
+  {
+   "id": 388,
+   "from": [
+    10,
+    "sides"
+   ],
+   "to": [
+    386,
+    "shapes"
+   ]
+  },
+  {
+   "id": 389,
+   "from": [
+    180,
+    "shapes"
+   ],
+   "to": [
+    386,
+    "shapes"
+   ]
+  },
+  {
+   "id": 391,
+   "from": [
+    184,
+    "shapes"
+   ],
+   "to": [
+    390,
+    "shapes"
+   ]
+  },
+  {
+   "id": 392,
+   "from": [
+    188,
+    "shapes"
+   ],
+   "to": [
+    390,
+    "shapes"
+   ]
+  },
+  {
+   "id": 393,
+   "from": [
+    192,
+    "shapes"
+   ],
+   "to": [
+    390,
+    "shapes"
+   ]
+  },
+  {
+   "id": 394,
+   "from": [
+    216,
+    "shapes"
+   ],
+   "to": [
+    390,
+    "shapes"
+   ]
+  },
+  {
+   "id": 396,
+   "from": [
+    198,
+    "shapes"
+   ],
+   "to": [
+    395,
+    "shapes"
+   ]
+  },
+  {
+   "id": 397,
+   "from": [
+    208,
+    "shapes"
+   ],
+   "to": [
+    395,
+    "shapes"
+   ]
+  },
+  {
+   "id": 398,
+   "from": [
+    210,
+    "shapes"
+   ],
+   "to": [
+    395,
+    "shapes"
+   ]
+  },
+  {
+   "id": 400,
+   "from": [
+    300,
+    "shapes"
+   ],
+   "to": [
+    399,
+    "shapes"
+   ]
+  },
+  {
+   "id": 401,
+   "from": [
+    311,
+    "shapes"
+   ],
+   "to": [
+    399,
+    "shapes"
+   ]
+  },
+  {
+   "id": 402,
+   "from": [
+    325,
+    "shapes"
+   ],
+   "to": [
+    399,
+    "shapes"
+   ]
+  },
+  {
+   "id": 403,
+   "from": [
+    334,
+    "shapes"
+   ],
+   "to": [
+    399,
+    "shapes"
+   ]
+  },
+  {
+   "id": 404,
+   "from": [
+    339,
+    "shapes"
+   ],
+   "to": [
+    399,
+    "shapes"
+   ]
+  },
+  {
+   "id": 405,
+   "from": [
+    350,
+    "shapes"
+   ],
+   "to": [
+    399,
+    "shapes"
+   ]
+  },
+  {
+   "id": 406,
+   "from": [
+    386,
+    "shapes"
+   ],
+   "to": [
+    399,
+    "shapes"
+   ]
+  },
+  {
+   "id": 407,
+   "from": [
+    390,
+    "shapes"
+   ],
+   "to": [
+    399,
+    "shapes"
+   ]
+  },
+  {
+   "id": 408,
+   "from": [
+    395,
+    "shapes"
+   ],
+   "to": [
+    399,
+    "shapes"
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "id": 1,
+   "name": "敷地と基礎"
+  },
+  {
+   "id": 12,
+   "name": "ホテルの壁"
+  },
+  {
+   "id": 55,
+   "name": "ホテルの窓"
+  },
+  {
+   "id": 117,
+   "name": "ホテルの屋根"
+  },
+  {
+   "id": 160,
+   "name": "入口"
+  },
+  {
+   "id": 177,
+   "name": "テラス"
+  },
+  {
+   "id": 218,
+   "name": "駅舎"
+  },
+  {
+   "id": 299,
+   "name": "仕上げ"
+  }
+ ]
+}

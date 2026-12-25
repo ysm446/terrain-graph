@@ -480,6 +480,7 @@ add_test(NAME vegetation COMMAND vegetation_tests)
 
 add_executable(building_tests tests/BuildingTests.cpp)
 target_link_libraries(building_tests PRIVATE terrain_graph_test_model)
+target_compile_definitions(building_tests PRIVATE TG_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 add_test(NAME building COMMAND building_tests)
 
 # ファイル入出力のテストで共通の実装は一度だけコンパイルする。

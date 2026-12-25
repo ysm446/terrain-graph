@@ -2275,6 +2275,27 @@ TG_TEST("モデル: 建物グラフのファイルは、知らないものがあ
     TG_CHECK(FromJson("{\"format\":\"city-graph-building\",\"nodes\":[{\"id\":1,\"type\":\"lot.rect\",\"params\":{\"no_such\":1}}]}", graph, error));
 }
 
+// ノードや既定値を変えたときに、作れなくなった建物や、割り当ての外れるスロットに気付くため。
+TG_TEST("モデル: 同梱の千畳敷駅（assets/buildings）をモデルにできる") {
+    ModelAsset asset;
+    Graph graph;
+    TG_CHECK(LoadGraph(fs::path(TG_ASSET_DIR) / "buildings" / "Senjojiki.tgbuilding", graph, asset.error));
+    asset.geometry = renderer::BuildBuilding(graph, asset.error);
+    TG_CHECK(asset.geometry != nullptr);
+    if (!asset.geometry) return;
+    const auto& g = *asset.geometry;
+    TG_CHECK(std::set<std::string>(g.slots.begin(), g.slots.end()) ==
+             std::set<std::string>({"Wall", "StationWall", "Roof", "StationRoof", "Glass", "Trim", "Concrete", "Deck", "Dark"}));
+    // 配置（Model Place のオフセットと Pad）はこの寸法と、底面の中心にある原点に合わせてある。
+    TG_CHECK(std::abs(g.maximum.x - g.minimum.x - 54.4f) < 0.5f);
+    TG_CHECK(std::abs(g.maximum.y - g.minimum.y - 28.0f) < 0.1f);
+    TG_CHECK(std::abs(g.maximum.z - g.minimum.z - 60.0f) < 0.5f);
+    TG_CHECK(std::abs(g.minimum.y) < 0.01f);
+    TG_CHECK(std::abs(g.maximum.x + g.minimum.x) < 1.0f && std::abs(g.maximum.z + g.minimum.z) < 1.0f);
+    TG_CHECK(g.lods.size() == 2 && g.lods[1].triangles * 2 < g.lods[0].triangles);
+    TG_CHECK(InconsistentTriangles(g) == 0);
+}
+
 // 引数を付けると、テストの代わりに次のことをする。
 //   --write <default|apartment|tower|factory> <path>   組み込みのグラフを書く
 //   --stats <path>...   寸法と段ごとの三角形を出す。フォルダなら中の建物グラフをすべて試し、失敗と合計だけを出す
