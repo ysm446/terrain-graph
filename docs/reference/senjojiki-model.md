@@ -1,10 +1,11 @@
 # 千畳敷駅・ホテル千畳敷の外観モデル
 
 作成日時: 2026-10-05 19:35
-更新日時: 2026-12-26 08:38
+更新日時: 2026-12-26 08:41
 
 **建物グラフ版ができた（2026-12-26）。** `assets/buildings/Senjojiki.tgbuilding`。組み方と、この Blender 版との比較は
-[building-graph.md](../design/building-graph.md) の「千畳敷駅の組み方」。シーン本体はまだ下の Blender 版を使っている。
+[building-graph.md](../design/building-graph.md) の「千畳敷駅の組み方」。シーン本体も同じ日に差し替えた
+（`data/Models/Buildings/Senjojiki/Senjojiki.tgmodel` の形の元が `Senjojiki.tgbuilding`）。以下は Blender 版の記録で、FBX と blend は同じフォルダに残してある。
 
 ## 対象と精度
 
