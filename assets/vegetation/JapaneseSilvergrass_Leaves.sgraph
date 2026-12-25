@@ -1,0 +1,200 @@
+{
+ "format": "surface-graph",
+ "version": 1,
+ "name": "JapaneseSilvergrass_Leaves",
+ "width": 1024,
+ "height": 1024,
+ "seed": 0,
+ "preview": {
+  "shape": "plane"
+ },
+ "nodes": [
+  {
+   "id": 1,
+   "type": "shape.leaf",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "form": 0,
+    "span": 1.0,
+    "width": 0.088,
+    "widest": 0.22,
+    "sharpness": 0.0,
+    "bend": 0.35,
+    "teeth": 0,
+    "toothDepth": 0.0,
+    "petiole": 0.0,
+    "veins": 0,
+    "veinDepth": 0.2
+   },
+   "seedOffset": 0
+  },
+  {
+   "id": 2,
+   "type": "pattern.twig",
+   "pos": [
+    260,
+    0
+   ],
+   "params": {
+    "arrangement": 2,
+    "leaves": 12,
+    "leafSize": 1.0,
+    "tipSize": 0.86,
+    "leafAngle": 0.022,
+    "span": 0.08,
+    "bend": 0.0,
+    "sideTwigs": 0,
+    "thickness": 0.0,
+    "jitter": 0.7,
+    "luminanceRandom": 0.45
+   },
+   "seedOffset": 1
+  },
+  {
+   "id": 3,
+   "type": "color.gradient_map",
+   "pos": [
+    520,
+    0
+   ],
+   "params": {
+    "gradient": [
+     {
+      "pos": 0.45,
+      "color": [
+       0.24,
+       0.385,
+       0.118,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.7,
+      "color": [
+       0.285,
+       0.44,
+       0.15,
+       1.0
+      ]
+     },
+     {
+      "pos": 1.0,
+      "color": [
+       0.34,
+       0.5,
+       0.2,
+       1.0
+      ]
+     }
+    ]
+   },
+   "seedOffset": 2
+  },
+  {
+   "id": 4,
+   "type": "adjust.levels",
+   "pos": [
+    520,
+    312.0
+   ],
+   "params": {
+    "inLow": 0.12,
+    "inHigh": 0.28
+   },
+   "seedOffset": 3
+  },
+  {
+   "id": 5,
+   "type": "derive.normal",
+   "pos": [
+    520,
+    624.0
+   ],
+   "params": {
+    "intensity": 0.004
+   },
+   "seedOffset": 4
+  },
+  {
+   "id": 6,
+   "type": "shape.uniform_color",
+   "pos": [
+    520,
+    936.0
+   ],
+   "params": {
+    "color": [
+     0.65,
+     0.65,
+     0.65,
+     1.0
+    ]
+   },
+   "seedOffset": 5
+  },
+  {
+   "id": 7,
+   "type": "io.material",
+   "pos": [
+    780,
+    156.0
+   ],
+   "params": {},
+   "seedOffset": 6
+  }
+ ],
+ "links": [
+  {
+   "from": 1,
+   "fromPin": "Height",
+   "to": 2,
+   "toPin": "Pattern"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 3,
+   "toPin": "In"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 4,
+   "toPin": "In"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "In"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 7,
+   "toPin": "Albedo"
+  },
+  {
+   "from": 5,
+   "fromPin": "Out",
+   "to": 7,
+   "toPin": "Normal"
+  },
+  {
+   "from": 6,
+   "fromPin": "Out",
+   "to": 7,
+   "toPin": "Roughness"
+  },
+  {
+   "from": 4,
+   "fromPin": "Out",
+   "to": 7,
+   "toPin": "Opacity"
+  }
+ ],
+ "exposedParams": []
+}

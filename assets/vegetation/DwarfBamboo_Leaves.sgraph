@@ -1,0 +1,277 @@
+{
+ "format": "surface-graph",
+ "version": 1,
+ "name": "DwarfBamboo_Leaves",
+ "width": 1024,
+ "height": 1024,
+ "seed": 0,
+ "preview": {
+  "shape": "plane"
+ },
+ "nodes": [
+  {
+   "id": 1,
+   "type": "shape.leaf",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "form": 0,
+    "span": 0.98,
+    "width": 0.135,
+    "widest": 0.27,
+    "sharpness": 0.7,
+    "teeth": 0,
+    "toothDepth": 0.0,
+    "petiole": 0.0,
+    "veins": 0,
+    "veinDepth": 0.5
+   },
+   "seedOffset": 0
+  },
+  {
+   "id": 2,
+   "type": "pattern.twig",
+   "pos": [
+    260,
+    0
+   ],
+   "params": {
+    "arrangement": 2,
+    "leaves": 6,
+    "leafSize": 0.78,
+    "tipSize": 1.0,
+    "leafAngle": 0.125,
+    "span": 0.1,
+    "bend": 0.0,
+    "sideTwigs": 0,
+    "thickness": 0.0,
+    "jitter": 0.4,
+    "luminanceRandom": 0.5
+   },
+   "seedOffset": 1
+  },
+  {
+   "id": 3,
+   "type": "pattern.twig",
+   "pos": [
+    520,
+    0
+   ],
+   "params": {
+    "arrangement": 0,
+    "leaves": 1,
+    "leafSize": 0.78,
+    "tipSize": 1.0,
+    "leafAngle": 0.1,
+    "span": 0.5,
+    "bend": 0.08,
+    "sideTwigs": 2,
+    "sideLength": 0.62,
+    "sideAngle": 0.14,
+    "thickness": 0.011,
+    "jitter": 0.35,
+    "luminanceRandom": 0.15
+   },
+   "seedOffset": 2
+  },
+  {
+   "id": 4,
+   "type": "color.gradient_map",
+   "pos": [
+    780,
+    0
+   ],
+   "params": {
+    "gradient": [
+     {
+      "pos": 0.4,
+      "color": [
+       0.29,
+       0.46,
+       0.107,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.7,
+      "color": [
+       0.39,
+       0.573,
+       0.16,
+       1.0
+      ]
+     },
+     {
+      "pos": 1.0,
+      "color": [
+       0.46,
+       0.635,
+       0.208,
+       1.0
+      ]
+     }
+    ]
+   },
+   "seedOffset": 3
+  },
+  {
+   "id": 5,
+   "type": "shape.uniform_color",
+   "pos": [
+    780,
+    312.0
+   ],
+   "params": {
+    "color": [
+     0.4,
+     0.44,
+     0.2,
+     1.0
+    ]
+   },
+   "seedOffset": 4
+  },
+  {
+   "id": 6,
+   "type": "blend.blend",
+   "pos": [
+    1040,
+    0
+   ],
+   "params": {
+    "mode": 0,
+    "opacity": 1.0
+   },
+   "seedOffset": 5
+  },
+  {
+   "id": 7,
+   "type": "adjust.levels",
+   "pos": [
+    780,
+    624.0
+   ],
+   "params": {
+    "inLow": 0.12,
+    "inHigh": 0.28
+   },
+   "seedOffset": 6
+  },
+  {
+   "id": 8,
+   "type": "derive.normal",
+   "pos": [
+    1040,
+    364.0
+   ],
+   "params": {
+    "intensity": 0.005
+   },
+   "seedOffset": 7
+  },
+  {
+   "id": 9,
+   "type": "shape.uniform_color",
+   "pos": [
+    1040,
+    624.0
+   ],
+   "params": {
+    "color": [
+     0.45,
+     0.45,
+     0.45,
+     1.0
+    ]
+   },
+   "seedOffset": 8
+  },
+  {
+   "id": 10,
+   "type": "io.material",
+   "pos": [
+    1300,
+    156.0
+   ],
+   "params": {},
+   "seedOffset": 9
+  }
+ ],
+ "links": [
+  {
+   "from": 1,
+   "fromPin": "Height",
+   "to": 2,
+   "toPin": "Pattern"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 3,
+   "toPin": "Pattern"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 4,
+   "toPin": "In"
+  },
+  {
+   "from": 5,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "Foreground"
+  },
+  {
+   "from": 4,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "Background"
+  },
+  {
+   "from": 3,
+   "fromPin": "Stem",
+   "to": 6,
+   "toPin": "Mask"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 7,
+   "toPin": "In"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 8,
+   "toPin": "In"
+  },
+  {
+   "from": 6,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "Albedo"
+  },
+  {
+   "from": 8,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "Normal"
+  },
+  {
+   "from": 9,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "Roughness"
+  },
+  {
+   "from": 7,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "Opacity"
+  }
+ ],
+ "exposedParams": []
+}

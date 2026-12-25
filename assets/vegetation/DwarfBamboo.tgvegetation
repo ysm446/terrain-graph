@@ -1,0 +1,224 @@
+{
+ "format": "terrain-graph.vegetation-graph",
+ "version": 1,
+ "name": "DwarfBamboo",
+ "seed": 1,
+ "variants": 3,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "stem.patch",
+   "name": "稈",
+   "pos": [
+    0.0,
+    130.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "radius": [
+     1.08,
+     1.14
+    ],
+    "lobes": 0.04,
+    "spacing": 0.24,
+    "jitter": 0.45,
+    "edge": 0.94,
+    "round": 1.0,
+    "bumps": 0.0,
+    "bumpSize": 1.2,
+    "length": 0.0,
+    "lean": 7,
+    "leanEdge": 14,
+    "leanJitter": 6,
+    "droop": [
+     6,
+     16
+    ],
+    "step": 0.1,
+    "thickness": 0.0052,
+    "taper": 0.5,
+    "height": [
+     0.98,
+     1.12
+    ],
+    "heightJitter": 0.16
+   }
+  },
+  {
+   "id": 2,
+   "type": "mesh.tube",
+   "name": "稈の筒",
+   "pos": [
+    520.0,
+    0.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "sides": [
+     3,
+     3,
+     0
+    ],
+    "stride": [
+     2,
+     4,
+     3
+    ],
+    "barkTile": 0.15
+   }
+  },
+  {
+   "id": 3,
+   "type": "leaf.cards",
+   "name": "葉",
+   "pos": [
+    520.0,
+    130.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "length": 0.32,
+    "width": 0.32,
+    "size": [
+     0.85,
+     1.1
+    ],
+    "sizeTip": 1.0,
+    "spacing": 0.078,
+    "tipSpread": 0.6,
+    "sideTurn": 180,
+    "cross": [
+     50,
+     80
+    ],
+    "start": 0.6,
+    "tipCards": 2,
+    "forward": 0.35,
+    "side": [
+     0.6,
+     1.0
+    ],
+    "lift": [
+     0.25,
+     0.6
+    ],
+    "lodCards": [
+     2,
+     2,
+     2
+    ],
+    "lodSpacing": [
+     1,
+     1.6,
+     2.4
+    ],
+    "lodScale": [
+     1,
+     1.2,
+     1.4
+    ]
+   }
+  },
+  {
+   "id": 4,
+   "type": "leaf.crown_normals",
+   "name": "樹冠の法線",
+   "pos": [
+    780.0,
+    130.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "radius": 1.3,
+    "smooth": 0.2,
+    "upBias": 1.0,
+    "fill": "ground",
+    "cell": 0.06,
+    "weight": 0.8
+   }
+  },
+  {
+   "id": 5,
+   "type": "mesh.core",
+   "name": "芯",
+   "pos": [
+    780.0,
+    260.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "radius": 1.0,
+    "smooth": 0.08,
+    "fill": "none",
+    "cell": 0.05,
+    "triangles": [
+     900,
+     500,
+     260
+    ],
+    "inset": [
+     0.17,
+     0.17,
+     0.16
+    ]
+   }
+  },
+  {
+   "id": 6,
+   "type": "out.model",
+   "name": "",
+   "pos": [
+    1040.0,
+    130.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "lods": 3
+   }
+  }
+ ],
+ "links": [
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 2,
+   "toPin": "In"
+  },
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 3,
+   "toPin": "In"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 4,
+   "toPin": "In"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "In"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "Mesh"
+  },
+  {
+   "from": 5,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "Mesh"
+  },
+  {
+   "from": 4,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "Leaves"
+  }
+ ]
+}

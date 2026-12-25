@@ -419,6 +419,47 @@ void TestPatch() {
     Bounds culms;
     culms.Add(Part(lods[0], Slot::Bark));
     Check(std::abs(culms.lo[1]) < 0.02f && culms.hi[1] > 0.7f, "軸は地面から面まで");
+    // しならせても、根元は地面、先は面のまま。曲がった分だけ根元が内側へ寄る。
+    graph.FindNode(patch)->Set("droop", 40, 40);
+    Check(vegetation::Evaluate(graph, 1, lods, error) && !lods.empty(), "しならせた軸を評価できる");
+    if (lods.empty()) return;
+    Bounds bent;
+    bent.Add(Part(lods[0], Slot::Bark));
+    Check(std::abs(bent.lo[1]) < 0.02f && std::abs(bent.hi[1] - culms.hi[1]) < 0.02f, "しならせても、地面から面まで届く");
+    Check(!Same(Part(lods[0], Slot::Bark), MeshData{}) && std::abs(bent.hi[0] - culms.hi[0]) < 0.02f, "先の位置は変わらない");
+}
+
+// 帯の葉: しなる幹に沿って曲がり、画像は 1 枚ぶんを通しで貼る。
+void TestBlades() {
+    Graph graph;
+    const uint64_t trunk = graph.AddNode("stem.trunk", 0, 0)->id, blades = graph.AddNode("leaf.blades", 0, 0)->id;
+    const uint64_t output = graph.AddNode(vegetation::kOutputNodeType, 0, 0)->id;
+    graph.FindNode(trunk)->Set("height", 1.2f, 1.2f).Set("lean", 20, 20).Set("wander", 0).Set("step", 0.05f).Set("stems", 40, 40).Set("stemFan", 1).Set("stemScale", 1).Set("spread", 0.1f);
+    graph.FindNode(blades)->Set("lodKeep", 1, 0.5f, 0.25f);
+    Check(graph.AddLink(trunk, 0, blades, 0) && graph.AddLink(blades, 0, output, 1), "帯の葉のグラフを組める");
+    const auto measure = [&](float droop) {
+        graph.FindNode(trunk)->Set("droop", droop, droop);
+        std::vector<LodMesh> lods;
+        std::string error;
+        Check(vegetation::Evaluate(graph, 1, lods, error) && lods.size() == 3, "帯の葉を評価できる");
+        Bounds bounds;
+        if (lods.size() != 3) return bounds;
+        const MeshData& mesh = Part(lods[0], Slot::Leaves);
+        bounds.Add(mesh);
+        Check(mesh.indices.size() == 40 * 8 * 6, "軸 1 本に、節の数だけ四角形ができる");
+        Check(Part(lods[1], Slot::Leaves).indices.size() % (5 * 6) == 0 && Part(lods[1], Slot::Leaves).indices.size() < mesh.indices.size() / 2, "段ごとに節と本数が減る");
+        // 隣り合う四角形は、位置も画像も繋がっている。
+        bool joined = true;
+        for (size_t i = 0; i + 7 < mesh.vertices.size(); i += 4) {
+            if ((i / 4) % 8 == 7) continue;
+            const auto &a = mesh.vertices[i + 3], &b = mesh.vertices[i + 4];
+            joined = joined && std::abs(a.position.x - b.position.x) + std::abs(a.position.y - b.position.y) + std::abs(a.uv.y - b.uv.y) < 1e-4f;
+        }
+        Check(joined && mesh.vertices[0].uv.y == 1.0f && mesh.vertices[31].uv.y == 0.0f, "帯は切れ目なく繋がる");
+        return bounds;
+    };
+    const Bounds straight = measure(0), bent = measure(110);
+    Check(bent.hi[1] < straight.hi[1] - 0.1f && bent.hi[0] > straight.hi[0] + 0.1f, "しなると、低く広がる");
 }
 
 void TestBundled() {
@@ -435,12 +476,24 @@ void TestBundled() {
         const auto has = [&](std::string_view type) {
             return std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const vegetation::Node& node) { return node.def && node.def->type == type; });
         };
-        const bool expected[3] = {true, has("leaf.cards"), has("mesh.core")};
+        // 幹の筒は、「角数」が 3 以上の段にだけできる（遠くの段で省く樹種がある）。
+        const auto tubed = [&](size_t lod) {
+            return std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const vegetation::Node& node) {
+                if (!node.def || node.def->type != std::string_view("mesh.tube")) return false;
+                for (size_t i = 0; i < node.def->params.size(); ++i) {
+                    if (node.def->params[i].name == std::string_view("sides")) return node.params[i][lod] >= 3.0f;
+                }
+                return false;
+            });
+        };
+        const bool leaves = has("leaf.cards") || has("leaf.blades"), core = has("mesh.core");
         for (int variant = 1; variant <= graph.variants; ++variant) {
             std::vector<vegetation::LodMesh> lods;
             Check(vegetation::Evaluate(graph, variant, lods, error) && lods.size() == 3, (name + " を 3 段で作れる " + error).c_str());
             size_t previous = 50000 * 3;
-            for (const auto& lod : lods) {
+            for (size_t level = 0; level < lods.size(); ++level) {
+                const auto& lod = lods[level];
+                const bool expected[3] = {tubed(level), leaves, core};
                 size_t indices = 0;
                 Check(lod.slots.size() == std::size(expected), (name + " のスロットは幹・葉・芯").c_str());
                 for (size_t i = 0; i < lod.slots.size() && i < std::size(expected); ++i) {
@@ -452,7 +505,7 @@ void TestBundled() {
             }
         }
     }
-    Check(count >= 14, "同梱の樹種が見つかる");
+    Check(count >= 17, "同梱の樹種が見つかる");
 }
 
 void TestLoadModel() {
@@ -492,6 +545,7 @@ int main(int argc, char** argv) {
     TestClump();
     TestSpiral();
     TestPatch();
+    TestBlades();
     TestBundled();
     TestLoadModel();
     if (g_failures == 0) std::cout << "vegetation tests passed\n";

@@ -104,6 +104,7 @@ StemSample SampleStem(const Stem& stem, float at) {
 struct Card {
     Vec3 corners[4];  // 付け根の左・右、先の右・左
     Vec3 normals[4];
+    float from = 0.0f, to = 1.0f;  // 画像の、付け根 0 〜 先 1 のどこを貼るか
 };
 struct CardSet {
     std::array<std::vector<Card>, kMaxLods> lods;
@@ -160,10 +161,11 @@ void EvaluateTrunk(const Context& c, Value& out) {
     const auto grow = [&](Stem& axis, const Vec3& start, float heading, float length, float base, float top, Random& own) {
         Random bent = c.RandomFor(c.ChildId(axis.id, 1));
         const float low = c.Draw("baseLean", bent) * kDegrees, bend = std::max(c.Draw("baseBend", bent), 0.01f);
+        const float droop = c.P("droop")[1] > 0.0f ? c.Draw("droop", bent) * kDegrees : 0.0f;
         Grow(axis, start, heading, length, c.F("step"), c.F("wander"), -c.F("sink"), own, [&](float t) {
-            if (low <= top) return kPi * 0.5f - top;
+            if (low <= top) return kPi * 0.5f - top - droop * t * t;
             const float u = std::min(t / bend, 1.0f);
-            return kPi * 0.5f - Lerp(low, top, u * u * (3.0f - 2.0f * u));
+            return kPi * 0.5f - Lerp(low, top, u * u * (3.0f - 2.0f * u)) - droop * t * t;
         });
         SetRadii(axis, base, c.F("taper"), c.F("radiusMin"));
         out.stems.push_back(std::move(axis));
@@ -226,12 +228,27 @@ void EvaluatePatch(const Context& c, Value& out) {
             const float stray = std::tan(random.Unit() * c.F("leanJitter") * kDegrees);
             const Vec3 axis = Normalize(Vec3{std::cos(angle) * lean + std::cos(turn) * stray, 1.0f, std::sin(angle) * lean + std::sin(turn) * stray});
             const float length = c.F("length") > 0.0f ? c.F("length") : std::max(top / axis.y, 0.02f);
-            const Vec3 start = Vec3{x, top, z} - axis * length;
+            const Vec3 end{x, top, z}, start = end - axis * length;
             const int count = std::clamp(static_cast<int>(length / c.F("step")), 2, kMaxSegments);
             for (int i = 0; i <= count; ++i) {
                 const float at = length * static_cast<float>(i) / static_cast<float>(count);
                 stem.points.push_back(start + axis * at);
                 stem.along.push_back(at);
+            }
+            if (c.P("droop")[1] > 0.0f) {
+                // 傾いた向きへ、先ほど寝かせる。先が面に届くよう、曲げてから位置（と、地面から伸ばすときは長さ）を合わせる。
+                const float droop = c.Draw("droop", random) * kDegrees, base = std::acos(std::clamp(axis.y, -1.0f, 1.0f));
+                const Vec3 heading = Normalize(Vec3{axis.x, 0.0f, axis.z}, {std::cos(angle), 0.0f, std::sin(angle)});
+                std::vector<Vec3> curve{Vec3{}};
+                for (int i = 0; i < count; ++i) {
+                    const float t = (static_cast<float>(i) + 0.5f) / static_cast<float>(count), bent = base + droop * t * t;
+                    curve.push_back(curve.back() + (kUp * std::cos(bent) + heading * std::sin(bent)) * (length / static_cast<float>(count)));
+                }
+                const float stretch = c.F("length") > 0.0f || curve.back().y < length * 0.2f ? 1.0f : top / curve.back().y;
+                for (size_t i = 0; i < curve.size(); ++i) {
+                    stem.points[i] = end + (curve[i] - curve.back()) * stretch;
+                    stem.along[i] *= stretch;
+                }
             }
             SetRadii(stem, c.F("thickness"), c.F("taper"), 0.0f);
             out.stems.push_back(std::move(stem));
@@ -418,7 +435,8 @@ void EvaluateCards(const Context& c, const Value& in, Value& out) {
                 const float length = c.F("length") * scale, half = c.F("width") * scale * 0.5f;
                 const Vec3 axis = Normalize(direction), root = base - axis * (0.05f * length), horizontal = Sideways(axis);
                 if (lod == 0) out.cards.shoots.push_back({ToFloat3(root + axis * (length * 0.5f)), length * 0.5f});
-                const float roll = random.Signed() * 0.35f;
+                float roll = random.Signed() * 0.35f;
+                roll += (roll < 0.0f ? -1.0f : 1.0f) * c.F("tilt") * kDegrees;
                 for (int k = 0; k < planes && cards.size() < kMaxCards; ++k) {
                     float angle = roll;
                     if (k > 0) {
@@ -456,6 +474,40 @@ void EvaluateCards(const Context& c, const Value& in, Value& out) {
                 spray(stem.points.back(), tangent + across * (std::cos(angle) * spread) + over * (std::sin(angle) * spread) + kUp * 0.1f);
             }
         }
+    }
+}
+
+// 軸 1 本に、軸に沿って曲がる帯を 1 枚。節ごとの四角形を、画像を割り当てたカードとして並べる。
+void EvaluateBlades(const Context& c, const Value& in, Value& out) {
+    for (const Stem& stem : in.stems) {
+        if (stem.broken || stem.cut) continue;
+        Random random = c.RandomFor(c.ChildId(stem.id, 0));
+        const float order = random.Unit(), twist = c.Draw("twist", random) * kDegrees, up = c.F("up");
+        const Vec3 side = Sideways(stem.points.back() - stem.points.front());
+        for (int lod = 0; lod < kMaxLods; ++lod) {
+            const auto level = static_cast<size_t>(lod);
+            const int segments = c.I("lodSegments", lod);
+            auto& cards = out.cards.lods[level];
+            // 粗い段で残る軸は、細かい段でも必ず使う。
+            if (segments <= 0 || order >= c.P("lodKeep")[level]) continue;
+            const float half = c.F("width") * c.P("lodScale")[level] * 0.5f;
+            Vec3 across, normal, center;
+            for (int i = 0; i <= segments && cards.size() < kMaxCards; ++i) {
+                const float t = static_cast<float>(i) / static_cast<float>(segments);
+                const StemSample sample = SampleStem(stem, stem.Length() * t);
+                const Vec3 nextAcross = Normalize(side * std::cos(twist * t) + kUp * (std::sin(twist * t) * 0.3f), side);
+                Vec3 face = Normalize(Cross(side, sample.tangent));
+                if (face.y < 0.0f) face = face * -1.0f;
+                const Vec3 nextNormal = Normalize(face * (1.0f - up) + kUp * up);
+                if (i > 0)
+                    cards.push_back({{center - across * half, center + across * half, sample.position + nextAcross * half, sample.position - nextAcross * half},
+                                     {normal, normal, nextNormal, nextNormal}, static_cast<float>(i - 1) / static_cast<float>(segments), t});
+                across = nextAcross;
+                normal = nextNormal;
+                center = sample.position;
+            }
+        }
+        for (const float t : {0.2f, 0.5f, 0.8f}) out.cards.shoots.push_back({ToFloat3(SampleStem(stem, stem.Length() * t).position), c.F("width")});
     }
 }
 
@@ -515,6 +567,7 @@ private:
         else if (type == "stem.branch") EvaluateBranch(context, in, out);
         else if (type == "mesh.tube") EvaluateTube(context, in, out);
         else if (type == "leaf.cards") EvaluateCards(context, in, out);
+        else if (type == "leaf.blades") EvaluateBlades(context, in, out);
         else if (type == "leaf.crown_normals") EvaluateCrownNormals(context, in, out);
         else if (type == "mesh.core") EvaluateCore(context, in, out);
         return m_values[node.id] = std::move(out);
@@ -553,7 +606,7 @@ bool Evaluate(const Graph& graph, int variant, std::vector<LodMesh>& lods, std::
             const Vec3 du = card.corners[1] - card.corners[0], dv = card.corners[0] - card.corners[3];
             uint32_t v[4];
             for (int i = 0; i < 4; ++i)
-                v[i] = AddVertex(leaves, card.corners[i], card.normals[i], du, dv, i == 1 || i == 2 ? 1.0f : 0.0f, i < 2 ? 1.0f : 0.0f);
+                v[i] = AddVertex(leaves, card.corners[i], card.normals[i], du, dv, i == 1 || i == 2 ? 1.0f : 0.0f, 1.0f - (i < 2 ? card.from : card.to));
             // 2 枚の三角形の表裏を揃える（法線は四隅で違うので、別々に決めると裏返ることがある）。
             const Vec3 normal = card.normals[0] + card.normals[1] + card.normals[2] + card.normals[3];
             const bool flip = Dot(Cross(du, card.corners[2] - card.corners[0]), normal) < 0.0f;
