@@ -1,0 +1,349 @@
+{
+ "format": "surface-graph",
+ "version": 1,
+ "name": "Fichte_Bark",
+ "width": 1024,
+ "height": 1024,
+ "seed": 0,
+ "preview": {
+  "shape": "plane"
+ },
+ "nodes": [
+  {
+   "id": 1,
+   "type": "shape.shape",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "shape": 1,
+    "size": [
+     0.95,
+     0.72
+    ],
+    "bevel": 0.35
+   },
+   "seedOffset": 0
+  },
+  {
+   "id": 2,
+   "type": "pattern.scatter",
+   "pos": [
+    260,
+    0
+   ],
+   "params": {
+    "density": 22,
+    "perCell": 3,
+    "size": 1.2,
+    "sizeRandom": 0.45,
+    "rotationRandom": 0.12,
+    "luminanceRandom": 0.6
+   },
+   "seedOffset": 1
+  },
+  {
+   "id": 3,
+   "type": "noise.perlin",
+   "pos": [
+    0,
+    312.0
+   ],
+   "params": {
+    "scale": 5,
+    "octaves": 4
+   },
+   "seedOffset": 2
+  },
+  {
+   "id": 4,
+   "type": "filter.warp",
+   "pos": [
+    520,
+    0
+   ],
+   "params": {
+    "intensity": 0.02
+   },
+   "seedOffset": 3
+  },
+  {
+   "id": 5,
+   "type": "noise.perlin",
+   "pos": [
+    260,
+    416.0
+   ],
+   "params": {
+    "scale": 40,
+    "scaleY": 14,
+    "octaves": 4,
+    "gain": 0.6
+   },
+   "seedOffset": 4
+  },
+  {
+   "id": 6,
+   "type": "blend.blend",
+   "pos": [
+    780,
+    0
+   ],
+   "params": {
+    "mode": 0,
+    "opacity": 0.45
+   },
+   "seedOffset": 5
+  },
+  {
+   "id": 7,
+   "type": "color.gradient_map",
+   "pos": [
+    1040,
+    0
+   ],
+   "params": {
+    "gradient": [
+     {
+      "pos": 0.0,
+      "color": [
+       0.22,
+       0.155,
+       0.115,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.35,
+      "color": [
+       0.29,
+       0.21,
+       0.158,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.65,
+      "color": [
+       0.35,
+       0.262,
+       0.2,
+       1.0
+      ]
+     },
+     {
+      "pos": 1.0,
+      "color": [
+       0.42,
+       0.33,
+       0.265,
+       1.0
+      ]
+     }
+    ]
+   },
+   "seedOffset": 6
+  },
+  {
+   "id": 8,
+   "type": "shape.uniform_color",
+   "pos": [
+    1040,
+    312.0
+   ],
+   "params": {
+    "color": [
+     0.36,
+     0.345,
+     0.31,
+     1.0
+    ]
+   },
+   "seedOffset": 7
+  },
+  {
+   "id": 9,
+   "type": "adjust.levels",
+   "pos": [
+    780,
+    416.0
+   ],
+   "params": {
+    "inLow": 0.5,
+    "inHigh": 0.75
+   },
+   "seedOffset": 8
+  },
+  {
+   "id": 10,
+   "type": "blend.blend",
+   "pos": [
+    1300,
+    0
+   ],
+   "params": {
+    "mode": 0,
+    "opacity": 0.45
+   },
+   "seedOffset": 9
+  },
+  {
+   "id": 11,
+   "type": "derive.normal",
+   "pos": [
+    1300,
+    364.0
+   ],
+   "params": {
+    "intensity": 0.007
+   },
+   "seedOffset": 10
+  },
+  {
+   "id": 12,
+   "type": "derive.ao",
+   "pos": [
+    1300,
+    624.0
+   ],
+   "params": {
+    "heightScale": 0.02,
+    "radius": 0.012
+   },
+   "seedOffset": 11
+  },
+  {
+   "id": 13,
+   "type": "shape.uniform_color",
+   "pos": [
+    1300,
+    884.0
+   ],
+   "params": {
+    "color": [
+     0.8,
+     0.8,
+     0.8,
+     1.0
+    ]
+   },
+   "seedOffset": 12
+  },
+  {
+   "id": 14,
+   "type": "io.material",
+   "pos": [
+    1560,
+    208.0
+   ],
+   "params": {},
+   "seedOffset": 13
+  }
+ ],
+ "links": [
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 2,
+   "toPin": "Pattern"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 4,
+   "toPin": "In"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 4,
+   "toPin": "Gradient"
+  },
+  {
+   "from": 5,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "Foreground"
+  },
+  {
+   "from": 4,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "Background"
+  },
+  {
+   "from": 6,
+   "fromPin": "Out",
+   "to": 7,
+   "toPin": "In"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 9,
+   "toPin": "In"
+  },
+  {
+   "from": 8,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "Foreground"
+  },
+  {
+   "from": 7,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "Background"
+  },
+  {
+   "from": 9,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "Mask"
+  },
+  {
+   "from": 6,
+   "fromPin": "Out",
+   "to": 11,
+   "toPin": "In"
+  },
+  {
+   "from": 6,
+   "fromPin": "Out",
+   "to": 12,
+   "toPin": "In"
+  },
+  {
+   "from": 10,
+   "fromPin": "Out",
+   "to": 14,
+   "toPin": "Albedo"
+  },
+  {
+   "from": 11,
+   "fromPin": "Out",
+   "to": 14,
+   "toPin": "Normal"
+  },
+  {
+   "from": 12,
+   "fromPin": "Out",
+   "to": 14,
+   "toPin": "AO"
+  },
+  {
+   "from": 13,
+   "fromPin": "Out",
+   "to": 14,
+   "toPin": "Roughness"
+  },
+  {
+   "from": 6,
+   "fromPin": "Out",
+   "to": 14,
+   "toPin": "Displacement"
+  }
+ ],
+ "exposedParams": []
+}

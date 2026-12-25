@@ -231,6 +231,35 @@ void TestSpruce() {
     }
 }
 
+// 同梱の樹種（assets/vegetation）。ノードや既定値を変えたときに、作れなくなった樹種に気付くため。
+void TestBundled() {
+    int count = 0;
+    std::error_code ec;
+    for (const auto& file : std::filesystem::directory_iterator(std::filesystem::path(TG_ASSET_DIR) / "vegetation", ec)) {
+        if (file.path().extension() != ".tgvegetation") continue;
+        ++count;
+        const std::string name = file.path().filename().string();
+        vegetation::Graph graph;
+        std::string error;
+        Check(vegetation::LoadGraph(file.path(), graph, error), (name + " を読める " + error).c_str());
+        for (int variant = 1; variant <= graph.variants; ++variant) {
+            std::vector<vegetation::LodMesh> lods;
+            Check(vegetation::Evaluate(graph, variant, lods, error) && lods.size() == 3, (name + " を 3 段で作れる " + error).c_str());
+            size_t previous = 50000 * 3;
+            for (const auto& lod : lods) {
+                size_t indices = 0;
+                for (const auto& slot : lod.slots) {
+                    Check(!slot.indices.empty(), (name + " の幹・葉・芯が揃う").c_str());
+                    indices += slot.indices.size();
+                }
+                Check(indices < previous, (name + " の三角形が段ごとに減る（LOD0 は 5 万まで）").c_str());
+                previous = indices;
+            }
+        }
+    }
+    Check(count >= 2, "同梱の樹種が見つかる");
+}
+
 void TestLoadModel() {
     const fs::path path = fs::temp_directory_path() / L"terrain_graph_vegetation_test.tgvegetation";
     std::ofstream(path, std::ios::binary) << vegetation::ToJson(vegetation::MakeDefaultGraph());
@@ -263,6 +292,7 @@ int main(int argc, char** argv) {
     TestGraph();
     TestEditing();
     TestSpruce();
+    TestBundled();
     TestLoadModel();
     if (g_failures == 0) std::cout << "vegetation tests passed\n";
     return g_failures == 0 ? 0 : 1;

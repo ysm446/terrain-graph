@@ -1,0 +1,223 @@
+{
+ "format": "surface-graph",
+ "version": 1,
+ "name": "Fichte_Needles",
+ "width": 512,
+ "height": 1024,
+ "seed": 0,
+ "preview": {
+  "shape": "plane"
+ },
+ "nodes": [
+  {
+   "id": 1,
+   "type": "pattern.needles",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {},
+   "seedOffset": 0
+  },
+  {
+   "id": 2,
+   "type": "blend.blend",
+   "pos": [
+    260,
+    0
+   ],
+   "params": {
+    "mode": 0,
+    "opacity": 0.45
+   },
+   "seedOffset": 1
+  },
+  {
+   "id": 3,
+   "type": "color.gradient_map",
+   "pos": [
+    520,
+    0
+   ],
+   "params": {
+    "gradient": [
+     {
+      "pos": 0.0,
+      "color": [
+       0.045,
+       0.095,
+       0.04,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.45,
+      "color": [
+       0.085,
+       0.18,
+       0.075,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.75,
+      "color": [
+       0.115,
+       0.235,
+       0.095,
+       1.0
+      ]
+     },
+     {
+      "pos": 1.0,
+      "color": [
+       0.15,
+       0.29,
+       0.12,
+       1.0
+      ]
+     }
+    ]
+   },
+   "seedOffset": 2
+  },
+  {
+   "id": 4,
+   "type": "shape.uniform_color",
+   "pos": [
+    520,
+    312.0
+   ],
+   "params": {
+    "color": [
+     0.42,
+     0.28,
+     0.17,
+     1.0
+    ]
+   },
+   "seedOffset": 3
+  },
+  {
+   "id": 5,
+   "type": "blend.blend",
+   "pos": [
+    780,
+    0
+   ],
+   "params": {
+    "mode": 0,
+    "opacity": 1.0
+   },
+   "seedOffset": 4
+  },
+  {
+   "id": 6,
+   "type": "derive.normal",
+   "pos": [
+    780,
+    364.0
+   ],
+   "params": {
+    "intensity": 0.008
+   },
+   "seedOffset": 5
+  },
+  {
+   "id": 7,
+   "type": "shape.uniform_color",
+   "pos": [
+    780,
+    624.0
+   ],
+   "params": {
+    "color": [
+     0.6,
+     0.6,
+     0.6,
+     1.0
+    ]
+   },
+   "seedOffset": 6
+  },
+  {
+   "id": 8,
+   "type": "io.material",
+   "pos": [
+    1040,
+    156.0
+   ],
+   "params": {},
+   "seedOffset": 7
+  }
+ ],
+ "links": [
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 2,
+   "toPin": "Foreground"
+  },
+  {
+   "from": 1,
+   "fromPin": "Random",
+   "to": 2,
+   "toPin": "Background"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 3,
+   "toPin": "In"
+  },
+  {
+   "from": 4,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "Foreground"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "Background"
+  },
+  {
+   "from": 1,
+   "fromPin": "Stem",
+   "to": 5,
+   "toPin": "Mask"
+  },
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "In"
+  },
+  {
+   "from": 5,
+   "fromPin": "Out",
+   "to": 8,
+   "toPin": "Albedo"
+  },
+  {
+   "from": 6,
+   "fromPin": "Out",
+   "to": 8,
+   "toPin": "Normal"
+  },
+  {
+   "from": 7,
+   "fromPin": "Out",
+   "to": 8,
+   "toPin": "Roughness"
+  },
+  {
+   "from": 1,
+   "fromPin": "Cover",
+   "to": 8,
+   "toPin": "Opacity"
+  }
+ ],
+ "exposedParams": []
+}
