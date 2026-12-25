@@ -136,7 +136,7 @@ void TestGraph() {
         return !vegetation::FromJson(text, out, reason) && !reason.empty() && out.nodes.empty();
     };
     Check(rejects("stem.trunk", "stem.unknown"), "知らないノードは失敗にする");
-    Check(rejects("\"whorl\"", "\"spiral\""), "知らない選択肢は失敗にする");
+    Check(rejects("\"whorl\"", "\"unknown\""), "知らない選択肢は失敗にする");
     Check(rejects("\"taper\"", "\"tapper\""), "知らないパラメータは失敗にする");
     Check(rejects("vegetation-graph", "other"), "別の形式は失敗にする");
 }
@@ -288,6 +288,34 @@ void TestFork() {
     Check(!same(plain[0].slots[0], forked[0].slots[0]), "分かれると幹が変わる");
 }
 
+void TestClump() {
+    Graph graph = vegetation::MakeDefaultGraph();
+    auto& trunk = *std::find_if(graph.nodes.begin(), graph.nodes.end(), [](const auto& n) { return std::string_view(n.def->type) == "stem.trunk"; });
+    const uint64_t id = trunk.id;
+    std::erase_if(graph.links, [&](const auto& link) {
+        return std::string_view(graph.FindNode(link.toNode)->def->type) == "stem.branch" || std::string_view(graph.FindNode(link.toNode)->def->type) == "leaf.cards";
+    });
+    // 幹の筒だけの三角形数と、根元の近くが地面に沿って伸びる距離を測る。
+    const auto measure = [&] {
+        std::vector<LodMesh> lods;
+        std::string error;
+        Check(vegetation::Evaluate(graph, 1, lods, error) && !lods.empty(), "株立ちと根曲がりを評価できる");
+        std::pair<size_t, float> result{0, 0.0f};
+        if (lods.empty()) return result;
+        result.first = lods[0].slots[0].indices.size();
+        for (const auto& v : lods[0].slots[0].vertices)
+            if (v.position.y < 2.0f) result.second = std::max(result.second, std::hypot(v.position.x, v.position.z));
+        return result;
+    };
+    graph.FindNode(id)->Set("height", 10, 10).Set("lean", 0, 0).Set("stemScale", 1);
+    const auto single = measure();
+    graph.FindNode(id)->Set("stems", 3, 3);
+    Check(measure().first == single.first * 3, "本数のぶんだけ幹が増える");
+    graph.FindNode(id)->Set("stems", 1, 1).Set("baseLean", 70, 70).Set("baseBend", 0.3f, 0.3f);
+    const auto bent = measure();
+    Check(bent.first == single.first && bent.second > single.second + 1.0f, "根曲がりの幹は、根元が横へ伸びる");
+}
+
 void TestBundled() {
     int count = 0;
     std::error_code ec;
@@ -319,7 +347,7 @@ void TestBundled() {
             }
         }
     }
-    Check(count >= 8, "同梱の樹種が見つかる");
+    Check(count >= 9, "同梱の樹種が見つかる");
 }
 
 void TestLoadModel() {
@@ -356,6 +384,7 @@ int main(int argc, char** argv) {
     TestSpruce();
     TestBroken();
     TestFork();
+    TestClump();
     TestBundled();
     TestLoadModel();
     if (g_failures == 0) std::cout << "vegetation tests passed\n";

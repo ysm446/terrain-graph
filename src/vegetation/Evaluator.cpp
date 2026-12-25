@@ -154,9 +154,34 @@ void EvaluateTrunk(const Context& c, Value& out) {
     Random random = c.RandomFor(stem.id);
     const float height = c.Draw("height", random), radius = height * c.Draw("radius", random);
     const float yaw = random.Unit() * 2.0f * kPi, lean = c.Draw("lean", random) * kDegrees;
-    Grow(stem, {0.0f, -c.F("sink"), 0.0f}, yaw, height, c.F("step"), c.F("wander"), -c.F("sink"), random, [&](float) { return kPi * 0.5f - lean; });
-    SetRadii(stem, radius, c.F("taper"), c.F("radiusMin"));
-    out.stems.push_back(std::move(stem));
+    // 株立ちと根曲がりは別の乱数の列で決め、使わない木の形を変えない。
+    Random clump = c.RandomFor(c.ChildId(stem.id, 0));
+    const int count = std::max(static_cast<int>(std::lround(clump.Between(c.P("stems")[0] - 0.499f, c.P("stems")[1] + 0.499f))), 1);
+    const auto grow = [&](Stem& axis, const Vec3& start, float heading, float length, float base, float top, Random& own) {
+        Random bent = c.RandomFor(c.ChildId(axis.id, 1));
+        const float low = c.Draw("baseLean", bent) * kDegrees, bend = std::max(c.Draw("baseBend", bent), 0.01f);
+        Grow(axis, start, heading, length, c.F("step"), c.F("wander"), -c.F("sink"), own, [&](float t) {
+            if (low <= top) return kPi * 0.5f - top;
+            const float u = std::min(t / bend, 1.0f);
+            return kPi * 0.5f - Lerp(low, top, u * u * (3.0f - 2.0f * u));
+        });
+        SetRadii(axis, base, c.F("taper"), c.F("radiusMin"));
+        out.stems.push_back(std::move(axis));
+    };
+    const auto start = [&]() -> Vec3 {
+        const float spread = count > 1 ? c.F("spread") : 0.0f, x = clump.Signed(), z = clump.Signed();
+        return {x * spread, -c.F("sink"), z * spread};
+    };
+    grow(stem, start(), yaw, height, radius, lean, random);
+    for (int k = 1; k < count; ++k) {
+        Stem more;
+        more.id = c.ChildId(0, k);
+        Random own = c.RandomFor(more.id);
+        const float scale = std::pow(c.F("stemScale"), static_cast<float>(k));
+        const float length = c.Draw("height", own) * scale, thickness = length * c.Draw("radius", own);
+        const float heading = yaw + own.Signed() * c.F("stemYaw") * kDegrees, top = c.Draw("lean", own) * kDegrees;
+        grow(more, start(), heading, length, thickness, top, own);
+    }
 }
 
 void EvaluateFork(const Context& c, const Value& in, Value& out) {
@@ -205,7 +230,7 @@ void EvaluateFork(const Context& c, const Value& in, Value& out) {
 }
 
 void EvaluateBranch(const Context& c, const Value& in, Value& out) {
-    const bool alternate = c.I("arrangement") == 1, meters = c.I("lengthUnit") == 1, relative = c.I("pitchFrom") == 1;
+    const bool alternate = c.I("arrangement") == 1, spiral = c.I("arrangement") == 2, meters = c.I("lengthUnit") == 1, relative = c.I("pitchFrom") == 1;
     for (const Stem& parent : in.stems) {
         if (parent.broken) continue;
         Random layout = c.RandomFor(parent.id);
@@ -221,8 +246,8 @@ void EvaluateBranch(const Context& c, const Value& in, Value& out) {
         for (float at = first; at < last && out.stems.size() < kMaxStems;) {
             const float s = (parent.WholeAt(at) - start) / std::max(end - start, 1.0e-5f);
             const StemSample base = SampleStem(parent, at);
-            const int count = alternate ? 1 : static_cast<int>(std::lround(layout.Between(c.P("count")[0] - 0.499f, c.P("count")[1] + 0.499f)));
-            turn += layout.Between(0.3f, 0.9f);
+            const int count = alternate || spiral ? 1 : static_cast<int>(std::lround(layout.Between(c.P("count")[0] - 0.499f, c.P("count")[1] + 0.499f)));
+            turn += spiral ? 137.5f * kDegrees : layout.Between(0.3f, 0.9f);
             side = -side;
             for (int k = 0; k < count && out.stems.size() < kMaxStems; ++k, ++index) {
                 Stem stem;
