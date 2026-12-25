@@ -1,7 +1,20 @@
 # progress — 進捗と注意点
 
 作成日時: 2026-08-31 05:46
-更新日時: 2026-12-26 01:54
+更新日時: 2026-12-26 02:03
+
+## カラマツ類を植生グラフで作る（段階 5。2026-12-26 02:03）
+
+比較と作り方は [vegetation-graph.md](../design/vegetation-graph.md)。
+
+- マテリアルの `Needles` に「房の数」、植生グラフの「枝」に「折れた枝」を足した。どちらも既定は 0 で、既存の樹種は変わらない。
+- `assets/vegetation/{JapaneseLarch,EuropeanLarch}.*`、`data/Models/Vegetation/{JapaneseLarch,EuropeanLarch}/`、`data/MaterialGraphs/{JapaneseLarch,EuropeanLarch}_*.sgraph`。**既存の `Karamatsu`・`Laerche` と、それを使う sea-study は変えていない。**
+- 最初のインポスターは葉が抜けて茶色くなった。針葉を少し太くして、Blender 版と揃えた。
+
+検証: Debug / Release をビルドし、CTest 8 本が合格。Release で Blender 版と並べて LOD0〜2・インポスター・逆光・近景を撮影。`Needles` の変更の前後で、既存の 5 グラフの近景が画素まで一致。Debug で `data/` の 2 つのグラフをエディタで開き、警告・エラーが無いことを確認。
+**未確認**: 実際のシーンで差し替えたときの群落の見た目と負荷。
+
+次: アロラマツ。幹が途中で分かれる木は今のノードでは作れないので、幹のノードの拡張が要る。
 
 ## 木曽駒ヶ岳の複製で、植生グラフの針葉樹へ差し替えて比べる（段階 5。2026-12-26 01:54）
 

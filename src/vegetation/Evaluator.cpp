@@ -76,6 +76,7 @@ struct Stem {
     std::vector<float> along;  // 根元からの長さ
     float crown = 0.0f;        // 樹冠の中の高さ（下 0 〜 上 1）。1 次の枝で決まり、小枝は親から継ぐ
     int level = 0;             // 幹が 0
+    bool broken = false;       // 折れた枝。小枝も葉も付かない
 
     float Length() const { return along.empty() ? 0.0f : along.back(); }
 };
@@ -152,6 +153,7 @@ void EvaluateTrunk(const Context& c, Value& out) {
 void EvaluateBranch(const Context& c, const Value& in, Value& out) {
     const bool alternate = c.I("arrangement") == 1, meters = c.I("lengthUnit") == 1, relative = c.I("pitchFrom") == 1;
     for (const Stem& parent : in.stems) {
+        if (parent.broken) continue;
         Random layout = c.RandomFor(parent.id);
         const float full = parent.Length();
         const float start = full * c.Draw("start", layout), end = full * c.F("end");
@@ -183,7 +185,9 @@ void EvaluateBranch(const Context& c, const Value& in, Value& out) {
                                     (Lerp(c.F("pitch"), c.F("pitchTip"), stem.crown) + random.Signed() * c.F("pitchJitter")) * kDegrees;
                 const float curl = c.Draw("curl", random) * Lerp(1.0f, c.F("curlTip"), stem.crown) * kDegrees;
                 if (length < 0.02f) continue;
-                Grow(stem, base.position, yaw, length, c.F("step"), c.F("wander"), c.F("ground"), random,
+                // 折れるかどうかは別の乱数の列で決め、折れない枝の形を変えない。
+                if (c.F("broken") > 0.0f) stem.broken = c.RandomFor(c.ChildId(stem.id, 0)).Unit() < c.F("broken");
+                Grow(stem, base.position, yaw, stem.broken ? length * 0.25f : length, c.F("step"), c.F("wander"), c.F("ground"), random,
                      [&](float t) { return pitch + curl * t * t; });
                 const float radius = std::max(c.F("radiusMin"), base.radius * c.F("radius") * Lerp(1.0f, c.F("radiusTip"), stem.crown));
                 SetRadii(stem, radius, c.F("taper"), c.F("radiusMin") * 0.3f);
@@ -263,6 +267,7 @@ void EvaluateCards(const Context& c, const Value& in, Value& out) {
         auto& cards = out.cards.lods[level];
         if (planes <= 0) continue;
         for (const Stem& stem : in.stems) {
+            if (stem.broken) continue;
             Random random = c.RandomFor(c.ChildId(stem.id, 0));
             const float tipStart = c.F("sizeTipStart");
             const float crownSize = Lerp(1.0f, c.F("sizeTip"), std::clamp((stem.crown - tipStart) / (1.0f - tipStart), 0.0f, 1.0f));

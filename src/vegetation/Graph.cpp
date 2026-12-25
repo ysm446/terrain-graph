@@ -65,6 +65,7 @@ const std::vector<NodeDef>& AllNodeDefs() {
           {"lengthTip", {"先の倍率", "Scale at Tip"}, Float, {0.0f}, 0.0f, 4.0f, {"0 で円錐形、1 で円柱形の樹冠になる", "0 gives a conical crown, 1 a cylindrical one"}},
           {"lengthMin", {"足す長さ (m)", "Added Length (m)"}, Float, {0.15f}, 0.0f, 5.0f, {"倍率が 0 でも残る長さ", "Length that remains even when the scale is 0"}},
           {"shortParent", {"短い親で縮める (m)", "Shrink on Short Parent (m)"}, Float, {0.0f}, 0.0f, 20.0f, {"親がこれより短いと、その割合で短くする。0 で使わない", "Shortens in proportion when the parent is shorter than this. 0 turns it off"}},
+          {"broken", {"折れた枝", "Broken"}, Float, {0.0f}, 0.0f, 1.0f, {"この割合の枝を短く折り、その先の小枝と葉を付けない", "Snaps this share of the branches short and grows no twigs or leaves on them"}},
           {"yaw", {"左右の開き (°)", "Side Angle (°)"}, Range, {45.0f, 70.0f}, 0.0f, 180.0f, {"互生のときだけ使う", "Used only when alternate"}, {"向き", "Direction"}},
           {"yawJitter", {"向きのばらつき (°)", "Direction Jitter (°)"}, Float, {17.0f}, 0.0f, 180.0f, {"輪生のときだけ使う", "Used only when whorled"}},
           {"pitchFrom", {"上下の基準", "Pitch From"}, Enum, {0.0f}, 0.0f, 1.0f, {}, {}, {"horizon", "parent"}, {{"水平", "Horizon"}, {"親の向き", "Parent"}}},

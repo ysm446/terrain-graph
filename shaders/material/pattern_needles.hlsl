@@ -1,7 +1,7 @@
 // pattern.needles: 針葉の付いた小枝 1 本。出力 0 は高さ、出力 1 は針葉ごとの乱数、出力 2 は枝の見えている所、出力 3 は形。
 // params: int needles; float needleLength; float tipLength; float needleWidth; float needleAngle; float flatness;
 //         float span; float bend; int sideTwigs; float sideLength; float sideAngle; float thickness; float jitter;
-//         float luminanceRandom; int subTwigs; float subLength; float subAngle
+//         float luminanceRandom; int subTwigs; float subLength; float subAngle; int tufts
 // Twig と違い、単位タイルではなく画像の全体に 1 本を描く（1:2 の画像なら縦長の小枝になる）。
 #include "material/sg_common.hlsli"
 
@@ -45,21 +45,33 @@ float Stroke(float2 p, float2 a, float2 b, float r0, float r1, out float along, 
     return saturate((r - d) / sg_texel() + 0.5);
 }
 
-void AddNeedle(Axis axis, int i, int count, uint index, float2 p, inout Hit hit) {
+// groups が 1 以上なら、針葉を枝の上の点へ集める（短枝の房）。
+void AddNeedle(Axis axis, int i, int count, int groups, uint index, float2 p, inout Hit hit) {
     const float3 h = sg_hash3(uint3(uint(i), index, sgSeed));
     const float3 g = sg_hash3(uint3(uint(i) + 65536u, index, sgSeed));
-    const float t = saturate((float(i) + 0.5 + (h.x - 0.5) * jitter) / float(count));
+    float t = saturate((float(i) + 0.5 + (h.x - 0.5) * jitter) / float(count));
     // 枝のまわりのどちら側に付くか。up は手前（正）か奥（負）で、寝かせるほど左右だけになる。
     const float around = h.y * SG_TAU;
-    const float up = cos(around) * (1.0 - flatness);
+    float up = cos(around) * (1.0 - flatness);
     const float lateral = sqrt(max(1.0 - up * up, 0.0)) * ((sin(around) < 0.0) ? -1.0 : 1.0);
     // 開きぶんだけ枝から離れ、手前や奥へ倒れたものは短く見える。
     float s, c;
     sincos(needleAngle * SG_TAU * (1.0 + (h.z - 0.5) * jitter * 0.9), s, c);
+    float random = g.z;
+    float squash = 1.0;
+    if (groups > 0) {
+        const int group = min(i * groups / count, groups - 1);
+        const float3 r = sg_hash3(uint3(uint(group) + 131072u, index, sgSeed));
+        t = saturate((float(group) + 0.5 + (r.x - 0.5) * jitter * 0.6) / float(groups));
+        up = h.z * 2.0 - 1.0;
+        squash = 1.0 - 0.55 * r.y;             // 房は枝を横切る円盤なので、枝の向きには潰れて見える
+        random = lerp(r.z, g.z, 0.3);          // 色は房ごとに揃える
+    }
     const float2 ahead = DirectionAt(axis, t);
     const float size = needleLength * lerp(1.0, tipLength, t) * (1.0 - 0.4 * jitter * g.x);
     const float2 base = PointAt(axis, t);
-    const float2 tip = base + (ahead * c + Side(ahead) * (s * lateral)) * size;
+    const float2 open = (groups > 0) ? ahead * (cos(around) * squash) + Side(ahead) * sin(around) : ahead * c + Side(ahead) * (s * lateral);
+    const float2 tip = base + open * size;
     float along, bulge;
     const float cover = Stroke(p, base, tip, needleWidth * 0.5, needleWidth * 0.5 * kNeedleTip, along, bulge);
     if (cover <= 0.0) return;
@@ -69,7 +81,7 @@ void AddNeedle(Axis axis, int i, int count, uint index, float2 p, inout Hit hit)
     hit.cover = max(hit.cover, cover);
     if (value > hit.height) {
         hit.height = value;
-        hit.random = g.z;
+        hit.random = random;
         hit.stem = 0.0;
     }
 }
@@ -106,10 +118,12 @@ void AddAxis(Axis axis, uint index, float mainSize, float2 p, inout Hit hit) {
     // 針葉の数は枝の長さに比例させ、長さあたりの密度を揃える。
     const int count = max(int(round(float(needles) * axis.size / max(mainSize, 1e-4))), 1);
     const float pitch = axis.size / float(count);
+    const int groups = (tufts > 0) ? max(int(round(float(tufts) * axis.size / max(mainSize, 1e-4))), 1) : 0;
+    const int extra = (groups > 0) ? count / groups + 1 : 1;  // 房へ寄せたぶん、本来の位置からずれる
     // 曲がりと、軸の先より外の画素のぶんだけ広めに取る。
-    const int first = max(int(floor((t * axis.size - reach * 1.2) / pitch)) - 1, 0);
-    const int last = min(int(ceil((t * axis.size + reach * 1.2) / pitch)) + 1, count - 1);
-    for (int i = first; i <= last; ++i) AddNeedle(axis, i, count, index, p, hit);
+    const int first = max(int(floor((t * axis.size - reach * 1.2) / pitch)) - extra, 0);
+    const int last = min(int(ceil((t * axis.size + reach * 1.2) / pitch)) + extra, count - 1);
+    for (int i = first; i <= last; ++i) AddNeedle(axis, i, count, groups, index, p, hit);
 }
 
 [numthreads(8, 8, 1)]

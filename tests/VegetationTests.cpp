@@ -232,6 +232,25 @@ void TestSpruce() {
 }
 
 // 同梱の樹種（assets/vegetation）。ノードや既定値を変えたときに、作れなくなった樹種に気付くため。
+// 折れた枝には葉が付かない。割合を上げるほど葉が減り、全部折れても梢の葉は残る。
+void TestBroken() {
+    size_t previous = SIZE_MAX, trunk = 0;
+    for (const float share : {0.0f, 0.3f, 1.0f}) {
+        Graph graph = vegetation::MakeDefaultGraph();
+        for (auto& node : graph.nodes)
+            if (node.def->type == std::string_view("stem.branch")) node.Set("broken", share);
+        std::vector<LodMesh> lods;
+        std::string error;
+        Check(vegetation::Evaluate(graph, 1, lods, error) && !lods.empty(), "折れた枝のあるグラフを評価できる");
+        if (lods.empty()) return;
+        const size_t leaves = lods[0].slots[1].indices.size(), bark = lods[0].slots[0].indices.size();
+        Check(leaves > 0 && leaves < previous, "折れた枝が多いほど葉が減る");
+        if (share == 0.0f) trunk = bark;
+        else Check(bark < trunk, "折れた枝には小枝が付かない");
+        previous = leaves;
+    }
+}
+
 void TestBundled() {
     int count = 0;
     std::error_code ec;
@@ -263,7 +282,7 @@ void TestBundled() {
             }
         }
     }
-    Check(count >= 5, "同梱の樹種が見つかる");
+    Check(count >= 7, "同梱の樹種が見つかる");
 }
 
 void TestLoadModel() {
@@ -298,6 +317,7 @@ int main(int argc, char** argv) {
     TestGraph();
     TestEditing();
     TestSpruce();
+    TestBroken();
     TestBundled();
     TestLoadModel();
     if (g_failures == 0) std::cout << "vegetation tests passed\n";
