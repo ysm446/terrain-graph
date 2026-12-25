@@ -1,7 +1,20 @@
 # progress — 進捗と注意点
 
 作成日時: 2026-08-31 05:46
-更新日時: 2026-12-26 04:16
+更新日時: 2026-12-26 04:23
+
+## 木曽駒ヶ岳のシーン本体を植生グラフのモデルへ差し替え（段階 5。2026-12-26 04:23）
+
+複製で確かめてから、`data/Scenes/kiso-komagatake/kiso-komagatake_terrain.tgterrain` の 16 モデル（シラビソと立ち枯れ、オオシラビソ、ダケカンバ、ミヤマハンノキ、ハイマツのマット）の参照を変えた。ほかの値は変えていない（JSON を比べて確認）。比較は [vegetation-graph.md](../design/vegetation-graph.md)。
+
+- 変更前: `data/Test/kiso-komagatake-before-vegetation-graph-20261226-042226.zip`。
+- 新しいモデル（`VeitchFir`、`MariesFir`、`ErmansBirch`、`MiyamaAlder`）に、元のモデルの `lodScreenSizes` を引き継いだ。同じ樹種を使うほかのシーンを差し替えるときも、このまま使える。
+- 同じ地形を参照する `data/Test/kiso-komagatake-qa/`・`senjojiki-qa/` の検証用シーンも、開くと新しい植生になる。
+
+検証: 既定の視点・ブックマーク 2 つ・寄った視点 7 つを Blender 版と並べて撮影。描いた三角形は既定の視点で 35%、谷の眺めで 20% 減り、俯瞰は同じ。本体を Release と Debug で開き、警告・エラーが無いことを確認。画像は `data/screenshots/kiso-komagatake_vegetation_graph.png`。
+**未確認**: 他の GPU 負荷が無い状態でのフレーム時間、移動中の LOD の切り替わり、ダケカンバの大きな株の近景。
+
+残り: 白馬岳、空木岳、赤岳、天狗岳、sea-study、アルブラ峠、ユリア峠、ルンゲルン湖。
 
 ## 西伊豆のシーン本体を植生グラフのモデルへ差し替え（段階 5。2026-12-26 04:16）
 
@@ -13,11 +26,9 @@
 検証: Release と Debug で本体を開き、警告・エラーが無いことを確認。撮った画像は `data/screenshots/nishiizu_vegetation_graph.png`。
 **未確認**: 複製のときと同じ（ブナの近景、移動中の LOD の切り替わり、他の GPU 負荷が無い状態でのフレーム時間）。
 
-残り: 木曽駒ヶ岳、白馬岳、空木岳、ルンゲルン湖など、ほかのシーン本体の差し替え。
-
 ## 西伊豆の複製で植生を差し替えて比べる（段階 5。2026-12-26 03:43）
 
-結果は [vegetation-graph.md](../design/vegetation-graph.md) の「シーンで差し替えた比較（西伊豆の複製）」。**`data/Scenes/nishiizu/` は変えていない。** 差し替えたシーンは `build/nishi-root/Scenes/nishiizu/graph_saved.tgscene`（`--root build/nishi-root` で開く）。
+結果は [vegetation-graph.md](../design/vegetation-graph.md) の「シーンで差し替えた比較（西伊豆の複製）」。**`data/Scenes/nishiizu/` は変えていない。** 差し替えたシーンは `build/swap-root/Scenes/nishiizu/graph_saved.tgscene`（`--root build/swap-root` で開く）。
 
 - 西伊豆の笹は高さ 0.48 倍の専用版なので、低いハコネダケ `HakoneBambooLow`（グラフ、3 変種、インポスター、色を合わせたマテリアル）を作り、`assets/vegetation/` と `data/` に置いた。LOD の切り替え（`lodScreenSizes`）も専用版から引き継いだ。
 - スギ（`Cedar`）の葉の「明るさ」を 0.6 にし、インポスターを焼き直した（`data/` のモデル。まだどのシーンも使っていない）。
