@@ -1,7 +1,7 @@
 # vegetation-graph — 植生グラフ
 
 作成日時: 2026-12-26 00:28
-更新日時: 2026-12-26 03:28
+更新日時: 2026-12-26 03:43
 
 植生モデル（幹・葉・芯の 3 スロット、LOD 付き）を、Blender を使わずノードグラフから作る仕組み。
 計画は [integration.md](../plan/integration.md)、植生モデルの決まりは [vegetation-assets.md](vegetation-assets.md)、
@@ -99,6 +99,7 @@ CTest の `vegetation` が、すべての植生グラフを読んで LOD 3 段�
 | ササ | `DwarfBamboo.tgvegetation`、`DwarfBamboo_{Culm,Leaves}.sgraph` | `make_sasa.py` | `Models/Vegetation/DwarfBamboo/` |
 | ハコネダケ | `HakoneBamboo.tgvegetation`、`HakoneBamboo_{Culm,Leaves}.sgraph` | `make_hakonedake.py` | `Models/Vegetation/HakoneBamboo/` |
 | ススキ | `JapaneseSilvergrass.tgvegetation`、`JapaneseSilvergrass_{Culm,Leaves}.sgraph` | `make_susuki.py` | `Models/Vegetation/JapaneseSilvergrass/` |
+| 低いハコネダケ（西伊豆） | `HakoneBambooLow.tgvegetation`、`HakoneBambooLow_{Culm,Leaves}.sgraph` | `Hakonedake_Low_nishiizu`（高さ 0.48 倍の派生版） | `Models/Vegetation/HakoneBambooLow/` |
 
 使うときは、`.sgraph` と `.tgvegetation` をプロジェクトのルートへ写し、マテリアルを割り当てる。
 **`data/` のグラフを直したら、こちらへも写す**（自動では揃わない）。
@@ -383,6 +384,22 @@ CTest の `vegetation` が、すべての植生グラフを読んで LOD 3 段�
 - 負荷の差はオオシラビソの LOD2 の葉（1 変種 3,250〜4,840 三角形）によるもの。LOD1 を減らしても変わらなかった。
 - 色の差は「透ける光」によるもの。木の画素の緑の平均は、Blender 版 114、透ける光 0.4 で 129、0 で 118。
 - オオシラビソの変種 3 が Blender 版より低い（10.7 m と 12.7 m）ので、麓の林はわずかに低く見える。
+
+## シーンで差し替えた比較（西伊豆の複製）
+
+ハコネダケ（低い版）・ススキ・イヌツゲ・スギ・ブナの 15 モデルを差し替え、同じ配置のまま比べた（2026-12-26、Release、雲あり）。
+
+| 眺め | 描いた三角形（Blender 版 → 植生グラフ） |
+| --- | --- |
+| 既定の視点（道路と笹原） | 5,649 万 → 4,970 万 |
+| 笹原の近く（約 30 m） | 6,354 万 → 5,139 万 |
+| 俯瞰（約 1.4 km） | 1,223 万 → 1,223 万（ほぼインポスターだけ） |
+
+- フレーム時間は、別のプロセスが GPU を使っていて正確に測れなかった。150〜300 フレームの計測を交互に繰り返した最小値は、
+  既定の視点で 14.4 → 12.7 ms、俯瞰で 10.9 → 10.7 ms。重くなった様子は無い。
+- シーンに合わせて直したのは 2 つ。スギの葉の「明るさ」を 0.6 に下げた（遠くの林が明るく、緑の平均が 84 に対して 99 だった。直して 87）。
+  イヌツゲは株が一回り小さく、群落に隙間が見えるので、配置の倍率を 1.1 倍にした。
+- 笹は、近くで見えていた芯と地面が隠れる。イヌツゲの群落は、Blender 版より株の粒が見える。
 
 ## 実装
 
