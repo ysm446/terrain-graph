@@ -52,6 +52,10 @@ struct MaterialAsset {
     std::string layerError;
     std::string name;
 
+    // **マテリアルグラフ（.sgraph）。** 空でなければ、下のマップはグラフを焼いた結果で、
+    // MaterialGraphs::Sync が割り当てる（保存もしない）。画像のマップとは同時に使えない。
+    std::filesystem::path graphPath;
+
     // 未指定のスロットは下の定数を使う。
     // ベースカラーと法線は RGB をそのまま使うのでチャンネル指定は要らない。
     TextureId baseColor = kNoTexture;  // sRGB として読む

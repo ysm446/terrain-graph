@@ -171,6 +171,8 @@ json Application::BuildEvaluationReport(bool timedOut, bool live,
     }
     for (const auto& material : m_materialLibrary.Entries()) {
         if (!material.layerError.empty()) addIssue(errors, 0, "マテリアル " + material.name + ": " + material.layerError);
+        if (const std::string error = m_materialGraphs.Error(material.graphPath); !error.empty())
+            addIssue(errors, 0, "マテリアル " + material.name + "（グラフ）: " + error);
     }
     for (const auto& model : m_models) {
         if (!model.error.empty()) addIssue(errors, 0, "モデル " + model.name + ": " + model.error);

@@ -5690,6 +5690,11 @@ bool MaterialEvaluator::Evaluate(rhi::Device& device, rhi::PipelineCache& pipeli
                 const uint32_t materialHeightSrv = textures.SrvIndex(material->height.texture, false);
                 hash = HashBytes(hash, &materialHeightSrv, sizeof(materialHeightSrv));
                 hash = HashBytes(hash, &material->height.channel, sizeof(material->height.channel));
+                // マテリアルグラフを焼き直すと、SRV が同じまま中身が変わる。
+                if (const LibraryTexture* height = textures.Find(material->height.texture); height != nullptr) {
+                    hash = HashBytes(hash, &height->id, sizeof(height->id));
+                    hash = HashBytes(hash, &height->version, sizeof(height->version));
+                }
             }
             heightStateHash[layerCount] = hash;
             heightStateDone[layerCount] = 1;

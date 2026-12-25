@@ -56,6 +56,7 @@ bool AssetThumbnailCache::HasPendingWork() const {
 void AssetThumbnailCache::ClearScratch(rhi::Device& device) {
     m_modelPreview.Destroy(device);
     m_models.clear();
+    m_materialGraphs.Destroy(device, m_textures);
     m_materials.Destroy(device);
     m_skies.Destroy(device);
     m_textures.Destroy(device);
@@ -326,6 +327,7 @@ void AssetThumbnailCache::Process(rhi::Device& device, rhi::PipelineCache& pipel
             loaded = io::LoadMaterial(path, device, pipelines, m_textures, m_materials) != compositor::kNoMaterialAsset;
         else loaded = io::LoadSharedAsset(workspace, path, device, pipelines, refs);
     }
+    if (loaded) m_materialGraphs.Sync(device, pipelines, m_materials, m_textures);
     if (loaded && !m_models.empty()) {
         if (m_modelPreview.Prepare(device, m_models.front(), 0)) { m_pendingModel = path; return; }
     } else if (loaded && !m_materials.Entries().empty()) {

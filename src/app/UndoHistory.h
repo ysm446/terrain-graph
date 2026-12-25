@@ -32,6 +32,7 @@ struct MaterialSnapshot {
     std::filesystem::path assetPath;
     std::string assetUid;
     std::optional<graph::LayerMaterial> layerMaterial;
+    std::filesystem::path graphPath;
     compositor::TextureId baseColor = compositor::kNoTexture;
     compositor::TextureId normal = compositor::kNoTexture;
     compositor::MapSlot roughness;

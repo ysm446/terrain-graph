@@ -4,6 +4,7 @@
 #include "app/AssetSelectionContext.h"
 #include "io/AssetRelations.h"
 
+#include "compositor/MaterialGraphs.h"
 #include "compositor/MaterialLibrary.h"
 #include "compositor/MaterialStack.h"
 #include "compositor/PaintMask.h"
@@ -508,6 +509,10 @@ private:
     void RequestTextureRelinkFolder();
     // 予約した再リンクを処理する。繋ぎ直せたら、参照しているサムネイルと合成を作り直す。
     void ProcessPendingTextureRelinks();
+    // マテリアルグラフを焼いてマップへ割り当てる。GPU 待機を伴うので**フレームの外で呼ぶこと。**
+    void SyncMaterialGraphs();
+    // ファイルを選ばせて、マテリアルグラフを割り当てる。
+    bool ChooseMaterialGraph(compositor::MaterialAsset& asset);
     // マテリアルが参照しているテクスチャのどれかがリンク切れか。一覧の目印に使う。
     bool MaterialHasMissingTexture(const compositor::MaterialAsset& asset) const;
     // テクスチャプレビューの窓（拡大表示 + 詳細）。
@@ -1089,6 +1094,7 @@ private:
     ImVec2 m_graphCanvasSize = ImVec2(0.0f, 0.0f);
     compositor::TextureLibrary m_textureLibrary;
     compositor::MaterialLibrary m_materialLibrary;
+    compositor::MaterialGraphs m_materialGraphs;
     // モデルの編集データと、履歴に含めないGPUプレビュー。
     std::vector<renderer::ModelAsset> m_models;
     uint64_t m_nextModelId = 1;

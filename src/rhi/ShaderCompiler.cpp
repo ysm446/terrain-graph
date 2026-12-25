@@ -156,8 +156,10 @@ void ShaderCompiler::Destroy() {
 
 ComPtr<IDxcBlob> ShaderCompiler::Compile(const std::wstring& relativePath,
                                          const wchar_t* entryPoint,
-                                         const wchar_t* targetProfile) {
+                                         const wchar_t* targetProfile,
+                                         const std::vector<std::wstring>& defines) {
     ComPtr<IDxcBlob> result;
+    m_lastError.clear();
     if (!m_compiler) {
         return result;
     }
@@ -171,6 +173,10 @@ ComPtr<IDxcBlob> ShaderCompiler::Compile(const std::wstring& relativePath,
         L"-HV", L"2021",
         L"-enable-16bit-types",
     };
+    for (const std::wstring& define : defines) {
+        extraArgs.push_back(L"-D");
+        extraArgs.push_back(define.c_str());
+    }
 #if defined(TG_DEBUG)
     extraArgs.push_back(L"-Zi");
     extraArgs.push_back(L"-Qembed_debug");
@@ -230,6 +236,7 @@ ComPtr<IDxcBlob> ShaderCompiler::Compile(const std::wstring& relativePath,
     HRESULT status = S_OK;
     compileResult->GetStatus(&status);
     if (FAILED(status)) {
+        if (errors && errors->GetStringLength() > 0) m_lastError = errors->GetStringPointer();
         TG_LOG_ERROR(ui::Tr("シェーダのコンパイルに失敗しました: %ls %ls", "Shader compilation failed: %ls %ls"), relativePath.c_str(),
                      entryPoint);
         return result;

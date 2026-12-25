@@ -1,5 +1,6 @@
 #pragma once
 
+#include "compositor/MaterialGraphs.h"
 #include "io/ProjectIo.h"
 #include "io/ThumbnailStore.h"
 #include "renderer/ModelPreview.h"
@@ -56,6 +57,7 @@ private:
     bool m_modelRendered = false;
     compositor::TextureLibrary m_textures;
     compositor::MaterialLibrary m_materials;
+    compositor::MaterialGraphs m_materialGraphs;
     renderer::SkyLibrary m_skies;
     std::vector<renderer::ModelAsset> m_models;
     renderer::ModelPreview m_modelPreview;

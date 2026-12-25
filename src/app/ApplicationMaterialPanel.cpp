@@ -6,6 +6,8 @@
 #include "app/ApplicationUiHelpers.h"
 #include "core/FileDialog.h"
 #include "core/Log.h"
+#include "core/PathUtf8.h"
+#include "io/MaterialGraphIo.h"
 #include "io/ProjectIo.h"
 #include "ui/UiStyle.h"
 
@@ -30,6 +32,7 @@ void CopyMaterialValues(const compositor::MaterialAsset& source, compositor::Mat
     target.name = source.name;
     target.assetPath = source.assetPath; target.assetUid = source.assetUid;
     target.layerMaterial = source.layerMaterial;
+    target.graphPath = source.graphPath;
     target.baseColor = source.baseColor;
     target.normal = source.normal;
     target.roughness = source.roughness;
@@ -52,6 +55,31 @@ void CopyMaterialValues(const compositor::MaterialAsset& source, compositor::Mat
     target.colorVariation = source.colorVariation;
 }
 }  // namespace
+
+void Application::SyncMaterialGraphs() {
+    if (m_materialGraphs.Sync(m_device, m_pipelineCache, m_materialLibrary, m_textureLibrary)) {
+        m_graphStack.MarkDirty();
+    }
+}
+
+bool Application::ChooseMaterialGraph(compositor::MaterialAsset& asset) {
+    const std::filesystem::path picked =
+        ShowOpenFileDialog(ui::Tr(L"マテリアルグラフを選ぶ", L"Choose Material Graph"),
+                           {{ui::Tr(L"マテリアルグラフ", L"Material Graph"), L"*.sgraph"}});
+    if (picked.empty()) return false;
+    bool hasOpacity = false;
+    std::string error;
+    const std::filesystem::path path = io::ImportMaterialGraph(m_workspace, picked, hasOpacity, error);
+    if (path.empty()) {
+        TG_LOG_ERROR(ui::Tr("マテリアルグラフを取り込めません: %s", "Cannot import the material graph: %s"), error.c_str());
+        return false;
+    }
+    asset.graphPath = path;
+    // 不透明のまま葉のグラフなどを付けても抜けないので、切り抜きにする（不透明度マップと同じ扱い）。
+    if (hasOpacity && asset.blendMode == compositor::BlendMode::Opaque) asset.blendMode = compositor::BlendMode::Masked;
+    m_assetRefresh = true;
+    return true;
+}
 
 void Application::CommitMaterialEdit() {
     if (!m_materialEditPending) return;
@@ -131,6 +159,36 @@ bool Application::DrawMaterialProperties(compositor::MaterialAsset& asset) {
                       "ORD assigns AO=R / Roughness=G / Height=B (the Megascans layout)" "\n"
                       "Height takes effect when the layer's height source is set to Texture"));
     if (ui::BeginPropertyTable("materialMapRows")) {
+        const bool hasGraph = !asset.graphPath.empty();
+        ui::PropertyLabel(ui::Tr("グラフ", "Graph"),
+                          ui::Tr("マテリアルグラフ（.sgraph）を焼いてマップにする。使っているあいだは画像のマップは選べない。"
+                                 "ファイルを書き換えると自動で焼き直す",
+                                 "Bakes a material graph (.sgraph) into the maps. Image maps cannot be chosen while it is used. "
+                                 "It is rebaked automatically when the file changes"));
+        if (ui::Button(ui::Tr("選ぶ...", "Choose..."))) changed |= ChooseMaterialGraph(asset);
+        if (hasGraph) {
+            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+            if (ui::Button(ui::Tr("外す", "Clear"))) {
+                const compositor::MaterialAsset defaults;
+                asset.graphPath.clear();
+                asset.baseColor = asset.normal = compositor::kNoTexture;
+                asset.roughness = asset.metallic = asset.ambientOcclusion = asset.height = asset.opacity = {};
+                asset.flipNormalGreen = defaults.flipNormalGreen;
+                changed = true;
+            }
+        }
+        ui::PropertyEnd();
+        if (hasGraph) {
+            ui::PropertyValue(ui::Tr("ファイル", "File"), "%s", ToUtf8Display(asset.graphPath.filename()).c_str());
+            if (const std::string error = m_materialGraphs.Error(asset.graphPath); !error.empty()) {
+                ui::PropertyLabel(ui::Tr("エラー", "Error"));
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::ErrorColor());
+                ImGui::TextWrapped("%s", error.c_str());
+                ImGui::PopStyleColor();
+                ui::PropertyEnd();
+            }
+        }
+        if (!hasGraph) {
         changed |= DrawTextureSlotRow(ui::Tr("ベースカラー", "Base Color"), asset.baseColor, m_textureLibrary, m_pendingAssetReveal);
         changed |= DrawTextureSlotRow(ui::Tr("法線", "Normal"), asset.normal, m_textureLibrary, m_pendingAssetReveal);
         if (asset.normal != compositor::kNoTexture) {
@@ -165,6 +223,7 @@ bool Application::DrawMaterialProperties(compositor::MaterialAsset& asset) {
         }
         ImGui::EndDisabled();
         ui::PropertyEnd();
+        }
 
         ui::EndPropertyTable();
     }
@@ -190,7 +249,7 @@ bool Application::DrawMaterialProperties(compositor::MaterialAsset& asset) {
                                          ui::Tr("不透明度がこの値未満の画素を描かない。目安は 0.5", "Pixels with opacity below this are not drawn. 0.5 is a good start"), "%.2f");
         }
         const compositor::TextureId previousOpacity = asset.opacity.texture;
-        if (DrawMapSlotRow(ui::Tr("不透明度マップ", "Opacity Map"), asset.opacity, m_textureLibrary, m_pendingAssetReveal)) {
+        if (asset.graphPath.empty() && DrawMapSlotRow(ui::Tr("不透明度マップ", "Opacity Map"), asset.opacity, m_textureLibrary, m_pendingAssetReveal)) {
             changed = true;
             // 不透明のままマップを付けたら切り抜きにする（付けたのに効かない、を避ける）。
             if (previousOpacity == compositor::kNoTexture && asset.opacity.texture != compositor::kNoTexture &&

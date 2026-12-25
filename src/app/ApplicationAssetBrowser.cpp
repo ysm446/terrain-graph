@@ -97,7 +97,7 @@ bool Application::IsAssetLoaded(const fs::path& path) const {
         }
     }
     for (const auto& a : m_textureLibrary.Entries()) if (matches(a.path)) return true;
-    for (const auto& a : m_materialLibrary.Entries()) if (matches(a.assetPath)) return true;
+    for (const auto& a : m_materialLibrary.Entries()) if (matches(a.assetPath) || matches(a.graphPath)) return true;
     for (const auto& a : m_skyLibrary.Entries()) if (matches(a.assetPath) || matches(a.sky.hdriPath)) return true;
     for (const auto& a : m_models) if (matches(a.assetPath) || matches(a.path)) return true;
     return false;
@@ -507,7 +507,10 @@ void Application::RelinkAssetPaths(const fs::path& from, const fs::path& to) {
         path = relative == L"." ? to : to / relative;
     };
     for (const auto& a : m_textureLibrary.Entries()) remap(m_textureLibrary.FindMutable(a.id)->path);
-    for (const auto& a : m_materialLibrary.Entries()) remap(m_materialLibrary.FindMutable(a.id)->assetPath);
+    for (const auto& a : m_materialLibrary.Entries()) {
+        auto* material = m_materialLibrary.FindMutable(a.id);
+        remap(material->assetPath); remap(material->graphPath);
+    }
     for (const auto& a : m_skyLibrary.Entries()) {
         auto* sky = m_skyLibrary.FindMutable(a.id);
         remap(sky->assetPath); remap(sky->sky.hdriPath);
@@ -613,7 +616,7 @@ void Application::RefreshAssetBrowser() {
         const auto ext = Extension(entry.path());
         if (!entry.is_directory(error) && !IsImage(ext) && ext != ".fbx" && ext != ".hdr" &&
             ext != ".tgmat" && ext != ".tglayer" && ext != ".tgsky" && ext != ".tgmodel" &&
-            ext != ".tgterrain" && ext != ".tgcloud" && ext != ".tgatmosphere" && ext != ".tgboundary" && ext != ".tgscene" && ext != ".tgproj" && ext != ".mmproj") continue;
+            ext != ".tgterrain" && ext != ".tgcloud" && ext != ".tgatmosphere" && ext != ".tgboundary" && ext != ".tgscene" && ext != ".sgraph" && ext != ".tgproj" && ext != ".mmproj") continue;
         m_assetEntries.push_back(entry);
     }
     std::sort(m_assetEntries.begin(), m_assetEntries.end(), [](const auto& a, const auto& b) {
@@ -1231,7 +1234,7 @@ void Application::DrawAssetBrowser() {
                                   ext == ".tgterrain" ? ui::AssetIcon::Terrain : ui::AssetIcon::Cloud;
                 ui::DrawAssetIcon(icon, tileMin, tileMax);
             } else if (!handle) {
-                const char* type = ext == ".tgterrain" ? ui::Tr("地形グラフ", "Terrain Graph") : ext == ".tgatmosphere" ? ui::Tr("大気散乱", "Atmosphere") : ext == ".tgcloud" ? ui::Tr("雲グラフ", "Cloud Graph") : ext == ".tgscene" ? ui::Tr("シーン", "Scene") : ext == ".tglayer" ? ui::Tr("レイヤーマテリアル", "Layered Material") : ext == ".tgmat" ? ui::Tr("マテリアル", "Material") : ext == ".tgboundary" ? ui::Tr("境界マテリアル", "Boundary Material") :
+                const char* type = ext == ".tgterrain" ? ui::Tr("地形グラフ", "Terrain Graph") : ext == ".tgatmosphere" ? ui::Tr("大気散乱", "Atmosphere") : ext == ".tgcloud" ? ui::Tr("雲グラフ", "Cloud Graph") : ext == ".tgscene" ? ui::Tr("シーン", "Scene") : ext == ".tglayer" ? ui::Tr("レイヤーマテリアル", "Layered Material") : ext == ".tgmat" ? ui::Tr("マテリアル", "Material") : ext == ".tgboundary" ? ui::Tr("境界マテリアル", "Boundary Material") : ext == ".sgraph" ? ui::Tr("マテリアルグラフ", "Material Graph") :
                     ext == ".tgsky" ? ui::Tr("作業用IBL", "Work IBL") : ext == ".tgmodel" || ext == ".fbx" ? ui::Tr("モデル", "Model") : IsImage(ext) ? ui::Tr("画像", "Image") : ui::Tr("ファイル", "File");
                 const auto min = tileMin, max = tileMax;
                 const auto text = ImGui::CalcTextSize(type);

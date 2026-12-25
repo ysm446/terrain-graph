@@ -222,6 +222,8 @@ uint32_t EnumValue(const char* const (&names)[N], const json& node, const char* 
 
 using TextureWriter = std::function<json(compositor::TextureId)>;
 using TextureReader = std::function<compositor::TextureId(const json&)>;
+// マテリアルグラフのファイルへの参照。シーンと単体ファイルでは相対パス、共有アセットでは ID とパスの組。
+using GraphWriter = std::function<json(const fs::path&)>;
 
 json WriteMapSlot(const compositor::MapSlot& slot, const TextureWriter& writeTexture) {
     json node;
@@ -358,7 +360,8 @@ void ReadModelLodScreenSizes(const json& node, renderer::ModelAsset& asset) {
 //
 // プロジェクトへの埋め込みと .tgmat で同じ形を使う。違うのはテクスチャ参照の書き方だけ。
 
-json WriteMaterialBody(const compositor::MaterialAsset& asset, const TextureWriter& writeTexture) {
+json WriteMaterialBody(const compositor::MaterialAsset& asset, const TextureWriter& writeTexture,
+                       const GraphWriter& writeGraph) {
     if (asset.layerMaterial) { auto body = WriteLayerMaterial(*asset.layerMaterial); body["name"] = asset.name; body["_layerMaterial"] = true; return body; }
     json node;
     node["name"] = asset.name;
@@ -383,6 +386,12 @@ json WriteMaterialBody(const compositor::MaterialAsset& asset, const TextureWrit
             {"jitter", variation.jitter}};
     }
 
+    // グラフを使うマテリアルのマップは焼いた結果なので書かない（法線の向きも決まっている）。
+    if (!asset.graphPath.empty()) {
+        node["graph"] = writeGraph(asset.graphPath);
+        return node;
+    }
+
     json maps;
     maps["baseColor"] = writeTexture(asset.baseColor);
     maps["normal"] = writeTexture(asset.normal);
@@ -398,8 +407,9 @@ json WriteMaterialBody(const compositor::MaterialAsset& asset, const TextureWrit
 }
 
 void ReadMaterialBody(const json& node, compositor::MaterialAsset& asset,
-                      const TextureReader& readTexture) {
+                      const TextureReader& readTexture, const fs::path& baseDir) {
     asset.layerMaterial.reset();
+    asset.graphPath.clear();
     if (node.contains("materials")) {
         graph::LayerMaterial layer; std::string error;
         if (ReadLayerMaterial(node, layer, error)) { asset.name = layer.name; asset.layerMaterial = std::move(layer); }
@@ -443,6 +453,13 @@ void ReadMaterialBody(const json& node, compositor::MaterialAsset& asset,
 
     // 法線の規約はノード直下に書いてある。maps の無いマテリアルでも読む。
     asset.flipNormalGreen = ReadBool(node, "flipNormalGreen", defaults.flipNormalGreen);
+    // マテリアルグラフ。マップは MaterialGraphs::Sync が焼いて割り当てる。
+    if (const std::string graph = ReadString(node, "graph"); !graph.empty()) {
+        asset.graphPath = ResolvePath(graph, baseDir);
+        asset.baseColor = asset.normal = compositor::kNoTexture;
+        asset.roughness = asset.metallic = asset.ambientOcclusion = asset.height = asset.opacity = {};
+        return;
+    }
     const json* maps = FindMember(node, "maps");
     if (maps == nullptr || !maps->is_object()) {
         return;
@@ -3734,7 +3751,7 @@ bool SaveProject(const std::filesystem::path& path, rhi::Device& device,
         const int index = static_cast<int>(materials.size()) + 1;
         materialIndex[asset.id] = index;
 
-        json node = WriteMaterialBody(asset, writeTexture);
+        json node = WriteMaterialBody(asset, writeTexture, [&](const fs::path& path) { return json(RelativePathString(path, baseDir)); });
         node["id"] = index;
         if (workspace) { node["_assetPath"] = ToUtf8Portable(asset.assetPath); node["uid"] = asset.assetUid; }
         materials.push_back(std::move(node));
@@ -3954,7 +3971,7 @@ bool LoadProject(const std::filesystem::path& path, rhi::Device& device,
             const compositor::MaterialAssetId id = refs.materials.Add(ui::Tr("マテリアル", "Material"));
             if (compositor::MaterialAsset* asset = refs.materials.FindMutable(id);
                 asset != nullptr) {
-                ReadMaterialBody(node, *asset, readTexture);
+                ReadMaterialBody(node, *asset, readTexture, baseDir);
                 asset->assetPath = FromUtf8(ReadString(node, "_assetPath"));
                 asset->assetUid = ReadString(node, "uid");
                 asset->thumbnailDirty = true;
@@ -4254,7 +4271,7 @@ bool SaveSharedAssets(ProjectWorkspace& workspace, const ProjectRefs& refs, cons
             materials[asset->id] = workspace.Reference(asset->assetPath);
             continue;
         }
-        json body = WriteMaterialBody(*asset, texture);
+        json body = WriteMaterialBody(*asset, texture, source);
         if (asset->layerMaterial) MapLayerMaterials(body, [&](const json& value) -> json {
             const auto found = materials.find(value.is_number_integer() ? value.get<uint32_t>() : 0);
             if (found == materials.end()) { if (value != 0) valid = false; return nullptr; } return found->second;
@@ -4351,14 +4368,15 @@ bool LoadSharedAsset(ProjectWorkspace& workspace, const fs::path& path,
                 asset->roughness = defaults.roughness; asset->metallic = defaults.metallic;
                 asset->ambientOcclusion = defaults.ambientOcclusion; asset->height = defaults.height;
                 asset->flipNormalGreen = defaults.flipNormalGreen;
-                ReadMaterialBody(node, *asset, texture);
+                asset->opacity = defaults.opacity;
+                ReadMaterialBody(node, *asset, texture, {});
                 if (asset->layerMaterial) loadedLayers.push_back(id);
                 refs.materials.MarkThumbnailDirty(id);
             }
         } else {
             id = refs.materials.Add(ReadString(node, "name"));
             auto* asset = refs.materials.FindMutable(id);
-            ReadMaterialBody(node, *asset, texture);
+            ReadMaterialBody(node, *asset, texture, {});
             if (asset->layerMaterial) loadedLayers.push_back(id);
             asset->assetUid = uid; asset->assetPath = FromUtf8(ReadString(node, "_assetPath"));
         }
@@ -4537,7 +4555,7 @@ bool SaveMaterial(const std::filesystem::path& path, const compositor::MaterialA
         return json(RelativePathString(entry->path, baseDir));
     };
 
-    json document = WriteMaterialBody(asset, writeTexture);
+    json document = WriteMaterialBody(asset, writeTexture, [&](const fs::path& target) { return json(RelativePathString(target, baseDir)); });
     document["format"] = kMaterialFormat;
     document["version"] = kMaterialFormatVersion;
     document["app"] = TG_APP_VERSION;
@@ -4583,7 +4601,7 @@ compositor::MaterialAssetId LoadMaterial(const std::filesystem::path& path, rhi:
     if (asset == nullptr) {
         return compositor::kNoMaterialAsset;
     }
-    ReadMaterialBody(document, *asset, readTexture);
+    ReadMaterialBody(document, *asset, readTexture, baseDir);
     asset->thumbnailDirty = true;
 
     TG_LOG_INFO(ui::Tr("マテリアルを読み込みました: %s", "Loaded the material: %s"), ToUtf8Portable(path).c_str());
@@ -4597,11 +4615,12 @@ compositor::MaterialAssetId LoadMaterial(const std::filesystem::path& path, rhi:
 // 同じ状態から同じ値が出れば足りる）。ファイルに書く順序や番号とは一致しない。
 std::map<fs::path, size_t> FingerprintAssets(const ProjectRefs& refs) {
     std::map<fs::path, size_t> result;
+    const GraphWriter graphPath = [](const fs::path& path) { return json(ToUtf8Portable(path)); };
     const auto add = [&](const fs::path& path, const json& body) {
         if (!path.empty()) result[path] = std::hash<std::string>{}(body.dump());
     };
     for (const auto& asset : refs.materials.Entries())
-        add(asset.assetPath, WriteMaterialBody(asset, [](compositor::TextureId id) { return json(id); }));
+        add(asset.assetPath, WriteMaterialBody(asset, [](compositor::TextureId id) { return json(id); }, graphPath));
     if (refs.models) for (const auto& asset : *refs.models) {
         // LOD の画面サイズとインポスターも保存する中身なので含める（焼いただけで未保存にならなかった）。
         json body = {{"source", ToUtf8Portable(asset.path)}, {"materials", asset.materials}, {"name", asset.name}};
@@ -4667,7 +4686,7 @@ SceneFingerprint FingerprintScene(const ProjectRefs& refs) {
 
     json shared = json::array();
     for (const auto& asset : refs.materials.Entries()) {
-        json body = WriteMaterialBody(asset, texture);
+        json body = WriteMaterialBody(asset, texture, [](const fs::path& path) { return json(ToUtf8Portable(path)); });
         body["uid"] = asset.assetUid;
         shared.push_back(std::move(body));
     }

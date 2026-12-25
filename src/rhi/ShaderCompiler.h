@@ -28,8 +28,13 @@ public:
     void Destroy();
 
     // shaderRoot からの相対パスを指定する。失敗時は nullptr を返し、エラーはログへ出す。
+    // defines は "NAME=VALUE" の形で -D として渡す（マテリアルグラフのノードのパラメータ宣言に使う）。
     ComPtr<IDxcBlob> Compile(const std::wstring& relativePath, const wchar_t* entryPoint,
-                             const wchar_t* targetProfile);
+                             const wchar_t* targetProfile,
+                             const std::vector<std::wstring>& defines = {});
+
+    // 直近の Compile が失敗したときのコンパイラのメッセージ（UTF-8）。成功したら空。
+    const std::string& LastError() const { return m_lastError; }
 
     // 監視対象のシェーダファイルに更新があれば true を返す。初回呼び出しは常に false。
     bool PollChanges();
@@ -50,6 +55,7 @@ private:
     std::filesystem::path m_cacheDirectory;
     std::unordered_map<std::wstring, std::filesystem::file_time_type> m_timestamps;
     bool m_scanned = false;
+    std::string m_lastError;
 };
 
 }  // namespace tg::rhi

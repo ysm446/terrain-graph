@@ -128,6 +128,10 @@ void TextureLibrary::Destroy(rhi::Device& device) {
         ReleaseResources(device, entry);
     }
     m_entries.clear();
+    for (LibraryTexture& entry : m_generated) {
+        ReleaseResources(device, entry);
+    }
+    m_generated.clear();
 }
 
 void TextureLibrary::ReleaseResources(rhi::Device& device, LibraryTexture& entry) {
@@ -150,9 +154,14 @@ const LibraryTexture* TextureLibrary::Find(TextureId id) const {
     if (id == kNoTexture) {
         return nullptr;
     }
-    const auto it = std::find_if(m_entries.begin(), m_entries.end(),
-                                 [id](const LibraryTexture& entry) { return entry.id == id; });
-    return (it != m_entries.end()) ? &(*it) : nullptr;
+    for (const std::vector<LibraryTexture>* entries : {&m_entries, &m_generated}) {
+        const auto it = std::find_if(entries->begin(), entries->end(),
+                                     [id](const LibraryTexture& entry) { return entry.id == id; });
+        if (it != entries->end()) {
+            return &(*it);
+        }
+    }
+    return nullptr;
 }
 
 LibraryTexture* TextureLibrary::FindMutable(TextureId id) {
@@ -190,6 +199,66 @@ void TextureLibrary::Remove(rhi::Device& device, TextureId id) {
     }
     ReleaseResources(device, *it);
     m_entries.erase(it);
+}
+
+uint32_t TextureLibrary::MipCount(uint32_t width, uint32_t height) {
+    return MipCountFor(width, height);
+}
+
+TextureId TextureLibrary::CreateGenerated(rhi::Device& device, const std::string& name, uint32_t width,
+                                          uint32_t height, bool isFloat) {
+    LibraryTexture entry;
+    entry.name = name;
+    entry.isFloat = isFloat;
+
+    rhi::TextureDesc desc;
+    desc.width = width;
+    desc.height = height;
+    desc.mipLevels = MipCountFor(width, height);
+    desc.format = isFloat ? DXGI_FORMAT_R16_FLOAT : DXGI_FORMAT_R8G8B8A8_TYPELESS;
+    if (!isFloat) {
+        desc.srvFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
+    }
+    desc.initialState = D3D12_RESOURCE_STATE_COPY_DEST;
+    desc.debugName = L"GeneratedTexture";
+    if (!device.Allocator().CreateTexture2D(desc, entry.texture)) {
+        return kNoTexture;
+    }
+    entry.linearSrvIndex = entry.texture.SrvIndex();
+    entry.srgbSrvIndex = entry.linearSrvIndex;
+    if (!isFloat && !CreateSrgbView(device, entry)) {
+        ReleaseResources(device, entry);
+        return kNoTexture;
+    }
+    entry.id = m_nextId++;
+    m_generated.push_back(std::move(entry));
+    return m_generated.back().id;
+}
+
+void TextureLibrary::RemoveGenerated(rhi::Device& device, TextureId id) {
+    const auto it = std::find_if(m_generated.begin(), m_generated.end(),
+                                 [id](const LibraryTexture& entry) { return entry.id == id; });
+    if (it == m_generated.end()) {
+        return;
+    }
+    ReleaseResources(device, *it);
+    m_generated.erase(it);
+}
+
+// RGBA8（TYPELESS）のテクスチャに、sRGB として読む SRV を足す。
+bool TextureLibrary::CreateSrgbView(rhi::Device& device, LibraryTexture& entry) {
+    const rhi::DescriptorHandle handle = device.SrvHeap().Allocate();
+    if (!handle.IsValid()) {
+        return false;
+    }
+    D3D12_SHADER_RESOURCE_VIEW_DESC desc = {};
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+    desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    desc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    desc.Texture2D.MipLevels = entry.texture.mipLevels;
+    device.GetDevice()->CreateShaderResourceView(entry.texture.resource.Get(), &desc, handle.cpu);
+    entry.srgbSrvIndex = handle.index;
+    return true;
 }
 
 size_t TextureLibrary::MissingCount() const {
@@ -339,18 +408,9 @@ bool TextureLibrary::LoadInto(rhi::Device& device, rhi::PipelineCache& pipelineC
         entry.srgbSrvIndex = entry.linearSrvIndex;
     } else {
         // sRGB 用の SRV を追加で張る。
-        const rhi::DescriptorHandle srgbHandle = device.SrvHeap().Allocate();
-        if (!srgbHandle.IsValid()) {
+        if (!CreateSrgbView(device, entry)) {
             return failCleanup();
         }
-        D3D12_SHADER_RESOURCE_VIEW_DESC srgbSrvDesc = {};
-        srgbSrvDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
-        srgbSrvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-        srgbSrvDesc.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        srgbSrvDesc.Texture2D.MipLevels = desc.mipLevels;
-        device.GetDevice()->CreateShaderResourceView(entry.texture.resource.Get(), &srgbSrvDesc,
-                                                     srgbHandle.cpu);
-        entry.srgbSrvIndex = srgbHandle.index;
     }
 
     // ミップ 0 をアップロードする。

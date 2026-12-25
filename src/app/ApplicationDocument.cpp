@@ -57,6 +57,7 @@ DocumentSnapshot Application::CaptureDocument() const {
         material.id = asset.id;
         material.name = asset.name;
         material.layerMaterial = asset.layerMaterial;
+        material.graphPath = asset.graphPath;
         material.assetPath = asset.assetPath;
         material.assetUid = asset.assetUid;
         material.baseColor = asset.baseColor;
@@ -140,6 +141,7 @@ void Application::ApplyDocument(const DocumentSnapshot& snapshot) {
             m_materialLibrary.RestoreAsset(material.id, material.name);
         asset.name = material.name;
         asset.layerMaterial = material.layerMaterial;
+        asset.graphPath = material.graphPath;
         // 初回保存で付いた永続IDは、保存前に作った編集履歴へ戻っても保持する。
         if (!material.assetUid.empty() || asset.assetUid.empty()) {
             asset.assetPath = material.assetPath;

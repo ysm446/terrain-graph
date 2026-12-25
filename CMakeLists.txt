@@ -161,6 +161,8 @@ set(tg_sources
     src/compositor/MaterialEvaluator.cpp
     src/compositor/MaterialEvaluator.h
     src/compositor/MaterialLayer.h
+    src/compositor/MaterialGraphs.cpp
+    src/compositor/MaterialGraphs.h
     src/compositor/MaterialLibrary.cpp
     src/compositor/MaterialLibrary.h
     src/compositor/MultiScaleBreaching.cpp
@@ -198,6 +200,15 @@ set(tg_sources
     src/app/ApplicationReferenceViewer.cpp
     src/app/AssetThumbnailCache.cpp
     src/io/LayerMaterialIo.cpp
+    src/io/MaterialGraphIo.cpp
+    src/io/MaterialGraphIo.h
+    src/material/Evaluator.cpp
+    src/material/Evaluator.h
+    src/material/Graph.cpp
+    src/material/Graph.h
+    src/material/GraphJson.cpp
+    src/material/GraphJson.h
+    src/material/NodeDefinitions.cpp
     src/io/ProjectIo.cpp
     src/io/ProjectIo.h
     src/io/RecentFiles.cpp
@@ -250,7 +261,8 @@ set(tg_sources
 )
 
 # シェーダはビルド対象ではないが、VS のソリューションから編集できるようにしておく。
-file(GLOB tg_shaders CONFIGURE_DEPENDS "shaders/*.hlsl" "shaders/*.hlsli")
+file(GLOB tg_shaders CONFIGURE_DEPENDS "shaders/*.hlsl" "shaders/*.hlsli"
+    "shaders/material/*.hlsl" "shaders/material/*.hlsli")
 set_source_files_properties(${tg_shaders} PROPERTIES HEADER_FILE_ONLY TRUE)
 source_group("shaders" FILES ${tg_shaders})
 
@@ -442,3 +454,7 @@ tg_add_io_test(history_thumbnail_tests history-thumbnail tests/HistoryThumbnailT
 tg_add_io_test(scene_components_tests scene-components tests/SceneComponentsTests.cpp
     src/io/AssetRelations.cpp src/io/ThumbnailStore.cpp)
 tg_add_io_test(layer_material_tests layer-material tests/LayerMaterialTests.cpp)
+tg_add_io_test(material_graph_tests material-graph tests/MaterialGraphTests.cpp
+    src/io/MaterialGraphIo.cpp src/io/AssetRelations.cpp src/io/ThumbnailStore.cpp
+    src/material/Graph.cpp src/material/GraphJson.cpp src/material/NodeDefinitions.cpp)
+target_compile_definitions(material_graph_tests PRIVATE TG_SHADER_DIR="${CMAKE_CURRENT_SOURCE_DIR}/shaders")

@@ -357,6 +357,10 @@ bool ProjectWorkspace::SaveScene(const fs::path& path, json& document, bool save
             const auto found = textures.find(value.get<int>());
             return found == textures.end() ? json() : found->second;
         });
+        if (entry.contains("graph")) {
+            entry["graph"] = sourceRef(entry["graph"]);
+            if (entry["graph"].is_null()) return false;
+        }
         if (!save(entry, layered ? "layer-material-asset" : "material-asset", "Materials", layered ? ".tglayer" : ".tgmat")) return false;
         materials[id] = entry["asset"];
     }
@@ -533,7 +537,18 @@ bool ProjectWorkspace::Expand(json& document) {
             graph::LayerMaterial parsed; std::string error;
             if (!valid || !ReadLayerMaterial(entry, parsed, error)) { TG_LOG_ERROR(ui::Tr("レイヤーマテリアルを読み込めません: %s", "Cannot load the layered material: %s"), error.c_str()); return false; }
             entry["_layerMaterial"] = true;
-        } else MapTextures(entry, textureId);
+        } else {
+            MapTextures(entry, textureId);
+            if (entry.contains("graph")) {
+                const auto source = Resolve(entry["graph"]);
+                if (source.empty()) {
+                    TG_LOG_ERROR(ui::Tr("マテリアルグラフのファイルが見つかりません: %s（%s）", "Material graph file not found: %s (%s)"),
+                                 String(entry["graph"], "path").c_str(), String(entry, "name").c_str());
+                    return false;
+                }
+                entry["graph"] = ToUtf8Portable(source);
+            }
+        }
         materials[i] = std::move(entry);
     }
     for (auto& entry : textures) {

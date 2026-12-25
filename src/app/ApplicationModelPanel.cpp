@@ -457,6 +457,7 @@ bool Application::BakeRequestedImpostors() {
                 TG_LOG_ERROR(ui::Tr("インポスターを焼くモデルを読み込めません: %s", "Could not load the model for impostor baking: %s"), ToUtf8Display(path).c_str());
                 return false;
             }
+            SyncMaterialGraphs();
             m_materialLibrary.ProcessPendingWork(m_device, m_pipelineCache, m_textureLibrary, false);
             found = std::find_if(m_models.begin(), m_models.end(), matches);
             if (found == m_models.end()) {

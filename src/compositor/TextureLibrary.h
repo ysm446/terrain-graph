@@ -32,6 +32,9 @@ struct LibraryTexture {
     // 別のファイルを指定して繋ぎ直せる（Relink）。
     // シェーダへ渡すインデックスは無効値になるので、合成では「マップなし」と同じに扱われる。
     bool missing = false;
+    // 中身を書き換えるたびに増える（生成テクスチャ）。ID と SRV が同じでも中身が変わったことを、
+    // 評価のハッシュへ伝えるために使う。
+    uint32_t version = 0;
     // 一覧に出すための表示用テクスチャ。**リニアなテクスチャのときだけ作る。**
     // ImGui は値をそのまま描くので、リニアのまま渡すと極端に暗く見える。
     rhi::GpuTexture preview;
@@ -92,6 +95,14 @@ public:
     size_t MissingCount() const;
 
     void Remove(rhi::Device& device, TextureId id);
+
+    // **生成テクスチャ。** ファイルではなく、マテリアルグラフを焼いた結果を入れる（MaterialGraphs）。
+    // Entries() には出ないので、一覧・保存・リンク切れの対象にならない。Find と SrvIndex では引ける。
+    // 全ミップが COPY_DEST の空のテクスチャを作る。isFloat なら R16F（ハイト用）、違えば RGBA8。
+    TextureId CreateGenerated(rhi::Device& device, const std::string& name, uint32_t width,
+                              uint32_t height, bool isFloat);
+    void RemoveGenerated(rhi::Device& device, TextureId id);
+    static uint32_t MipCount(uint32_t width, uint32_t height);
     // すべて破棄する。プロジェクトを開く前に呼ぶ。フレームの外で呼ぶこと。
     void Clear(rhi::Device& device);
 
@@ -119,6 +130,7 @@ private:
                   const std::filesystem::path& path, LibraryTexture& entry);
     // entry の GPU リソースとディスクリプタをすべて返す。リンク切れなら何もしない。
     void ReleaseResources(rhi::Device& device, LibraryTexture& entry);
+    static bool CreateSrgbView(rhi::Device& device, LibraryTexture& entry);
     // リニアなテクスチャを sRGB へ直した表示用テクスチャを作る。
     bool BuildPreview(rhi::Device& device, rhi::PipelineCache& pipelineCache,
                       LibraryTexture& entry);
@@ -127,6 +139,7 @@ private:
     void ReleaseChannelViews(rhi::Device& device, LibraryTexture& entry);
 
     std::vector<LibraryTexture> m_entries;
+    std::vector<LibraryTexture> m_generated;
     TextureId m_nextId = 1;
 };
 

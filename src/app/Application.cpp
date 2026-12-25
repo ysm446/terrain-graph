@@ -256,6 +256,7 @@ void Application::Shutdown() {
     m_instanceMeshes.clear();
     m_materialSphere.Destroy(m_device);
     m_skySphere.Destroy(m_device);
+    m_materialGraphs.Destroy(m_device, m_textureLibrary);
     m_materialLibrary.Destroy(m_device);
     m_skyLibrary.Destroy(m_device);
     m_textureLibrary.Destroy(m_device);
@@ -384,6 +385,7 @@ void Application::PollShaderHotReload() {
     // PSO は GPU が参照中の可能性があるため、破棄前に必ず待つ。
     m_device.WaitForGpu();
     m_pipelineCache.InvalidateAll();
+    m_materialGraphs.Invalidate();
     m_renderer.InvalidateCloudLighting();
 }
 
@@ -606,6 +608,8 @@ int Application::Run() {
 
         // リンク切れの繋ぎ直しも読み込みなので、同じくフレームの外で行う。
         ProcessPendingTextureRelinks();
+
+        SyncMaterialGraphs();
 
         // 合成材質の組み直しはここで。サムネイルは GPU 待機を避けてフレームの中で作る
         // （スライダーを離した拍子に画が止まらないようにするため）。
@@ -1218,6 +1222,8 @@ void Application::DrawUi() {
         // 「Graph」は、グラフのパネルが右カラムにあった頃の名前。グラフエディタを指す。
         const std::string focusName = m_options.focusWindow == "Graph" ? "GraphEditor" : m_options.focusWindow;
         ImGui::SetWindowFocus(("###" + focusName).c_str());
+        // マテリアルプレビューは既定で閉じているので、指定されたら開く（開いた窓は前面に出る）。
+        if (focusName == "MaterialPreview") m_showMaterialSphere = true;
     }
 
     // 入力・ドラッグ中は作業用コピーだけを更新。フォーカスが外れたら一度反映する。

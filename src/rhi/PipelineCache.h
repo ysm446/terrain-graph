@@ -4,6 +4,7 @@
 
 #include <string>
 #include <string_view>
+#include <vector>
 #include <unordered_map>
 
 namespace tg::rhi {
@@ -79,6 +80,10 @@ public:
     // 評価の記録中に op ごとに呼ばれるので、キーの文字列は使い回して毎回確保しない。
     ID3D12PipelineState* GetCompute(std::wstring_view relativePath,
                                     std::wstring_view entryPoint);
+    // defines を渡すと、その組をキーに含めた別の PSO になる（マテリアルグラフのノード）。
+    ID3D12PipelineState* GetCompute(std::wstring_view relativePath, std::wstring_view entryPoint,
+                                    const std::vector<std::wstring>* defines);
+    ShaderCompiler* Compiler() const { return m_compiler; }
 
     // グラフィックス PSO を取得する。未生成ならコンパイルして作る。失敗時は nullptr。
     ID3D12PipelineState* GetGraphics(const GraphicsPipelineDesc& desc);
