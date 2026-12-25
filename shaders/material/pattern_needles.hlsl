@@ -1,7 +1,7 @@
 // pattern.needles: 針葉の付いた小枝 1 本。出力 0 は高さ、出力 1 は針葉ごとの乱数、出力 2 は枝の見えている所、出力 3 は形。
 // params: int needles; float needleLength; float tipLength; float needleWidth; float needleAngle; float flatness;
 //         float span; float bend; int sideTwigs; float sideLength; float sideAngle; float thickness; float jitter;
-//         float luminanceRandom
+//         float luminanceRandom; int subTwigs; float subLength; float subAngle
 // Twig と違い、単位タイルではなく画像の全体に 1 本を描く（1:2 の画像なら縦長の小枝になる）。
 #include "material/sg_common.hlsli"
 
@@ -143,6 +143,21 @@ void main(uint3 id : SV_DispatchThreadID) {
         axis.curve = -way * 0.08;  // 先は主軸の向きへ起き上がる
         axis.radius = main_.radius * 0.7;
         AddAxis(axis, uint(k) + 1u, main_.size, p, hit);
+        for (int m = 0; m < subTwigs; ++m) {
+            // 小枝は側枝の途中から、左右どちらかへ出る。番号は主軸・側枝（0〜16）と重ならないようにする。
+            const uint index = 32u + uint(k) * 8u + uint(m);
+            const float3 g = sg_hash3(uint3(index, 7919u, sgSeed)) - 0.5;
+            const float3 r = sg_hash3(uint3(index, 104729u, sgSeed)) - 0.5;
+            const float s = saturate(lerp(0.15, 0.85, (float(m) + 0.5) / float(subTwigs)) + g.x * jitter * 0.7 / float(subTwigs));
+            const float turn = ((r.x < 0.0) ? -1.0 : 1.0) * subAngle * (1.0 + g.z * jitter * 0.9);
+            Axis sub;
+            sub.base = PointAt(axis, s);
+            sub.direction = Turn(DirectionAt(axis, s), turn);
+            sub.size = axis.size * subLength * (1.0 + g.y * jitter * 0.8);
+            sub.curve = 0.0;
+            sub.radius = axis.radius * 0.8;
+            AddAxis(sub, index, main_.size, p, hit);
+        }
     }
     sg_write_gray(id.xy, saturate(hit.height));
     sg_write_n(1, id.xy, float4(hit.random.xxx, 1.0));
