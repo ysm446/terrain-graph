@@ -109,7 +109,10 @@ set(tg_sources
     src/app/ApplicationMaterialPanel.cpp
     src/app/ApplicationMaterialGraphEditor.cpp
     src/app/MaterialGraphEditor.h
-    src/app/MaterialGraphHistory.h
+    src/app/ApplicationVegetationGraphEditor.cpp
+    src/app/VegetationGraphEditor.h
+    src/app/GraphHistory.h
+    src/app/GraphCanvasEditor.h
     src/app/GraphCanvas.cpp
     src/app/GraphCanvas.h
     src/app/ApplicationModelPanel.cpp

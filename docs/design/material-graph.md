@@ -1,7 +1,7 @@
 # material-graph — マテリアルグラフ
 
 作成日時: 2026-12-25 22:30
-更新日時: 2026-12-25 23:55
+更新日時: 2026-12-26 01:06
 
 テクスチャを画像ではなくノードグラフ（`.sgraph`）から作る仕組み。グラフを GPU で評価してテクスチャへ焼き、
 画像から作った素材と同じ経路で地形とモデルに使う。計画全体は [integration.md](../plan/integration.md)。
@@ -17,7 +17,7 @@
 | `src/io/MaterialGraphIo.*` | プロジェクトの外のグラフと画像の取り込み、新しいグラフの作成 |
 | `src/app/ApplicationMaterialGraphEditor.cpp` | マテリアルグラフエディタ（窓、キャンバス、パラメータ、開く・保存） |
 | `src/app/GraphCanvas.*` | ノードとピンの描画（city-graph から写した） |
-| `src/app/MaterialGraphHistory.h` | エディタだけの履歴 |
+| `src/app/GraphCanvasEditor.h`、`GraphHistory.h` | キャンバスの操作（選択・追加・接続・複製）と、エディタだけの履歴。植生グラフエディタと共用 |
 
 `src/material/` と `shaders/material/` は `D:/GitHub/city-graph` から写した（元は surface-graph）。名前空間とコメントの参照先以外は同じ。
 **ここには terrain-graph 固有の処理を入れない。** `.sgraph` の形式も 3 つのプロジェクトで共通に保つ。

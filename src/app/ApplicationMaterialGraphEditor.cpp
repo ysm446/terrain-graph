@@ -6,7 +6,6 @@
 
 #include "app/Application.h"
 
-#include "app/GraphCanvas.h"
 #include "core/ColorSpace.h"
 #include "core/FileDialog.h"
 #include "core/Log.h"
@@ -15,22 +14,17 @@
 #include "material/GraphJson.h"
 #include "ui/UiStyle.h"
 
-#include <imgui-node-editor/imgui_node_editor.h>
 #include <imgui.h>
 #include <imgui_internal.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <cstdio>
-#include <functional>
 #include <iterator>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
-
-namespace ed = ax::NodeEditor;
 
 namespace tg {
 
@@ -38,10 +32,6 @@ using namespace graphui;
 
 namespace {
 
-constexpr const char* kAddNodePopup = "materialAddNode";
-constexpr const char* kNodeMenuPopup = "materialNodeMenu";
-// 貼り付け・複製したノードを、元の位置からずらす量（キャンバス座標）。
-constexpr float kPasteOffset = 40.0f;
 // ファイルがほかで書き換えられたかを見る間隔（秒）。
 constexpr double kPollSeconds = 0.5;
 
@@ -111,12 +101,6 @@ ImVec4 CategoryColor(material::NodeCategory category) {
     }
 }
 
-bool ContainsIgnoreCase(std::string_view text, std::string_view needle) {
-    return std::search(text.begin(), text.end(), needle.begin(), needle.end(), [](char a, char b) {
-        return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
-    }) != text.end();
-}
-
 // ノードの出力 1 つを ImGui で出すハンドル。無ければ無効。
 ImTextureID OutputTexture(const material::NodeResult* result, int output) {
     if (result == nullptr || !result->error.empty() || output < 0 || output >= static_cast<int>(result->outputs.size()))
@@ -126,18 +110,72 @@ ImTextureID OutputTexture(const material::NodeResult* result, int output) {
     return static_cast<ImTextureID>(texture.display.gpu.ptr);
 }
 
-std::vector<uint64_t> SelectedNodes(const material::Graph& graph) {
-    std::vector<uint64_t> result;
-    const int count = ed::GetSelectedObjectCount();
-    if (count <= 0) return result;
-    std::vector<ed::NodeId> ids(static_cast<size_t>(count));
-    const int nodeCount = ed::GetSelectedNodes(ids.data(), count);
-    for (int i = 0; i < nodeCount; ++i) {
-        const uint64_t id = static_cast<uint64_t>(ids[static_cast<size_t>(i)].Get());
-        if (graph.FindNode(id) != nullptr) result.push_back(id);
+// キャンバスの、マテリアルグラフに固有の部分。
+struct MaterialCanvas {
+    const compositor::MaterialGraphs& baked;
+    MaterialGraphEditorState& editor;
+    material::TextureSize graphSize = material::GraphSize(editor.graph);
+
+    NodeView View(const material::Node& node) const {
+        const material::Graph& graph = editor.graph;
+        const material::NodeDef& def = *node.def;
+        const material::NodeResult* result = baked.EditingResult(node.id);
+        NodeView view;
+        view.id = node.id;
+        view.title = def.label;
+        view.mark = CategoryColor(def.category);
+        view.error = result != nullptr && !result->error.empty();
+        for (size_t i = 0; i < def.inputs.size(); ++i) {
+            const material::Link* link = graph.InputLink(node.id, static_cast<int>(i));
+            material::PinType type = def.inputs[i].type;
+            if (type == material::PinType::Auto)
+                type = (link != nullptr) ? graph.ResolveOutputType(link->fromNode, link->fromPin) : material::PinType::Gray;
+            view.inputs.push_back({tg::Label(def.inputs[i].label), PinColor(type), link != nullptr, false});
+        }
+        for (size_t i = 0; i < def.outputs.size() && !def.hideOutputs; ++i) {
+            const int index = static_cast<int>(i);
+            const bool linked = std::any_of(graph.links.begin(), graph.links.end(), [&](const material::Link& link) {
+                return link.fromNode == node.id && link.fromPin == index;
+            });
+            view.outputs.push_back({tg::Label(def.outputs[i].label), PinColor(graph.ResolveOutputType(node.id, index)), linked,
+                                    node.id == editor.stageNode && index == editor.stagePin});
+        }
+        const material::TextureSize size = material::NodeSize(node, graphSize);
+        view.showThumbnail = true;
+        view.texture = OutputTexture(result, 0);
+        view.aspect = static_cast<float>(size.width) / static_cast<float>(std::max(size.height, 1u));
+        view.footer = std::to_string(size.width) + " x " + std::to_string(size.height);
+        return view;
     }
-    return result;
-}
+    ImVec4 LinkColor(const material::Link& link) const { return PinColor(editor.graph.ResolveOutputType(link.fromNode, link.fromPin)); }
+    const std::vector<material::NodeDef>& Defs() const { return material::AllNodeDefs(); }
+    int CategoryCount() const { return static_cast<int>(material::NodeCategory::Count); }
+    const char* CategoryLabel(int category) const { return tg::Label(material::CategoryLabel(static_cast<material::NodeCategory>(category))); }
+    int Category(const material::NodeDef& def) const { return static_cast<int>(def.category); }
+    const char* Label(const material::NodeDef& def) const { return def.label; }
+    const char* Tooltip(const material::NodeDef& def) const { return tg::Tooltip(def.tooltip); }
+    // 出力ピンから開いたときは、入力を持つノードだけ。入力ピンからなら、出力を繋げるノードだけ。
+    bool Offers(const material::NodeDef& def, const PinRef& pin) const { return pin.output ? !def.inputs.empty() : !def.hideOutputs; }
+    void Connect(material::Graph& graph, const PinRef& pin, uint64_t node) const {
+        if (pin.output) graph.AddLink(pin.node, pin.index, node, 0);
+        else graph.AddLink(node, 0, pin.node, pin.index);
+    }
+    std::string Error(uint64_t node) const {
+        const material::NodeResult* result = baked.EditingResult(node);
+        return result != nullptr ? result->error : std::string{};
+    }
+    // その出力をプレビューに出す。もう一度押すと戻す。
+    void ClickOutput(const PinRef& pin) const {
+        const bool same = pin.node == editor.stageNode && pin.index == editor.stagePin;
+        editor.stageNode = same ? 0 : pin.node;
+        editor.stagePin = same ? 0 : pin.index;
+    }
+    // クリップボードの形式は surface-graph と共通。
+    std::string Copy(const material::Graph& graph, const std::vector<uint64_t>& nodes) const { return material::NodesToJson(graph, nodes); }
+    std::vector<uint64_t> Paste(material::Graph& graph, const std::string& json, float offset) const {
+        return material::PasteNodes(graph, json, offset, offset);
+    }
+};
 
 std::filesystem::file_time_type WriteTime(const std::filesystem::path& path) {
     std::error_code ec;
@@ -149,10 +187,7 @@ std::filesystem::file_time_type WriteTime(const std::filesystem::path& path) {
 
 void Application::DestroyMaterialGraphEditor() {
     m_materialGraphEditor.sphere.Destroy(m_device);
-    if (m_materialGraphEditor.nodeEditor != nullptr) {
-        ed::DestroyEditor(m_materialGraphEditor.nodeEditor);
-        m_materialGraphEditor.nodeEditor = nullptr;
-    }
+    m_materialGraphEditor.canvas.Destroy();
 }
 
 // --- 開く・保存する --------------------------------------------------------------
@@ -197,14 +232,10 @@ bool Application::LoadMaterialGraphEditor(const std::filesystem::path& path) {
     m.changedOutside = false;
     m.history.Clear();
     ++m.revision;
-    m.positionsDirty = true;
-    m.pressedPin = 0;
+    m.canvas.OnLoad(same);
     if (!same) {
         m.show = m.focus = true;
-        m.navigate = 2;
-        m.clearSelection = true;
-        m.selectedNode = m.stageNode = 0;
-        m.selectRequest.clear();
+        m.stageNode = 0;
     }
     UpdateMaterialGraphDirty();
     return true;
@@ -271,7 +302,7 @@ void Application::StepMaterialGraphHistory(int step) {
     MaterialGraphEditorState& m = m_materialGraphEditor;
     if (!(step < 0 ? m.history.Undo(m.graph) : m.history.Redo(m.graph))) return;
     ++m.revision;
-    m.positionsDirty = true;
+    m.canvas.positionsDirty = true;
     UpdateMaterialGraphDirty();
 }
 
@@ -447,7 +478,7 @@ void Application::DrawMaterialGraphConfirm() {
     if (m.confirm && !ImGui::IsPopupOpen(kId)) ImGui::OpenPopup(kId);
     // このウィンドウの中央に出す（メインウィンドウの側に出すと、後ろに隠れることがある）。
     const ImVec2 position = ImGui::GetWindowPos(), size = ImGui::GetWindowSize();
-    ImGui::SetNextWindowPos(ImVec2(position.x + size.x * 0.5f, position.y + size.y * 0.5f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowPos(ImVec2(position.x + size.x * 0.5f, position.y + size.y * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     if (!ImGui::BeginPopupModal(ui::Tr("未保存のマテリアルグラフ###MaterialGraphConfirm", "Unsaved Material Graph###MaterialGraphConfirm"),
                                 nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     ui::HintText(ui::Tr("「%s」に未保存の変更があります。保存しますか？", "\"%s\" has unsaved changes. Save them?"),
@@ -542,274 +573,11 @@ void Application::RenderMaterialGraphPreview(ID3D12GraphicsCommandList* commandL
 
 void Application::DrawMaterialGraphCanvas() {
     MaterialGraphEditorState& m = m_materialGraphEditor;
-    const material::Graph& graph = m.graph;
-    if (m.nodeEditor == nullptr) {
-        ed::Config config;
-        config.SettingsFile = nullptr;   // ノードの位置はグラフが持つ
-        config.NavigateButtonIndex = 2;  // 中ドラッグで移動
-        m.nodeEditor = ed::CreateEditor(&config);
-    }
-
-    // グラフへの変更は、キャンバスを描き終えてから 1 回の編集として反映する。足したノードの ID は added に入れる
-    // （次のフレームで選ぶ）。
-    std::vector<uint64_t> added;
-    std::vector<std::function<void(material::Graph&)>> edits;
-    const bool canvasHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
-    const ImGuiIO& io = ImGui::GetIO();
-
-    ed::SetCurrentEditor(m.nodeEditor);
-    BeginCanvas("materialGraphCanvas", ImGui::GetContentRegionAvail());
-
-    const bool pushPositions = m.positionsDirty;
-    if (pushPositions) {
-        m.positionsDirty = false;
-        for (const material::Node& node : graph.nodes) ed::SetNodePosition(ed::NodeId(node.id), ImVec2(node.pos[0], node.pos[1]));
-    }
-    if (m.clearSelection) {
-        ed::ClearSelection();
-        m.clearSelection = false;
-    }
-
-    const auto isLinked = [&](uint64_t node, int pin) {
-        return std::any_of(graph.links.begin(), graph.links.end(),
-                           [&](const material::Link& link) { return link.fromNode == node && link.fromPin == pin; });
-    };
-    const material::TextureSize graphSize = material::GraphSize(graph);
-    for (const material::Node& node : graph.nodes) {
-        const material::NodeDef& def = *node.def;
-        const material::NodeResult* result = m_materialGraphs.EditingResult(node.id);
-        NodeView view;
-        view.id = node.id;
-        view.title = def.label;
-        view.mark = CategoryColor(def.category);
-        view.error = result != nullptr && !result->error.empty();
-        for (size_t i = 0; i < def.inputs.size(); ++i) {
-            const material::Link* link = graph.InputLink(node.id, static_cast<int>(i));
-            material::PinType type = def.inputs[i].type;
-            if (type == material::PinType::Auto)
-                type = (link != nullptr) ? graph.ResolveOutputType(link->fromNode, link->fromPin) : material::PinType::Gray;
-            view.inputs.push_back({Label(def.inputs[i].label), PinColor(type), link != nullptr, false});
-        }
-        for (size_t i = 0; i < def.outputs.size() && !def.hideOutputs; ++i) {
-            const int index = static_cast<int>(i);
-            view.outputs.push_back({Label(def.outputs[i].label), PinColor(graph.ResolveOutputType(node.id, index)),
-                                    isLinked(node.id, index), node.id == m.stageNode && index == m.stagePin});
-        }
-        const material::TextureSize size = material::NodeSize(node, graphSize);
-        view.showThumbnail = true;
-        view.texture = OutputTexture(result, 0);
-        view.aspect = static_cast<float>(size.width) / static_cast<float>(std::max(size.height, 1u));
-        view.footer = std::to_string(size.width) + " x " + std::to_string(size.height);
-        DrawNode(view);
-    }
-
-    if (!m.selectRequest.empty() && !pushPositions) {
-        ed::ClearSelection();
-        for (const uint64_t id : m.selectRequest)
-            if (graph.FindNode(id) != nullptr) ed::SelectNode(ed::NodeId(id), true);
-        m.selectRequest.clear();
-    }
-
-    for (const material::Link& link : graph.links) {
-        ed::Link(ed::LinkId(link.id), ed::PinId(MakePinId(link.fromNode, true, link.fromPin)),
-                 ed::PinId(MakePinId(link.toNode, false, link.toPin)),
-                 PinColor(graph.ResolveOutputType(link.fromNode, link.fromPin)), kLinkThickness);
-    }
-
-    // --- リンクを張る -----------------------------------------------------------
-    bool openAddNode = false;
-    if (ed::BeginCreate(kPinLabel, kLinkThickness)) {
-        ed::PinId a, b;
-        if (ed::QueryNewLink(&a, &b) && a && b) {
-            PinRef from = DecodePin(a.Get());
-            PinRef to = DecodePin(b.Get());
-            if (!from.output) std::swap(from, to);
-            const bool valid = from.output && !to.output && graph.CanLink(from.node, from.index, to.node, to.index);
-            if (!valid) {
-                ed::RejectNewItem(kLinkReject, 2.0f);
-            } else if (ed::AcceptNewItem(kPinLabel, 3.0f)) {
-                edits.push_back([from, to](material::Graph& g) { g.AddLink(from.node, from.index, to.node, to.index); });
-            }
-        }
-        // 空白へ落としたら、そのピンに繋げるノードを足すメニューを開く。
-        ed::PinId source;
-        if (ed::QueryNewNode(&source) && source && ed::AcceptNewItem()) {
-            const PinRef pin = DecodePin(source.Get());
-            m.addLinkNode = pin.node;
-            m.addLinkPin = pin.index;
-            m.addLinkOutput = pin.output;
-            m.addPosition = ImGui::GetMousePos();  // エディタの中なので、すでにキャンバス座標
-            openAddNode = true;
-        }
-    }
-    ed::EndCreate();
-
-    // --- 消す（Delete）----------------------------------------------------------
-    if (ed::BeginDelete()) {
-        ed::LinkId deletedLink;
-        while (ed::QueryDeletedLink(&deletedLink)) {
-            if (ed::AcceptDeletedItem())
-                edits.push_back([id = static_cast<uint64_t>(deletedLink.Get())](material::Graph& g) { g.RemoveLink(id); });
-        }
-        ed::NodeId deletedNode;
-        while (ed::QueryDeletedNode(&deletedNode)) {
-            if (ed::AcceptDeletedItem())
-                edits.push_back([id = static_cast<uint64_t>(deletedNode.Get())](material::Graph& g) { g.RemoveNode(id); });
-        }
-    }
-    ed::EndDelete();
-
-    // --- 出力ピンのクリック: その出力をプレビューに出す --------------------------
-    {
-        const uint64_t hoveredPin = static_cast<uint64_t>(ed::GetHoveredPin().Get());
-        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) m.pressedPin = hoveredPin;
-        if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-            const bool clicked = m.pressedPin != 0 && m.pressedPin == hoveredPin &&
-                                 io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] < io.MouseDragThreshold * io.MouseDragThreshold;
-            const PinRef pin = DecodePin(hoveredPin);
-            if (clicked && pin.output) {
-                const bool same = pin.node == m.stageNode && pin.index == m.stagePin;
-                m.stageNode = same ? 0 : pin.node;
-                m.stagePin = same ? 0 : pin.index;
-            }
-            m.pressedPin = 0;
-        }
-    }
-
-    // --- メニュー ---------------------------------------------------------------
-    if (ed::ShowBackgroundContextMenu()) {
-        m.addPosition = ed::ScreenToCanvas(ImGui::GetMousePosOnOpeningCurrentPopup());
-        m.addLinkNode = 0;
-        openAddNode = true;
-    }
-    ed::NodeId contextNode;
-    const bool openNodeMenu = ed::ShowNodeContextMenu(&contextNode);
-    if (openNodeMenu && !ed::IsNodeSelected(contextNode)) {
-        ed::ClearSelection();
-        ed::SelectNode(contextNode);
-    }
-    const uint64_t hoveredNode = static_cast<uint64_t>(ed::GetHoveredNode().Get());
-    const std::vector<uint64_t> selected = SelectedNodes(graph);
-    bool copy = false, duplicate = false;
-
-    ed::Suspend();
-    if (const material::NodeResult* result = (hoveredNode != 0) ? m_materialGraphs.EditingResult(hoveredNode) : nullptr;
-        result != nullptr && !result->error.empty() && ImGui::BeginTooltip()) {
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 40.0f);
-        ImGui::TextUnformatted(result->error.c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
-    }
-    if (openAddNode) {
-        m.addFilter[0] = '\0';
-        ImGui::OpenPopup(kAddNodePopup);
-    }
-    if (ImGui::BeginPopup(kAddNodePopup)) {
-        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        ImGui::SetNextItemWidth(ui::TextScaled(ui::kTextInputWidth));
-        const bool enter = ImGui::InputTextWithHint("##filter", ui::Tr("ノードを探す", "Find a node"), m.addFilter, sizeof(m.addFilter),
-                                                    ImGuiInputTextFlags_EnterReturnsTrue);
-        // 出力ピンから開いたときは、入力を持つノードだけ。入力ピンからなら、出力を繋げるノードだけ。
-        const auto offered = [&](const material::NodeDef& def) {
-            if (m.addLinkNode == 0) return true;
-            return m.addLinkOutput ? !def.inputs.empty() : !def.hideOutputs;
-        };
-        const material::NodeDef* chosen = nullptr;
-        const auto item = [&](const material::NodeDef& def) {
-            if (ImGui::MenuItem(def.label)) chosen = &def;
-            if (const char* tooltip = Tooltip(def.tooltip)) ImGui::SetItemTooltip("%s", tooltip);
-        };
-        if (m.addFilter[0] != '\0') {
-            const material::NodeDef* first = nullptr;
-            for (const material::NodeDef& def : material::AllNodeDefs()) {
-                if (!offered(def) || (!ContainsIgnoreCase(def.label, m.addFilter) && !ContainsIgnoreCase(def.type, m.addFilter))) continue;
-                if (first == nullptr) first = &def;
-                item(def);
-            }
-            if (first == nullptr) ui::HintText("%s", ui::Tr("該当するノードがありません", "No matching nodes"));
-            if (enter) chosen = first;
-        } else {
-            for (int c = 0; c < static_cast<int>(material::NodeCategory::Count); ++c) {
-                const auto category = static_cast<material::NodeCategory>(c);
-                if (!ImGui::BeginMenu(Label(material::CategoryLabel(category)))) continue;
-                for (const material::NodeDef& def : material::AllNodeDefs())
-                    if (def.category == category && offered(def)) item(def);
-                ImGui::EndMenu();
-            }
-        }
-        if (chosen != nullptr) {
-            edits.push_back([&added, chosen, position = m.addPosition, node = m.addLinkNode, pin = m.addLinkPin,
-                             output = m.addLinkOutput](material::Graph& g) {
-                const uint64_t id = g.AddNode(chosen->type, position.x, position.y)->id;
-                if (node != 0 && output) g.AddLink(node, pin, id, 0);
-                if (node != 0 && !output) g.AddLink(id, 0, node, pin);
-                added.push_back(id);
-            });
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-    if (openNodeMenu) ImGui::OpenPopup(kNodeMenuPopup);
-    if (ImGui::BeginPopup(kNodeMenuPopup)) {
-        if (ImGui::MenuItem(ui::Tr("コピー", "Copy"), "Ctrl+C")) copy = true;
-        if (ImGui::MenuItem(ui::Tr("複製", "Duplicate"), "Ctrl+D")) duplicate = true;
-        if (ImGui::MenuItem(ui::Tr("削除", "Delete"), "Delete")) {
-            edits.push_back([selected](material::Graph& g) {
-                for (const uint64_t id : selected) g.RemoveNode(id);
-            });
-        }
-        ImGui::EndPopup();
-    }
-    ed::Resume();
-
-    // --- ショートカット ---------------------------------------------------------
-    if (canvasHovered && m.focused && !io.WantTextInput) {
-        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_C)) copy = true;
-        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_D)) duplicate = true;
-        if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_V)) {
-            if (const char* text = ImGui::GetClipboardText()) {
-                edits.push_back([&added, json = std::string(text)](material::Graph& g) {
-                    added = material::PasteNodes(g, json, kPasteOffset, kPasteOffset);
-                });
-            }
-        }
-        if (!io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_A, false)) ed::NavigateToContent();
-    }
-    // クリップボードには JSON で入れる（別のグラフや surface-graph とも行き来できる）。
-    if (copy && !selected.empty()) ImGui::SetClipboardText(material::NodesToJson(graph, selected).c_str());
-    if (duplicate && !selected.empty()) {
-        edits.push_back([&added, json = material::NodesToJson(graph, selected)](material::Graph& g) {
-            added = material::PasteNodes(g, json, kPasteOffset, kPasteOffset);
-        });
-    }
-    if (m.navigate > 0 && --m.navigate == 0) ed::NavigateToContent(0.0f);
-
-    m.selectedNode = (selected.size() == 1) ? selected.front() : 0;
-    EndCanvas();
-
-    // ノードを動かした結果をグラフへ写す。位置は評価に関わらないので、履歴には積まない。
-    if (!pushPositions) {
-        bool moved = false;
-        for (material::Node& node : m.graph.nodes) {
-            const ImVec2 position = ed::GetNodePosition(ed::NodeId(node.id));
-            if (!std::isfinite(position.x) || !std::isfinite(position.y) || std::abs(position.x) > 1.0e7f) continue;
-            if (position.x == node.pos[0] && position.y == node.pos[1]) continue;
-            node.pos[0] = position.x;
-            node.pos[1] = position.y;
-            moved = true;
-        }
-        if (moved) UpdateMaterialGraphDirty();
-    }
-    ed::SetCurrentEditor(nullptr);
-
-    if (edits.empty()) return;
-    material::Graph changed = m.graph;
-    for (const auto& apply : edits) apply(changed);
-    CommitMaterialGraph(std::move(changed), 0);
-    if (!added.empty()) {
-        m.selectRequest = added;
-        m.positionsDirty = true;
-    }
+    MaterialCanvas canvas{m_materialGraphs, m};
+    material::Graph changed;
+    const GraphCanvasResult result = DrawGraphCanvas("materialGraphCanvas", m.canvas, m.graph, m.focused, canvas, changed);
+    if (result.moved) UpdateMaterialGraphDirty();
+    if (result.edited) CommitMaterialGraph(std::move(changed), 0);
 }
 
 // --- パラメータ --------------------------------------------------------------------
@@ -1038,7 +806,7 @@ void Application::DrawMaterialGraphParams() {
     };
 
     // ノードを選んでいる間はその値を触りたいので、選んだノードを一番上に出す。
-    if (const material::Node* node = m.graph.FindNode(m.selectedNode)) {
+    if (const material::Node* node = m.graph.FindNode(m.canvas.selectedNode)) {
         ui::SectionHeader(node->def->label, Tooltip(node->def->tooltip));
         if (!node->note.empty()) ui::HintText(ui::Tr("メモ: %s", "Note: %s"), node->note.c_str());
         if (const material::NodeResult* result = m_materialGraphs.EditingResult(node->id); result != nullptr && !result->error.empty())

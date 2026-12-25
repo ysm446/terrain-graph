@@ -57,7 +57,8 @@ class ModelPreview {
     void Destroy(rhi::Device& device);
     // impostorLevel が真で lod が kAllLods なら、メッシュの段の後ろにインポスター段を足す
     // （合計 kMaxInstanceLods 段まで。メッシュは先頭から詰める）。描くときは Render に画像を渡す。
-    bool Prepare(rhi::Device& device, const ModelAsset& asset, int lod, bool impostorLevel = false);
+    // keepView は、形が変わっても視点を戻さない（編集中の形を見続けるとき）。最初の形では必ず全体を収める。
+    bool Prepare(rhi::Device& device, const ModelAsset& asset, int lod, bool impostorLevel = false, bool keepView = false);
     // 完了したフレームの集計を読み戻す。フレームの記録を始めた後、描画より前に呼ぶ。
     void CollectInstanceStats(rhi::Device& device);
     // 直近に完了したフレームの集計。1〜2 フレーム遅れる。

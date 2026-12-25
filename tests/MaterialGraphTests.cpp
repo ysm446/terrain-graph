@@ -1,5 +1,5 @@
 // マテリアルグラフのモデル・保存形式・取り込み・参照を確かめる（評価は GPU が要るので含めない）。
-#include "app/MaterialGraphHistory.h"
+#include "app/GraphHistory.h"
 #include "io/AssetRelations.h"
 #include "io/MaterialGraphIo.h"
 #include "io/ProjectWorkspace.h"
@@ -134,7 +134,7 @@ int main() {
     // --- エディタの履歴 ---
     {
         material::Graph edited;
-        MaterialGraphHistory history;
+        GraphHistory<material::Graph> history;
         const auto set = [&](uint32_t seed, uint32_t editId) { history.Push(edited, editId); edited.seed = seed; };
         set(1, 7); set(2, 7); set(3, 7);  // 1 回のドラッグ
         check(history.UndoCount() == 1, "one drag is one step");
@@ -150,7 +150,7 @@ int main() {
         set(9, 0);
         check(!history.CanRedo(), "a new edit drops redo");
         for (uint32_t i = 0; i < 300; ++i) set(i, 0);
-        check(history.UndoCount() == MaterialGraphHistory::kMaxDepth, "depth is limited");
+        check(history.UndoCount() == history.kMaxDepth, "depth is limited");
     }
 
     std::cout << "Material graph failures: " << failures << '\n';

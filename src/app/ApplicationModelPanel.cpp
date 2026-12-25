@@ -420,6 +420,7 @@ void Application::ProcessModelWork() {
     }
     m_pendingModels.clear();
     ProcessModelSource();
+    UpdateVegetationGraphEditor();
     SyncVegetationModels();
     if (m_options.previewModel >= 0 && m_options.previewModel < static_cast<int>(m_models.size())) {
         m_selectedModel = m_models[m_options.previewModel].id;
@@ -452,25 +453,46 @@ void Application::ImportVegetationModels(const std::filesystem::path& path) {
         TG_LOG_ERROR(ui::Tr("植生グラフの読み込みに失敗: %s", "Could not load the vegetation graph: %s"), error.c_str());
         return;
     }
-    for (int variant = 1; variant <= graph.variants; ++variant) {
-        renderer::ModelAsset asset;
-        asset.sourceVariant = variant;
-        if (!renderer::LoadModel(path, asset)) {
-            TG_LOG_ERROR(ui::Tr("植生グラフからモデルを作れません: %s", "Could not build a model from the vegetation graph: %s"), asset.error.c_str());
-            return;
-        }
-        asset.id = m_nextModelId++;
-        asset.name = ToUtf8Display(path.stem()) + "_Var" + std::to_string(variant);
-        asset.assetPath = m_workspace.UniquePath(m_assetDirectory, asset.name, ".tgmodel");
-        if (variant == 1) m_selectedModel = asset.id;
-        m_models.push_back(std::move(asset));
-    }
+    if (CreateVegetationModels(path, graph) == 0) return;
     m_modelLod = 0;
     m_showModelPreview = true;
+}
+int Application::CreateVegetationModels(const std::filesystem::path& path, const vegetation::Graph& graph) {
+    int created = 0;
+    for (int variant = 1; variant <= graph.variants; ++variant) {
+        // 既にある番号は作らない。マテリアルは、同じグラフのほかのモデルに揃える。
+        const renderer::ModelAsset* sibling = nullptr;
+        bool exists = false;
+        for (const auto& model : m_models) {
+            if (model.path != path) continue;
+            sibling = &model;
+            exists = exists || model.sourceVariant == variant;
+        }
+        if (exists) continue;
+        renderer::ModelAsset asset;
+        asset.path = path;
+        asset.sourceVariant = variant;
+        asset.geometry = renderer::BuildVegetation(graph, variant, asset.error);
+        if (!asset.geometry) {
+            TG_LOG_ERROR(ui::Tr("植生グラフからモデルを作れません: %s", "Could not build a model from the vegetation graph: %s"), asset.error.c_str());
+            break;
+        }
+        std::error_code ec;
+        asset.sourceTime = std::filesystem::last_write_time(path, ec);
+        if (sibling != nullptr) asset.materials = sibling->materials;
+        asset.materials.resize(asset.geometry->slots.size());
+        asset.id = m_nextModelId++;
+        asset.name = ToUtf8Display(path.stem()) + "_Var" + std::to_string(variant);
+        asset.assetPath = m_workspace.UniquePath(path.parent_path(), asset.name, ".tgmodel");
+        if (created++ == 0) m_selectedModel = asset.id;
+        m_models.push_back(std::move(asset));
+    }
+    if (created == 0) return 0;
     m_pendingAssetsSave = true;
     m_assetRefresh = true;
     MarkDocumentChanged(false);
-    TG_LOG_INFO(ui::Tr("植生グラフから %d 本のモデルを作りました: %s", "Built %d models from the vegetation graph: %s"), graph.variants, ToUtf8Display(path).c_str());
+    TG_LOG_INFO(ui::Tr("植生グラフから %d 本のモデルを作りました: %s", "Built %d models from the vegetation graph: %s"), created, ToUtf8Display(path).c_str());
+    return created;
 }
 void Application::ProcessModelSource() {
     const auto request = std::exchange(m_pendingModelSource, {});
@@ -495,7 +517,8 @@ void Application::SyncVegetationModels() {
     const bool poll = now >= m_nextVegetationPoll;
     if (poll) m_nextVegetationPoll = now + std::chrono::milliseconds(500);
     for (auto& asset : m_models) {
-        if (!renderer::IsVegetationSource(asset.path)) continue;
+        // 編集中のグラフの形は、エディタが反映する（ファイルにはまだ無い変更があるため）。
+        if (!renderer::IsVegetationSource(asset.path) || VegetationEditorOwns(asset.path)) continue;
         const bool requested = asset.sourceTime == std::filesystem::file_time_type{};
         if (!requested && !poll) continue;
         std::error_code error;
@@ -578,7 +601,13 @@ void Application::ProcessImpostorWork() {
         const auto found = std::find_if(m_models.begin(), m_models.end(), [&](const auto& a) { return a.id == id; });
         return found == m_models.end() ? nullptr : &*found;
     };
-    if (auto* asset = find(std::exchange(m_pendingImpostorBake, 0))) {
+    // 1 モデルに数秒かかるので、1 フレームに 1 つずつ作る。
+    uint64_t bake = 0;
+    if (!m_pendingImpostorBakes.empty()) {
+        bake = m_pendingImpostorBakes.front();
+        m_pendingImpostorBakes.erase(m_pendingImpostorBakes.begin());
+    }
+    if (auto* asset = find(bake)) {
         std::filesystem::path colorPath, normalPath, variationPath;
         renderer::ImpostorPaths(*asset, colorPath, normalPath, variationPath);
         renderer::ModelImpostor result;
@@ -724,6 +753,11 @@ void Application::DrawModelPreviewWindow() {
         }
         const bool vegetationSource = renderer::IsVegetationSource(asset.path);
         DrawAssetPathRow(vegetationSource ? ui::Tr("植生グラフ", "Vegetation Graph") : ui::Tr("ファイル", "File"), asset.path, m_pendingAssetReveal);
+        if (vegetationSource) {
+            ui::PropertyLabelEmpty("##editGraph");
+            if (ui::Button(ui::Tr("編集", "Edit"))) OpenVegetationGraphEditor(asset.path);
+            ui::PropertyEnd();
+        }
         if (vegetationSource &&
             ui::PropertyInt(ui::Tr("変種", "Variant"), &asset.sourceVariant, 1, vegetation::kMaxVariants, 1,
                             ui::Tr("同じグラフから作る株の番号。番号ごとに形が違う。形を変えたらインポスターも作り直す",
@@ -896,7 +930,7 @@ void Application::DrawImpostorSection(renderer::ModelAsset& asset) {
         ui::HintText("%s", ui::Tr("色むらの重みがありません（幹にも色むらが掛かります）。作り直すと付きます",
                                    "No variation weight (trunks get color variation too). Rebake to add it"));
     ImGui::BeginDisabled(tooLarge);
-    if (ui::Button(impostor.baked ? ui::Tr("作り直す", "Rebake") : ui::Tr("作成", "Bake"), ui::kButtonWidth)) m_pendingImpostorBake = asset.id;
+    if (ui::Button(impostor.baked ? ui::Tr("作り直す", "Rebake") : ui::Tr("作成", "Bake"), ui::kButtonWidth)) m_pendingImpostorBakes.push_back(asset.id);
     ImGui::EndDisabled();
     if (impostor.baked) {
         ImGui::SameLine();

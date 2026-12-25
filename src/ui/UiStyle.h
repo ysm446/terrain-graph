@@ -139,6 +139,11 @@ bool PropertyFloat(const char* label, float* value, float minValue, float maxVal
                    float defaultValue, const char* tooltip = nullptr,
                    const char* format = "%.3f", ImGuiSliderFlags flags = 0,
                    float snapStep = 0.0f);
+// 1 行に count 個（2〜4）の数値を並べる。最小と最大、LOD ごとの値のように、組で決めるものに使う。
+// 既定値へ戻す点は行に 1 つで、全部を戻す。整数は format に "%.0f" を渡す。
+bool PropertyFloats(const char* label, float* values, int count, float minValue, float maxValue,
+                    const float* defaultValues, const char* tooltip = nullptr, const char* format = "%.3f",
+                    ImGuiSliderFlags flags = 0);
 bool PropertyInt(const char* label, int* value, int minValue, int maxValue, int defaultValue,
                  const char* tooltip = nullptr);
 bool PropertyBool(const char* label, bool* value, bool defaultValue,

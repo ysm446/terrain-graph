@@ -69,25 +69,11 @@ float LodStartDistance(const ModelAsset& asset, size_t lod, float fovY) {
 bool IsVegetationSource(const std::filesystem::path& path) {
     return _wcsicmp(path.extension().c_str(), vegetation::kGraphFileExtension) == 0;
 }
-namespace {
-bool LoadVegetation(const std::filesystem::path& path, ModelAsset& asset) {
-    // 時刻は中身より先に取る。読んでいる間に書き換わっても、次の確認で作り直せる。
-    std::error_code ec;
-    asset.sourceTime = std::filesystem::last_write_time(path, ec);
-    vegetation::Graph graph;
+std::shared_ptr<const ModelGeometry> BuildVegetation(const vegetation::Graph& graph, int variant, std::string& error) {
     std::vector<vegetation::LodMesh> lods;
-    if (!vegetation::LoadGraph(path, graph, asset.error) || !vegetation::Evaluate(graph, asset.sourceVariant, lods, asset.error)) return false;
+    if (!vegetation::Evaluate(graph, variant, lods, error)) return nullptr;
     auto geometry = std::make_shared<ModelGeometry>();
-    // スロットの並びは全段で共通。どの段にも無いスロットは作らない。
-    std::array<int, vegetation::kSlotCount> slotOf{};
-    for (size_t slot = 0; slot < vegetation::kSlotCount; ++slot) {
-        slotOf[slot] = -1;
-        for (const auto& lod : lods)
-            if (slotOf[slot] < 0 && !lod.slots[slot].indices.empty()) {
-                slotOf[slot] = static_cast<int>(geometry->slots.size());
-                geometry->slots.push_back(vegetation::SlotName(static_cast<vegetation::Slot>(slot)));
-            }
-    }
+    for (size_t slot = 0; slot < vegetation::kSlotCount; ++slot) geometry->slots.push_back(vegetation::SlotName(static_cast<vegetation::Slot>(slot)));
     const float limit = std::numeric_limits<float>::max();
     geometry->minimum = {limit, limit, limit};
     geometry->maximum = {-limit, -limit, -limit};
@@ -100,16 +86,27 @@ bool LoadVegetation(const std::filesystem::path& path, ModelAsset& asset) {
                 for (int k = 0; k < 3; ++k) {
                     const float value = (&vertex.position.x)[k];
                     if (!std::isfinite(value)) {
-                        asset.error = ui::Tr("頂点座標が不正です", "Invalid vertex positions");
-                        return false;
+                        error = ui::Tr("頂点座標が不正です", "Invalid vertex positions");
+                        return nullptr;
                     }
                     (&geometry->minimum.x)[k] = std::min((&geometry->minimum.x)[k], value);
                     (&geometry->maximum.x)[k] = std::max((&geometry->maximum.x)[k], value);
                 }
             level.triangles += static_cast<uint32_t>(mesh.indices.size() / 3);
-            level.parts.push_back({std::move(mesh), static_cast<uint32_t>(slotOf[slot])});
+            level.parts.push_back({std::move(mesh), static_cast<uint32_t>(slot)});
         }
     }
+    return geometry;
+}
+namespace {
+bool LoadVegetation(const std::filesystem::path& path, ModelAsset& asset) {
+    // 時刻は中身より先に取る。読んでいる間に書き換わっても、次の確認で作り直せる。
+    std::error_code ec;
+    asset.sourceTime = std::filesystem::last_write_time(path, ec);
+    vegetation::Graph graph;
+    if (!vegetation::LoadGraph(path, graph, asset.error)) return false;
+    auto geometry = BuildVegetation(graph, asset.sourceVariant, asset.error);
+    if (!geometry) return false;
     asset.path = path;
     asset.geometry = std::move(geometry);
     asset.materials.resize(asset.geometry->slots.size());

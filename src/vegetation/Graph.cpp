@@ -20,83 +20,108 @@ int NodeDef::FindParam(std::string_view name) const {
     return -1;
 }
 
+ui::LocalizedText CategoryLabel(NodeCategory category) {
+    switch (category) {
+        case NodeCategory::Stem: return {"幹と枝", "Trunk and Branches"};
+        case NodeCategory::Leaf: return {"葉", "Leaves"};
+        case NodeCategory::Mesh: return {"メッシュ", "Mesh"};
+        default: return {"出力", "Output"};
+    }
+}
+
 const std::vector<NodeDef>& AllNodeDefs() {
     using enum ParamType;
+    using enum NodeCategory;
+    // 樹冠の下と上で値が変わるものは、下（または付け根）の値と、上（または先）の値・倍率に分けて持つ。
     static const std::vector<NodeDef> defs = {
-        {"stem.trunk", "幹", {}, {{"Out", PinType::Stems}},
-         {{"height", "高さ (m)", Range, {16.0f, 24.0f}, 0.05f, 60.0f, {}},
-          {"radius", "根元の半径（高さの割合）", Range, {0.012f, 0.014f}, 0.0005f, 0.1f, {}},
-          {"taper", "先細り", Float, {0.95f}, 0.0f, 1.0f, {}},
-          {"radiusMin", "先の半径 (m)", Float, {0.01f}, 0.0005f, 0.5f, {}},
-          {"lean", "傾き (°)", Range, {0.0f, 2.0f}, 0.0f, 80.0f, {}},
-          {"wander", "うねり", Float, {0.03f}, 0.0f, 4.0f, {}},
-          {"step", "節の間隔 (m)", Float, {0.3f}, 0.02f, 5.0f, {}},
-          {"sink", "地面に埋める深さ (m)", Float, {0.1f}, 0.0f, 2.0f, {}}}},
-        {"stem.branch", "枝", {{"In", PinType::Stems}}, {{"Out", PinType::Stems}},
-         {{"arrangement", "並び方", Enum, {0.0f}, 0.0f, 1.0f, {"whorl", "alternate"}},
-          {"count", "1 段の本数（輪生）", IntRange, {4.0f, 6.0f}, 1.0f, 32.0f, {}},
-          {"start", "付き始め", Range, {0.08f, 0.18f}, 0.0f, 1.0f, {}},
-          {"end", "付き終わり", Float, {0.97f}, 0.0f, 1.0f, {}},
-          {"spacing", "間隔 (m)", Range, {0.40f, 0.65f}, 0.02f, 10.0f, {}},
-          {"spacingTip", "先の間隔の倍率", Float, {0.6f}, 0.05f, 4.0f, {}},
-          {"lengthUnit", "長さの単位", Enum, {0.0f}, 0.0f, 1.0f, {"parent", "meter"}},
-          {"length", "長さ", Range, {0.12f, 0.15f}, 0.0f, 20.0f, {}},
-          {"lengthJitter", "長さのばらつき", Float, {0.13f}, 0.0f, 1.0f, {}},
-          {"lengthBase", "付き始めの長さの倍率", Float, {0.85f}, 0.0f, 4.0f, {}},
-          {"lengthBaseRange", "付き始めの範囲", Float, {0.2f}, 0.0f, 1.0f, {}},
-          {"lengthTip", "先の長さの倍率", Float, {0.0f}, 0.0f, 4.0f, {}},
-          {"lengthMin", "長さの下駄 (m)", Float, {0.15f}, 0.0f, 5.0f, {}},
-          {"shortParent", "短い親で縮める長さ (m)", Float, {0.0f}, 0.0f, 20.0f, {}},
-          {"yaw", "左右の開き（互生、°）", Range, {45.0f, 70.0f}, 0.0f, 180.0f, {}},
-          {"yawJitter", "向きのばらつき（輪生、°）", Float, {17.0f}, 0.0f, 180.0f, {}},
-          {"pitchFrom", "上下の角度の基準", Enum, {0.0f}, 0.0f, 1.0f, {"horizon", "parent"}},
-          {"pitch", "上下の角度（樹冠の下、°）", Float, {-22.0f}, -90.0f, 90.0f, {}},
-          {"pitchTip", "上下の角度（樹冠の上、°）", Float, {20.0f}, -90.0f, 90.0f, {}},
-          {"pitchJitter", "上下の角度のばらつき（°）", Float, {5.0f}, 0.0f, 90.0f, {}},
-          {"curl", "先の反り（°）", Range, {25.0f, 45.0f}, -180.0f, 180.0f, {}},
-          {"curlTip", "樹冠の上の反りの倍率", Float, {0.5f}, 0.0f, 4.0f, {}},
-          {"wander", "うねり", Float, {0.3f}, 0.0f, 10.0f, {}},
-          {"step", "節の間隔 (m)", Float, {0.3f}, 0.02f, 5.0f, {}},
-          {"ground", "地面からの最低の高さ (m)", Float, {0.3f}, 0.0f, 10.0f, {}},
-          {"radius", "太さ（親の割合）", Float, {0.32f}, 0.01f, 1.0f, {}},
-          {"radiusTip", "樹冠の上の太さの倍率", Float, {0.6f}, 0.0f, 4.0f, {}},
-          {"radiusMin", "太さの下限 (m)", Float, {0.012f}, 0.0005f, 0.5f, {}},
-          {"taper", "先細り", Float, {0.8f}, 0.0f, 1.0f, {}}}},
-        {"mesh.tube", "筒", {{"In", PinType::Stems}}, {{"Out", PinType::Mesh}},
-         {{"sides", "角数（0 で作らない）", LodInt, {10.0f, 7.0f, 5.0f}, 0.0f, 32.0f, {}},
-          {"stride", "節の間引き", LodInt, {1.0f, 2.0f, 4.0f}, 1.0f, 64.0f, {}},
-          {"barkTile", "樹皮の繰り返し (m)", Float, {1.2f}, 0.01f, 20.0f, {}}}},
-        {"leaf.cards", "葉カード", {{"In", PinType::Stems}}, {{"Out", PinType::Cards}},
-         {{"length", "長さ (m)", Float, {0.40f}, 0.01f, 5.0f, {}},
-          {"width", "幅 (m)", Float, {0.20f}, 0.01f, 5.0f, {}},
-          {"size", "大きさのばらつき", Range, {0.85f, 1.1f}, 0.05f, 4.0f, {}},
-          {"sizeTip", "樹冠の上の大きさ", Float, {0.55f}, 0.05f, 4.0f, {}},
-          {"sizeTipStart", "小さくし始める高さ", Float, {0.375f}, 0.0f, 0.99f, {}},
-          {"start", "付き始め", Float, {0.2f}, 0.0f, 1.0f, {}},
-          {"spacing", "間隔 (m)", Float, {0.152f}, 0.01f, 5.0f, {}},
-          {"forward", "枝の先への傾き", Float, {0.55f}, -2.0f, 2.0f, {}},
-          {"side", "横への開き", Range, {0.5f, 0.9f}, 0.0f, 2.0f, {}},
-          {"lift", "上への傾き", Range, {-0.35f, 0.0f}, -2.0f, 2.0f, {}},
-          {"cross", "重ねるカードの角度 (°)", Range, {55.0f, 80.0f}, 0.0f, 90.0f, {}},
-          {"tipCards", "枝先の房", Int, {2.0f}, 0.0f, 16.0f, {}},
-          {"tipSpread", "枝先の房の開き", Float, {0.4f}, 0.0f, 2.0f, {}},
-          {"lodCards", "房のカードの枚数（0 で作らない）", LodInt, {2.0f, 2.0f, 1.0f}, 0.0f, 6.0f, {}},
-          {"lodSpacing", "間隔の倍率", LodFloat, {1.0f, 2.4f, 3.0f}, 0.1f, 32.0f, {}},
-          {"lodScale", "大きさの倍率", LodFloat, {1.0f, 1.5f, 2.2f}, 0.1f, 16.0f, {}}}},
-        {"leaf.crown_normals", "樹冠の法線", {{"In", PinType::Cards}}, {{"Out", PinType::Cards}},
-         {{"radius", "房の膨らみ", Float, {1.8f}, 0.1f, 8.0f, {}},
-          {"smooth", "ならし (m)", Float, {0.15f}, 0.0f, 3.0f, {}},
-          {"weight", "寄せる割合", Float, {0.75f}, 0.0f, 1.0f, {}},
-          {"upBias", "上へ足す量", Float, {0.3f}, 0.0f, 2.0f, {}},
-          {"cell", "格子 (m)", Float, {0.14f}, 0.02f, 2.0f, {}}}},
-        {"mesh.core", "芯", {{"In", PinType::Cards}}, {{"Out", PinType::Mesh}},
-         {{"radius", "房の膨らみ", Float, {1.6f}, 0.1f, 8.0f, {}},
-          {"smooth", "ならし (m)", Float, {0.1f}, 0.0f, 3.0f, {}},
-          {"inset", "内側へ縮める (m)", LodFloat, {0.35f, 0.3f, 0.25f}, 0.0f, 5.0f, {}},
-          {"cell", "格子 (m)", Float, {0.12f}, 0.02f, 2.0f, {}},
-          {"triangles", "三角形の上限", LodInt, {2400.0f, 1100.0f, 500.0f}, 0.0f, 20000.0f, {}}}},
-        {kOutputNodeType, "モデルの出力", {{"Mesh", PinType::Mesh}, {"Leaves", PinType::Cards}}, {},
-         {{"lods", "LOD の段数", Int, {3.0f}, 1.0f, float(kMaxLods), {}}}},
+        {"stem.trunk", Stem, {"幹", "Trunk"},
+         {"根元から伸びる 1 本の軸。軸だけなので、見える形にするには筒を繋ぐ",
+          "One axis growing from the ground. It is only an axis; connect a Tube to give it a surface"},
+         {}, {{"Out", PinType::Stems}},
+         {{"height", {"高さ (m)", "Height (m)"}, Range, {16.0f, 24.0f}, 0.05f, 60.0f, {"株ごとに、この間から決まる", "Picked from this range for each plant"}},
+          {"radius", {"太さ", "Thickness"}, Range, {0.012f, 0.014f}, 0.0005f, 0.1f, {"根元の半径。高さに対する割合", "Radius at the ground, as a share of the height"}},
+          {"taper", {"先細り", "Taper"}, Float, {0.95f}, 0.0f, 1.0f, {"1 で先の太さが 0 に近づく", "At 1 the thickness approaches 0 at the tip"}},
+          {"radiusMin", {"先の半径 (m)", "Tip Radius (m)"}, Float, {0.01f}, 0.0005f, 0.5f},
+          {"lean", {"傾き (°)", "Lean (°)"}, Range, {0.0f, 2.0f}, 0.0f, 80.0f},
+          {"wander", {"うねり", "Wander"}, Float, {0.03f}, 0.0f, 4.0f, {"伸びる途中で向きが変わる強さ", "How much the direction drifts along the way"}},
+          {"step", {"節の間隔 (m)", "Segment Length (m)"}, Float, {0.3f}, 0.02f, 5.0f, {"短いほど滑らかで、三角形が増える", "Shorter is smoother and uses more triangles"}},
+          {"sink", {"埋める深さ (m)", "Sink (m)"}, Float, {0.1f}, 0.0f, 2.0f, {"斜面で根元が浮かないように、地面の下から始める", "Starts below the ground so the base does not float on slopes"}}}},
+        {"stem.branch", Stem, {"枝", "Branches"},
+         {"入力の軸に沿って枝を出す。枝をもう一度枝に繋ぐと小枝になる", "Grows branches along the input axes. Connect branches to another Branches node to get twigs"},
+         {{"In", PinType::Stems}}, {{"Out", PinType::Stems}},
+         {{"arrangement", {"並び方", "Arrangement"}, Enum, {0.0f}, 0.0f, 1.0f,
+           {"輪生: 段ごとに数本を一周に出す / 互生: 左右に 1 本ずつ出す", "Whorled: several around the stem at each level / Alternate: one at a time, left and right"},
+           {"付く位置", "Placement"}, {"whorl", "alternate"}, {{"輪生", "Whorled"}, {"互生", "Alternate"}}},
+          {"count", {"1 段の本数", "Per Whorl"}, IntRange, {4.0f, 6.0f}, 1.0f, 32.0f, {"輪生のときだけ使う", "Used only when whorled"}},
+          {"start", {"付き始め", "Start"}, Range, {0.08f, 0.18f}, 0.0f, 1.0f, {"親の長さに対する割合（0 が付け根、1 が先）", "Share of the parent's length (0 at its base, 1 at its tip)"}},
+          {"end", {"付き終わり", "End"}, Float, {0.97f}, 0.0f, 1.0f},
+          {"spacing", {"間隔 (m)", "Spacing (m)"}, Range, {0.40f, 0.65f}, 0.02f, 10.0f},
+          {"spacingTip", {"先の間隔", "Spacing at Tip"}, Float, {0.6f}, 0.05f, 4.0f, {"付き終わりでの間隔の倍率", "Spacing multiplier at the end"}},
+          {"lengthUnit", {"長さの単位", "Length Unit"}, Enum, {0.0f}, 0.0f, 1.0f, {}, {"長さ", "Length"}, {"parent", "meter"}, {{"親の長さの割合", "Share of Parent"}, {"m", "m"}}},
+          {"length", {"長さ", "Length"}, Range, {0.12f, 0.15f}, 0.0f, 20.0f},
+          {"lengthJitter", {"ばらつき", "Jitter"}, Float, {0.13f}, 0.0f, 1.0f},
+          {"lengthBase", {"付き始めの倍率", "Scale at Start"}, Float, {0.85f}, 0.0f, 4.0f, {"樹冠の一番下の枝を短く（長く）する", "Makes the lowest branches shorter or longer"}},
+          {"lengthBaseRange", {"付き始めの範囲", "Start Range"}, Float, {0.2f}, 0.0f, 1.0f, {"付き始めの倍率から 1 へ戻るまでの範囲", "How far the start scale takes to return to 1"}},
+          {"lengthTip", {"先の倍率", "Scale at Tip"}, Float, {0.0f}, 0.0f, 4.0f, {"0 で円錐形、1 で円柱形の樹冠になる", "0 gives a conical crown, 1 a cylindrical one"}},
+          {"lengthMin", {"足す長さ (m)", "Added Length (m)"}, Float, {0.15f}, 0.0f, 5.0f, {"倍率が 0 でも残る長さ", "Length that remains even when the scale is 0"}},
+          {"shortParent", {"短い親で縮める (m)", "Shrink on Short Parent (m)"}, Float, {0.0f}, 0.0f, 20.0f, {"親がこれより短いと、その割合で短くする。0 で使わない", "Shortens in proportion when the parent is shorter than this. 0 turns it off"}},
+          {"yaw", {"左右の開き (°)", "Side Angle (°)"}, Range, {45.0f, 70.0f}, 0.0f, 180.0f, {"互生のときだけ使う", "Used only when alternate"}, {"向き", "Direction"}},
+          {"yawJitter", {"向きのばらつき (°)", "Direction Jitter (°)"}, Float, {17.0f}, 0.0f, 180.0f, {"輪生のときだけ使う", "Used only when whorled"}},
+          {"pitchFrom", {"上下の基準", "Pitch From"}, Enum, {0.0f}, 0.0f, 1.0f, {}, {}, {"horizon", "parent"}, {{"水平", "Horizon"}, {"親の向き", "Parent"}}},
+          {"pitch", {"上下 下の枝 (°)", "Pitch, Lower (°)"}, Float, {-22.0f}, -90.0f, 90.0f, {"樹冠の一番下での角度。プラスで上向き", "Angle at the bottom of the crown. Positive points up"}},
+          {"pitchTip", {"上下 上の枝 (°)", "Pitch, Upper (°)"}, Float, {20.0f}, -90.0f, 90.0f, {"樹冠の一番上での角度", "Angle at the top of the crown"}},
+          {"pitchJitter", {"上下のばらつき (°)", "Pitch Jitter (°)"}, Float, {5.0f}, 0.0f, 90.0f},
+          {"curl", {"先の反り (°)", "Tip Curl (°)"}, Range, {25.0f, 45.0f}, -180.0f, 180.0f, {"付け根から先までに曲がる角度。プラスで上へ反る", "Bend from base to tip. Positive curls up"}},
+          {"curlTip", {"反り 上の枝", "Curl, Upper"}, Float, {0.5f}, 0.0f, 4.0f, {"樹冠の一番上での反りの倍率", "Curl multiplier at the top of the crown"}},
+          {"wander", {"うねり", "Wander"}, Float, {0.3f}, 0.0f, 10.0f},
+          {"step", {"節の間隔 (m)", "Segment Length (m)"}, Float, {0.3f}, 0.02f, 5.0f, {"短いほど滑らかで、三角形が増える", "Shorter is smoother and uses more triangles"}},
+          {"ground", {"最低の高さ (m)", "Ground Clearance (m)"}, Float, {0.3f}, 0.0f, 10.0f, {"枝は地面からこの高さより下へ行かない", "Branches never go below this height"}},
+          {"radius", {"太さ", "Thickness"}, Float, {0.32f}, 0.01f, 1.0f, {"付け根の太さ。親のその場所の太さに対する割合", "Thickness at the base, as a share of the parent's thickness there"}, {"太さ", "Thickness"}},
+          {"radiusTip", {"太さ 上の枝", "Thickness, Upper"}, Float, {0.6f}, 0.0f, 4.0f, {"樹冠の一番上での太さの倍率", "Thickness multiplier at the top of the crown"}},
+          {"radiusMin", {"下限の半径 (m)", "Minimum Radius (m)"}, Float, {0.012f}, 0.0005f, 0.5f},
+          {"taper", {"先細り", "Taper"}, Float, {0.8f}, 0.0f, 1.0f}}},
+        {"mesh.tube", Mesh, {"筒", "Tube"}, {"軸に樹皮の筒を付ける", "Wraps the axes in bark"},
+         {{"In", PinType::Stems}}, {{"Out", PinType::Mesh}},
+         {{"sides", {"角数", "Sides"}, LodInt, {10.0f, 7.0f, 5.0f}, 0.0f, 32.0f, {"左から LOD0・1・2。2 以下の段では作らない", "LOD0, 1, 2 from the left. Levels with 2 or less are skipped"}},
+          {"stride", {"節の間引き", "Segment Skip"}, LodInt, {1.0f, 2.0f, 4.0f}, 1.0f, 64.0f, {"左から LOD0・1・2。2 なら節を 1 つおきに使う", "LOD0, 1, 2 from the left. 2 uses every other segment"}},
+          {"barkTile", {"樹皮の繰り返し (m)", "Bark Tile (m)"}, Float, {1.2f}, 0.01f, 20.0f, {"樹皮のテクスチャ 1 枚の長さ", "Length covered by one bark texture"}}}},
+        {"leaf.cards", Leaf, {"葉カード", "Leaf Cards"},
+         {"軸に沿って、小枝の絵を貼った板を並べる。重ねた板のひと組を「房」と呼ぶ", "Places cards with a twig image along the axes. A set of crossed cards is a cluster"},
+         {{"In", PinType::Stems}}, {{"Out", PinType::Cards}},
+         {{"length", {"長さ (m)", "Length (m)"}, Float, {0.40f}, 0.01f, 5.0f, {}, {"大きさ", "Size"}},
+          {"width", {"幅 (m)", "Width (m)"}, Float, {0.20f}, 0.01f, 5.0f},
+          {"size", {"ばらつき", "Variation"}, Range, {0.85f, 1.1f}, 0.05f, 4.0f, {"房ごとの大きさの倍率", "Size multiplier for each cluster"}},
+          {"sizeTip", {"樹冠の上の大きさ", "Size at Crown Top"}, Float, {0.55f}, 0.05f, 4.0f, {"樹冠の一番上での大きさの倍率", "Size multiplier at the top of the crown"}},
+          {"sizeTipStart", {"変え始める高さ", "Change From"}, Float, {0.375f}, 0.0f, 0.99f, {"樹冠のこの高さから、上の大きさへ変わっていく（0 が下、1 が上）", "Height in the crown where the size starts to change (0 bottom, 1 top)"}},
+          {"start", {"付き始め", "Start"}, Float, {0.2f}, 0.0f, 1.0f, {"軸の長さに対する割合", "Share of the axis length"}, {"付く位置", "Placement"}},
+          {"spacing", {"間隔 (m)", "Spacing (m)"}, Float, {0.152f}, 0.01f, 5.0f},
+          {"tipCards", {"枝先の房", "Tip Clusters"}, Int, {2.0f}, 0.0f, 16.0f, {"軸の先に付ける房の数", "Clusters added at the tip of the axis"}},
+          {"tipSpread", {"枝先の開き", "Tip Spread"}, Float, {0.4f}, 0.0f, 2.0f},
+          {"forward", {"先への傾き", "Forward"}, Float, {0.55f}, -2.0f, 2.0f, {"大きいほど、房が軸の先を向く", "Larger points the cluster toward the tip"}, {"向き", "Direction"}},
+          {"side", {"横への開き", "Sideways"}, Range, {0.5f, 0.9f}, 0.0f, 2.0f},
+          {"lift", {"上への傾き", "Upward"}, Range, {-0.35f, 0.0f}, -2.0f, 2.0f, {"マイナスで垂れる", "Negative droops"}},
+          {"cross", {"重ねる角度 (°)", "Cross Angle (°)"}, Range, {55.0f, 80.0f}, 0.0f, 90.0f, {"2 枚目からの板を、1 枚目から回す角度", "Rotation of the second and later cards from the first"}},
+          {"lodCards", {"房の枚数", "Cards"}, LodInt, {2.0f, 2.0f, 1.0f}, 0.0f, 6.0f, {"左から LOD0・1・2。0 の段では作らない", "LOD0, 1, 2 from the left. Levels with 0 are skipped"}, {"LOD", "LOD"}},
+          {"lodSpacing", {"間隔の倍率", "Spacing Scale"}, LodFloat, {1.0f, 2.4f, 3.0f}, 0.1f, 32.0f, {"左から LOD0・1・2", "LOD0, 1, 2 from the left"}},
+          {"lodScale", {"大きさの倍率", "Size Scale"}, LodFloat, {1.0f, 1.5f, 2.2f}, 0.1f, 16.0f, {"左から LOD0・1・2。枚数を減らした分だけ大きくする", "LOD0, 1, 2 from the left. Enlarge to make up for fewer cards"}}}},
+        {"leaf.crown_normals", Leaf, {"樹冠の法線", "Crown Normals"},
+         {"葉の法線を樹冠の外形の向きへ寄せ、板の向きによる明暗のばらつきを消す", "Bends leaf normals toward the crown's outline so the shading does not depend on each card's angle"},
+         {{"In", PinType::Cards}}, {{"Out", PinType::Cards}},
+         {{"radius", {"房の膨らみ", "Cluster Radius"}, Float, {1.8f}, 0.1f, 8.0f, {"外形を作るときの、房を包む球の大きさ", "Size of the sphere around each cluster when building the outline"}},
+          {"smooth", {"ならし (m)", "Smoothing (m)"}, Float, {0.15f}, 0.0f, 3.0f, {"大きいほど、枝ごとの凹凸が消えてなだらかになる", "Larger removes the bumps of single branches"}},
+          {"weight", {"寄せる割合", "Weight"}, Float, {0.75f}, 0.0f, 1.0f, {"0 で板の向きのまま", "0 keeps the cards' own normals"}},
+          {"upBias", {"上へ足す量", "Up Bias"}, Float, {0.3f}, 0.0f, 2.0f, {"大きいほど、下側の葉が明るくなる", "Larger brightens the leaves underneath"}},
+          {"cell", {"格子 (m)", "Cell (m)"}, Float, {0.14f}, 0.02f, 2.0f, {"外形を測る細かさ。小さいほど遅い", "Resolution of the outline. Smaller is slower"}}}},
+        {"mesh.core", Mesh, {"芯", "Core"}, {"樹冠の内側に暗い塊を作り、葉のすき間から向こうが透けるのを抑える", "Builds a dark mass inside the crown so you do not see through the gaps between leaves"},
+         {{"In", PinType::Cards}}, {{"Out", PinType::Mesh}},
+         {{"radius", {"房の膨らみ", "Cluster Radius"}, Float, {1.6f}, 0.1f, 8.0f, {"外形を作るときの、房を包む球の大きさ", "Size of the sphere around each cluster when building the outline"}},
+          {"smooth", {"ならし (m)", "Smoothing (m)"}, Float, {0.1f}, 0.0f, 3.0f},
+          {"inset", {"縮める量 (m)", "Inset (m)"}, LodFloat, {0.35f, 0.3f, 0.25f}, 0.0f, 5.0f, {"左から LOD0・1・2。外形からこれだけ内側に作る。小さいと葉の外へ見えてくる", "LOD0, 1, 2 from the left. Distance inside the outline. Too small and it shows through the leaves"}},
+          {"cell", {"格子 (m)", "Cell (m)"}, Float, {0.12f}, 0.02f, 2.0f, {"外形を測る細かさ。小さいほど遅い", "Resolution of the outline. Smaller is slower"}},
+          {"triangles", {"三角形の上限", "Triangle Limit"}, LodInt, {2400.0f, 1100.0f, 500.0f}, 0.0f, 20000.0f, {"左から LOD0・1・2", "LOD0, 1, 2 from the left"}}}},
+        {kOutputNodeType, Output, {"モデルの出力", "Model Output"}, {"ここへ届いたものがモデルになる", "Everything connected here becomes the model"},
+         {{"Mesh", PinType::Mesh}, {"Leaves", PinType::Cards}}, {},
+         {{"lods", {"LOD の段数", "LOD Count"}, Int, {3.0f}, 1.0f, float(kMaxLods)}}},
     };
     return defs;
 }
@@ -107,8 +132,8 @@ const NodeDef* FindNodeDef(std::string_view type) {
     return nullptr;
 }
 
-Node& Node::Set(std::string_view name, float a, float b, float c) {
-    if (const int i = def->FindParam(name); i >= 0) params[static_cast<size_t>(i)] = {a, b, c};
+Node& Node::Set(std::string_view param, float a, float b, float c) {
+    if (const int i = def->FindParam(param); i >= 0) params[static_cast<size_t>(i)] = {a, b, c};
     return *this;
 }
 
@@ -145,16 +170,29 @@ bool Graph::DependsOn(uint64_t node, uint64_t upstream) const {
     return false;
 }
 
-uint64_t Graph::AddLink(uint64_t fromNode, int fromPin, uint64_t toNode, int toPin) {
+void Graph::RemoveNode(uint64_t id) {
+    std::erase_if(nodes, [&](const Node& node) { return node.id == id; });
+    std::erase_if(links, [&](const Link& link) { return link.fromNode == id || link.toNode == id; });
+}
+void Graph::RemoveLink(uint64_t id) {
+    std::erase_if(links, [&](const Link& link) { return link.id == id; });
+}
+
+bool Graph::CanLink(uint64_t fromNode, int fromPin, uint64_t toNode, int toPin) const {
     const Node* from = FindNode(fromNode);
     const Node* to = FindNode(toNode);
     if (from == nullptr || to == nullptr || fromPin < 0 || toPin < 0 ||
         fromPin >= static_cast<int>(from->def->outputs.size()) || toPin >= static_cast<int>(to->def->inputs.size()) ||
         from->def->outputs[static_cast<size_t>(fromPin)].type != to->def->inputs[static_cast<size_t>(toPin)].type ||
         DependsOn(fromNode, toNode))
-        return 0;
-    for (const Link& link : links)
-        if (link.fromNode == fromNode && link.fromPin == fromPin && link.toNode == toNode && link.toPin == toPin) return 0;
+        return false;
+    return std::none_of(links.begin(), links.end(), [&](const Link& link) {
+        return link.fromNode == fromNode && link.fromPin == fromPin && link.toNode == toNode && link.toPin == toPin;
+    });
+}
+
+uint64_t Graph::AddLink(uint64_t fromNode, int fromPin, uint64_t toNode, int toPin) {
+    if (!CanLink(fromNode, fromPin, toNode, toPin)) return 0;
     links.push_back({nextId++, fromNode, fromPin, toNode, toPin});
     return links.back().id;
 }
@@ -164,20 +202,28 @@ Graph MakeDefaultGraph() {
     Graph graph;
     graph.name = "Fichte";
     const auto add = [&](const char* type, float column, float row) {
-        return graph.AddNode(type, column * 280.0f, row * 200.0f)->id;
+        return graph.AddNode(type, column * 260.0f, row * 130.0f)->id;
     };
     const uint64_t trunk = add("stem.trunk", 0, 0);
-    const uint64_t branch = add("stem.branch", 1, 1);
-    const uint64_t twig = add("stem.branch", 2, 2);
+    const uint64_t branch = add("stem.branch", 1, 2);
+    const uint64_t twig = add("stem.branch", 2, 4);
     const uint64_t trunkTube = add("mesh.tube", 3, 0);
-    const uint64_t branchTube = add("mesh.tube", 3, 1);
-    const uint64_t twigTube = add("mesh.tube", 3, 2);
-    const uint64_t apexCards = add("leaf.cards", 3, 3);
-    const uint64_t branchCards = add("leaf.cards", 3, 4);
+    const uint64_t branchTube = add("mesh.tube", 3, 2);
+    const uint64_t twigTube = add("mesh.tube", 3, 4);
+    const uint64_t apexCards = add("leaf.cards", 3, 1);
+    const uint64_t branchCards = add("leaf.cards", 3, 3);
     const uint64_t twigCards = add("leaf.cards", 3, 5);
-    const uint64_t normals = add("leaf.crown_normals", 4, 3);
-    const uint64_t core = add("mesh.core", 4, 4);
-    const uint64_t output = add(kOutputNodeType, 5, 1);
+    const uint64_t normals = add("leaf.crown_normals", 4, 5);
+    const uint64_t core = add("mesh.core", 4, 6);
+    const uint64_t output = add(kOutputNodeType, 5, 3);
+    graph.FindNode(branch)->name = ui::Tr("大枝", "Main Branches");
+    graph.FindNode(twig)->name = ui::Tr("小枝", "Twigs");
+    graph.FindNode(trunkTube)->name = ui::Tr("幹の樹皮", "Trunk Bark");
+    graph.FindNode(branchTube)->name = ui::Tr("大枝の樹皮", "Branch Bark");
+    graph.FindNode(twigTube)->name = ui::Tr("小枝の樹皮", "Twig Bark");
+    graph.FindNode(apexCards)->name = ui::Tr("梢の葉", "Apex Leaves");
+    graph.FindNode(branchCards)->name = ui::Tr("大枝の葉", "Branch Leaves");
+    graph.FindNode(twigCards)->name = ui::Tr("小枝の葉", "Twig Leaves");
 
     graph.FindNode(twig)->Set("arrangement", 1).Set("start", 0.15f, 0.2f).Set("end", 0.95f).Set("spacing", 0.18f, 0.30f)
         .Set("spacingTip", 1).Set("lengthUnit", 1).Set("length", 0.35f, 0.8f).Set("lengthJitter", 0).Set("lengthBase", 1)

@@ -141,6 +141,51 @@ void TestGraph() {
     Check(rejects("vegetation-graph", "other"), "別の形式は失敗にする");
 }
 
+void TestEditing() {
+    Graph graph = vegetation::MakeDefaultGraph();
+    const size_t nodes = graph.nodes.size(), links = graph.links.size();
+    const uint64_t branch = graph.nodes[1].id, twig = graph.nodes[2].id;
+
+    // 選んだノードと、その間のリンクだけを写す。
+    const std::string json = vegetation::NodesToJson(graph, {branch, twig});
+    const auto added = vegetation::PasteNodes(graph, json, 40.0f, 40.0f);
+    Check(added.size() == 2 && graph.nodes.size() == nodes + 2 && graph.links.size() == links + 1, "ノードと間のリンクを貼り付ける");
+    if (added.size() == 2) {
+        const vegetation::Node *from = graph.FindNode(twig), *to = graph.FindNode(added[1]);
+        Check(to != nullptr && to->params == from->params && to->pos[0] == from->pos[0] + 40.0f, "値はそのまま、位置だけずれる");
+        Check(graph.DependsOn(added[1], added[0]) && !graph.DependsOn(added[1], branch), "写したもの同士だけが繋がる");
+    }
+    Check(vegetation::PasteNodes(graph, "text", 0, 0).empty() && vegetation::PasteNodes(graph, vegetation::ToJson(graph), 0, 0).empty(), "ほかの文字列は貼り付けない");
+
+    for (const uint64_t id : added) graph.RemoveNode(id);
+    Check(graph.nodes.size() == nodes && graph.links.size() == links, "ノードを消すとリンクも消える");
+    const vegetation::Link link = graph.links.front();
+    Check(!graph.CanLink(link.fromNode, link.fromPin, link.toNode, link.toPin), "同じ組は二重に繋げない");
+    graph.RemoveLink(link.id);
+    Check(graph.links.size() == links - 1 && graph.CanLink(link.fromNode, link.fromPin, link.toNode, link.toPin), "リンクを消すと繋ぎ直せる");
+
+    const fs::path path = fs::temp_directory_path() / L"terrain_graph_vegetation_save_test.tgvegetation";
+    Graph restored;
+    std::string error;
+    Check(vegetation::SaveGraph(path, graph) && vegetation::LoadGraph(path, restored, error) && vegetation::ToJson(restored) == vegetation::ToJson(graph), "保存して読み直せる");
+    Check(!vegetation::SaveGraph(fs::temp_directory_path() / L"terrain_graph_missing" / L"a.tgvegetation", graph), "書けないときは失敗を返す");
+    std::error_code ec;
+    fs::remove(path, ec);
+
+    // 葉を外しても、スロットの番号は変わらない（マテリアルの割り当てがずれない）。
+    Graph bare = vegetation::MakeDefaultGraph();
+    std::vector<uint64_t> leaves;
+    for (const auto& node : bare.nodes) if (node.def->category == vegetation::NodeCategory::Leaf) leaves.push_back(node.id);
+    for (const uint64_t id : leaves) bare.RemoveNode(id);
+    const auto geometry = renderer::BuildVegetation(bare, 1, error);
+    Check(geometry && geometry->slots.size() == 3 && geometry->lods[0].parts.size() == 1 && geometry->lods[0].parts[0].slot == 0, "幹だけでもスロットは 3 つ");
+
+    // 画面に出す表の抜け。
+    for (const auto& def : vegetation::AllNodeDefs())
+        for (const auto& param : def.params)
+            Check(param.enumItems.size() == param.enumLabels.size() && param.label.japanese[0] != 0 && param.label.english[0] != 0, "値には日英の名前がある");
+}
+
 void TestSpruce() {
     const Graph graph = vegetation::MakeDefaultGraph();
     std::string error;
@@ -216,6 +261,7 @@ int main(int argc, char** argv) {
     }
     TestCrownField();
     TestGraph();
+    TestEditing();
     TestSpruce();
     TestLoadModel();
     if (g_failures == 0) std::cout << "vegetation tests passed\n";

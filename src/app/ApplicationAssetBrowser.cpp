@@ -543,6 +543,7 @@ void Application::RelinkAssetPaths(const fs::path& from, const fs::path& to) {
     remap(m_assetDirectory);
     remap(m_componentPreviewPath);
     remap(m_materialGraphEditor.path);
+    remap(m_vegetationGraphEditor.path);
     remap(m_referenceCenter);
     // 境界マテリアルの控え（m_boundaries）も絶対パスを持つ。uid で引けるものはパスを付け替え、
     // パス文字列を鍵にしているものは動くと鍵が合わなくなるので捨てる（次に使うときに引き直す）。
@@ -586,9 +587,9 @@ void Application::DrawSceneSwitchDialog() {
         ui::EndPropertyTable();
     }
     const bool saveClicked = ImGui::Button(m_deferredExit ? ui::Tr("保存して終了", "Save and Exit") : ui::Tr("保存して切り替え", "Save and Switch"));
-    if (saveClicked && m_sceneDirty == kDirtyMaterialGraph) {
-        // 未保存なのがマテリアルグラフだけなら、シーンは書かない。
-        if (SaveMaterialGraphEditor()) { ResumeSceneSwitch(); ImGui::CloseCurrentPopup(); }
+    if (saveClicked && (m_sceneDirty & ~kDirtyGraphEditors) == 0) {
+        // 未保存なのがグラフエディタのグラフだけなら、シーンは書かない。
+        if (SaveGraphEditors()) { ResumeSceneSwitch(); ImGui::CloseCurrentPopup(); }
     } else if (saveClicked) {
         RequestSaveProject(false);
         if (!m_pendingProjectSave.empty()) {
@@ -917,6 +918,10 @@ void Application::ProcessAssetWork() {
         }
         if (ext == ".sgraph") {
             OpenMaterialGraphEditor(path);
+            return;
+        }
+        if (ext == ".tgvegetation") {
+            OpenVegetationGraphEditor(path);
             return;
         }
         if (ext == ".tgmat" || ext == ".tglayer" || ext == ".tgsky" || ext == ".tgmodel") {
@@ -1416,6 +1421,7 @@ void Application::DrawAssetBrowser() {
                 }
             }
             if (ImGui::MenuItem(ui::Tr("マテリアルグラフを作成", "New Material Graph"))) NewMaterialGraph(m_assetDirectory);
+            if (ImGui::MenuItem(ui::Tr("植生グラフを作成", "New Vegetation Graph"))) NewVegetationGraph(m_assetDirectory);
             if (ImGui::MenuItem(ui::Tr("レイヤーマテリアルを作成", "New Layered Material"))) {
                 const auto id = m_materialLibrary.Add(ui::Tr("新規レイヤーマテリアル", "New Layered Material"));
                 auto* asset = m_materialLibrary.FindMutable(id);

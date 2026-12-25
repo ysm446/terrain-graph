@@ -14,6 +14,7 @@
 #include "core/Window.h"
 #include "graph/NodeGraph.h"
 #include "app/MaterialGraphEditor.h"
+#include "app/VegetationGraphEditor.h"
 #include "app/UndoHistory.h"
 #include "app/WalkGamepad.h"
 #include "app/RemoteServer.h"
@@ -298,8 +299,10 @@ private:
     // 植生グラフから作ったモデルを、変種かファイルが変わっていれば作り直す。
     void SyncVegetationModels();
     void ProcessModelSource();
-    // 植生グラフの変種の数だけモデルを作る。
+    // 取り込んだ植生グラフから、変種の数だけモデルを作る。
     void ImportVegetationModels(const std::filesystem::path& path);
+    // graph の変種のうち、読み込んでいない番号のモデルを、グラフと同じフォルダに作る。作った数を返す。
+    int CreateVegetationModels(const std::filesystem::path& path, const vegetation::Graph& graph);
     void PrepareModelScatters();
     // Model Place の配置の点を組んで上げる（PrepareModelScatters から呼ぶ。フレームの外）。
     // 使う配置用メッシュのキーを meshKeys へ足す。
@@ -544,6 +547,32 @@ private:
     bool DrawMaterialGraphParamRow(const material::ParamDef& def, material::ParamValue& value);
     void RenderMaterialGraphPreview(ID3D12GraphicsCommandList* commandList);
     void DestroyMaterialGraphEditor();
+
+    // --- 植生グラフエディタ（ApplicationVegetationGraphEditor.cpp）---
+    // 開く・保存する・履歴の作りはマテリアルグラフエディタと同じ。
+    void OpenVegetationGraphEditor(const std::filesystem::path& path);
+    bool LoadVegetationGraphEditor(const std::filesystem::path& path);
+    void CloseVegetationGraphEditor();
+    bool SaveVegetationGraphEditor();
+    void NewVegetationGraph(const std::filesystem::path& directory);
+    void ResetVegetationGraphEditorForScene();
+    void UpdateVegetationGraphDirty();
+    void CommitVegetationGraph(vegetation::Graph&& changed, uint32_t editId);
+    void StepVegetationGraphHistory(int step);
+    // フレームの外で毎フレーム呼ぶ。編集中の形を別スレッドで作り、プレビューとシーンのモデルへ反映する。
+    void UpdateVegetationGraphEditor();
+    // このグラフから作ったモデルの形を、エディタが反映しているか。
+    bool VegetationEditorOwns(const std::filesystem::path& path) const;
+    // 同じフォルダにある、このグラフのモデルを読み込む（マテリアルと、反映する相手が分かるように）。
+    void LoadModelsOfVegetationGraph(const std::filesystem::path& path);
+    void DrawVegetationGraphEditor();
+    void DrawVegetationGraphConfirm();
+    void DrawVegetationGraphPreview(const ImVec2& size);
+    void DrawVegetationGraphParams();
+    void RenderVegetationGraphPreview(ID3D12GraphicsCommandList* commandList);
+    void DestroyVegetationGraphEditor();
+    // 開いているグラフエディタ（マテリアル・植生）の未保存の変更を書く。
+    bool SaveGraphEditors();
     // マテリアルが参照しているテクスチャのどれかがリンク切れか。一覧の目印に使う。
     bool MaterialHasMissingTexture(const compositor::MaterialAsset& asset) const;
     // テクスチャプレビューの窓（拡大表示 + 詳細）。
@@ -1127,6 +1156,7 @@ private:
     compositor::MaterialLibrary m_materialLibrary;
     compositor::MaterialGraphs m_materialGraphs;
     MaterialGraphEditorState m_materialGraphEditor;
+    VegetationGraphEditorState m_vegetationGraphEditor;
     // モデルの編集データと、履歴に含めないGPUプレビュー。
     std::vector<renderer::ModelAsset> m_models;
     uint64_t m_nextModelId = 1;
@@ -1134,7 +1164,8 @@ private:
     int m_modelLod = 0;
     // インポスター。作成・削除と画像の読み込みはフレームの外（ProcessModelWork）で行う。
     renderer::ImpostorLibrary m_impostors;
-    uint64_t m_pendingImpostorBake = 0, m_pendingImpostorDelete = 0;
+    std::vector<uint64_t> m_pendingImpostorBakes;
+    uint64_t m_pendingImpostorDelete = 0;
     bool m_modelShowImpostor = false;  // モデルプレビューを焼いた画像で描く（確認用、保存しない）
     bool m_showModelPreview = false;
     bool m_modelPreviewVisible = false;
@@ -1459,6 +1490,9 @@ private:
     static constexpr unsigned kDirtyShared = 16;
     // マテリアルグラフエディタで編集中のグラフ（.sgraph）。シーンの保存でも一緒に書く。
     static constexpr unsigned kDirtyMaterialGraph = 32;
+    // 植生グラフエディタで編集中のグラフ（.tgvegetation）。扱いは同じ。
+    static constexpr unsigned kDirtyVegetationGraph = 64;
+    static constexpr unsigned kDirtyGraphEditors = kDirtyMaterialGraph | kDirtyVegetationGraph;
     // 最後に保存 / 読み込みした内容の指紋。現在の内容と比べて未保存の印を出す。
     io::SceneFingerprint m_savedFingerprint;
     io::SceneFingerprint m_previewSavedFingerprint;

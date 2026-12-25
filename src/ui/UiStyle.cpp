@@ -1022,6 +1022,37 @@ bool PropertyFloat(const char* label, float* value, float minValue, float maxVal
     return changed;
 }
 
+bool PropertyFloats(const char* label, float* values, int count, float minValue, float maxValue,
+                    const float* defaultValues, const char* tooltip, const char* format, ImGuiSliderFlags flags) {
+    PropertyLabel(label, NumericTooltip(tooltip));
+    const float spacing = ImGui::GetStyle().ItemInnerSpacing.x;
+    const float width = std::floor((ValueWidth(kSliderMinWidth, kSliderMaxWidth) - spacing * static_cast<float>(count - 1)) /
+                                   static_cast<float>(count));
+    bool changed = false, isDefault = true;
+    std::string defaults;
+    for (int i = 0; i < count; ++i) {
+        RecordProperty(PropertyRecord::Type::Float, label, tooltip, &values[i], values[i], minValue, maxValue,
+                       defaultValues[i], format, (flags & ImGuiSliderFlags_Logarithmic) != 0);
+        values[i] = std::clamp(values[i], minValue, maxValue);
+        ImGui::PushID(i);
+        if (i > 0) ImGui::SameLine(0.0f, spacing);
+        ImGui::SetNextItemWidth(width);
+        float shown = values[i];
+        const bool edited = ImGui::SliderFloat("##value", &shown, minValue, maxValue, format, flags);
+        changed |= CommitDeferredInput(&values[i], shown, edited, minValue, maxValue);
+        ImGui::PopID();
+        isDefault = isDefault && NearlyEqual(values[i], defaultValues[i]);
+        if (i > 0) defaults += " / ";
+        defaults += FormatFloat(defaultValues[i], format);
+    }
+    if (ResetDot(isDefault, defaults.c_str())) {
+        for (int i = 0; i < count; ++i) values[i] = std::clamp(defaultValues[i], minValue, maxValue);
+        changed = true;
+    }
+    PropertyEnd();
+    return changed;
+}
+
 bool PropertyInt(const char* label, int* value, int minValue, int maxValue, int defaultValue,
                  const char* tooltip) {
     RecordProperty(PropertyRecord::Type::Int, label, tooltip, value, *value, minValue, maxValue, defaultValue);

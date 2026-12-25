@@ -10,14 +10,15 @@ void Application::RememberAssetStates(bool saved) {
     io::ProjectRefs refs{m_textureLibrary, m_materialLibrary, m_paintMasks,
         m_skyLibrary, m_renderer, m_graph, &m_models, &m_sceneComponents, -1, &m_sceneAtmosphere};
     m_assetStates = io::FingerprintAssets(refs);
-    for (const auto& [path, state] : m_assetStates) {
-        if (saved) m_savedAssetStates[path] = state;
-        else m_savedAssetStates.try_emplace(path, state);
-    }
+    // 前のシーンのものは捨てる。中身の比較に使う ID は読み込むたびに変わるので、残しておくと、
+    // 後で同じアセットを読んだだけで未保存に見える。
+    if (saved) m_savedAssetStates = m_assetStates;
+    else for (const auto& [path, state] : m_assetStates) m_savedAssetStates.try_emplace(path, state);
 }
 
 bool Application::IsAssetDirty(const std::filesystem::path& path) const {
     if (m_materialGraphEditor.dirty && path == m_materialGraphEditor.path) return true;
+    if (m_vegetationGraphEditor.dirty && path == m_vegetationGraphEditor.path) return true;
     if (const auto found = m_assetStates.find(path); found != m_assetStates.end()) {
         const auto saved = m_savedAssetStates.find(path);
         if (saved != m_savedAssetStates.end() && saved->second != found->second) return true;
@@ -42,6 +43,10 @@ void Application::RevertAsset(const std::filesystem::path& path) {
     const auto name = ToUtf8Display(path.filename());
     if (path == m_materialGraphEditor.path) {
         if (LoadMaterialGraphEditor(path)) m_toasts.Push(ui::Tr("変更前に戻しました", "Reverted changes"), name);
+        return;
+    }
+    if (path == m_vegetationGraphEditor.path) {
+        if (LoadVegetationGraphEditor(path)) m_toasts.Push(ui::Tr("変更前に戻しました", "Reverted changes"), name);
         return;
     }
     // シーン本体は読み込みの経路をそのまま通す。捨てる確認はここで済ませてある。
@@ -108,6 +113,8 @@ void Application::ProcessSelectedAssetSave() {
         bool saved = false;
         if (path == m_materialGraphEditor.path) {
             saved = SaveMaterialGraphEditor();
+        } else if (path == m_vegetationGraphEditor.path) {
+            saved = SaveVegetationGraphEditor();
         } else if (m_assetStates.contains(path)) {
             saved = io::SaveSharedAssets(m_workspace, refs, &path);
             if (saved) savedShared.push_back(path);

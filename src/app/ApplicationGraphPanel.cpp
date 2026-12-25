@@ -2973,7 +2973,7 @@ void Application::DrawSceneHierarchy() {
     // 一時プレビュー中は保存先がプレビューのグラフになるので、項目の印と保存は出さない。
     const bool previewing = m_componentPreview >= 0;
     // 旧形式のシーンは全部が 1 つのファイル。シーンの行にまとめて印を出す。
-    const unsigned sceneDirty = components ? (m_sceneDirty & kDirtyScene) : (m_sceneDirty & ~(kDirtyShared | kDirtyMaterialGraph));
+    const unsigned sceneDirty = components ? (m_sceneDirty & kDirtyScene) : (m_sceneDirty & ~(kDirtyShared | kDirtyGraphEditors));
 
     // 行の右端に置く「未保存の印 + 保存ボタン（フロッピー）」の幅。変更のある行にだけ出す。
     const ImGuiStyle& style = ImGui::GetStyle();

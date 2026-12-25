@@ -162,7 +162,7 @@ void ModelPreview::FrameView() {
     if (!m_geometry) return;
     FrameGeometry(m_camera, *m_geometry);
 }
-bool ModelPreview::Prepare(rhi::Device& device, const ModelAsset& asset, int lod, bool impostorLevel) {
+bool ModelPreview::Prepare(rhi::Device& device, const ModelAsset& asset, int lod, bool impostorLevel, bool keepView) {
     if (!asset.geometry) {
         if (m_geometry) Destroy(device);
         return false;
@@ -178,7 +178,7 @@ bool ModelPreview::Prepare(rhi::Device& device, const ModelAsset& asset, int lod
     m_parts.clear();
     m_lodFirstPart.clear();
     m_segmentFirstArgument.clear();
-    const bool changed = m_geometry != asset.geometry;
+    const bool resetView = m_geometry != asset.geometry && !(keepView && m_geometry);
     m_geometry = asset.geometry;
     m_ready = false;
     m_requestedLod = lod;
@@ -219,7 +219,7 @@ bool ModelPreview::Prepare(rhi::Device& device, const ModelAsset& asset, int lod
         argument += static_cast<uint32_t>(m_lodFirstPart[level + 1] - m_lodFirstPart[level]);
     }
     m_ready = true;
-    if (changed) ResetView();
+    if (resetView) ResetView();
     return true;
 }
 bool ModelPreview::CullInstances(rhi::Device& device, rhi::PipelineCache& cache,

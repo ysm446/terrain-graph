@@ -6,6 +6,7 @@
 #include "compositor/MaterialLayer.h"
 #include "renderer/MeshData.h"
 
+namespace tg::vegetation { struct Graph; }
 namespace tg::renderer {
 struct ModelPart {
     MeshData mesh;
@@ -60,6 +61,9 @@ struct ModelAsset {
 };
 // 形の元が植生グラフか。
 bool IsVegetationSource(const std::filesystem::path& path);
+// 植生グラフから variant（1 から）の株の形を作る。スロットは中身が無くても必ず幹・葉・芯の 3 つ（繋ぎ替えても、
+// マテリアルの割り当てがずれない）。失敗したら null を返し、error に理由を入れる。別スレッドから呼んでよい。
+std::shared_ptr<const ModelGeometry> BuildVegetation(const vegetation::Graph& graph, int variant, std::string& error);
 // 形の元を読む。植生グラフは asset.sourceVariant の株を作る。失敗したら geometry は変えず、error に理由を入れる。
 bool LoadModel(const std::filesystem::path& path, ModelAsset& asset);
 // 既定の画面サイズと、旧形式（切り替え距離）からの換算に使う縦の画角。カメラの既定と同じ 45°。
