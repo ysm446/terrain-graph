@@ -242,22 +242,28 @@ void TestBundled() {
         vegetation::Graph graph;
         std::string error;
         Check(vegetation::LoadGraph(file.path(), graph, error), (name + " を読める " + error).c_str());
+        // 立ち枯れには葉も芯も無いので、ノードがあるものだけを求める。
+        const auto has = [&](std::string_view type) {
+            return std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const vegetation::Node& node) { return node.def && node.def->type == type; });
+        };
+        const bool expected[3] = {true, has("leaf.cards"), has("mesh.core")};
         for (int variant = 1; variant <= graph.variants; ++variant) {
             std::vector<vegetation::LodMesh> lods;
             Check(vegetation::Evaluate(graph, variant, lods, error) && lods.size() == 3, (name + " を 3 段で作れる " + error).c_str());
             size_t previous = 50000 * 3;
             for (const auto& lod : lods) {
                 size_t indices = 0;
-                for (const auto& slot : lod.slots) {
-                    Check(!slot.indices.empty(), (name + " の幹・葉・芯が揃う").c_str());
-                    indices += slot.indices.size();
+                Check(lod.slots.size() == std::size(expected), (name + " のスロットは幹・葉・芯").c_str());
+                for (size_t i = 0; i < lod.slots.size() && i < std::size(expected); ++i) {
+                    Check(!lod.slots[i].indices.empty() == expected[i], (name + " の幹・葉・芯がノードのとおりに揃う").c_str());
+                    indices += lod.slots[i].indices.size();
                 }
                 Check(indices < previous, (name + " の三角形が段ごとに減る（LOD0 は 5 万まで）").c_str());
                 previous = indices;
             }
         }
     }
-    Check(count >= 2, "同梱の樹種が見つかる");
+    Check(count >= 4, "同梱の樹種が見つかる");
 }
 
 void TestLoadModel() {

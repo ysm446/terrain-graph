@@ -1,0 +1,186 @@
+{
+ "format": "terrain-graph.vegetation-graph",
+ "version": 1,
+ "name": "VeitchFir_Dead",
+ "seed": 3,
+ "variants": 2,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "stem.trunk",
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "height": [
+     8,
+     14
+    ],
+    "radius": [
+     0.011,
+     0.0135
+    ],
+    "taper": 0.95,
+    "radiusMin": 0.01,
+    "lean": [
+     0,
+     2.5
+    ],
+    "wander": 0.03,
+    "step": 0.25,
+    "sink": 0.1
+   }
+  },
+  {
+   "id": 2,
+   "type": "stem.branch",
+   "name": "大枝",
+   "pos": [
+    260.0,
+    260.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "arrangement": "whorl",
+    "count": [
+     2,
+     4
+    ],
+    "start": [
+     0.3,
+     0.42
+    ],
+    "end": 0.97,
+    "spacing": [
+     0.3,
+     0.5
+    ],
+    "spacingTip": 0.6,
+    "lengthUnit": "parent",
+    "length": [
+     0.054,
+     0.066
+    ],
+    "lengthJitter": 0.57,
+    "lengthBase": 1,
+    "lengthBaseRange": 0.2,
+    "lengthTip": 0,
+    "lengthMin": 0.04,
+    "shortParent": 0.0,
+    "yaw": [
+     45.0,
+     70.0
+    ],
+    "yawJitter": 45,
+    "pitchFrom": "horizon",
+    "pitch": -1,
+    "pitchTip": 20,
+    "pitchJitter": 9,
+    "curl": [
+     -16,
+     -6
+    ],
+    "curlTip": 0,
+    "wander": 0.25,
+    "step": 0.25,
+    "ground": 0.3,
+    "radius": 0.35,
+    "radiusTip": 0.6,
+    "radiusMin": 0.012,
+    "taper": 0.55
+   }
+  },
+  {
+   "id": 4,
+   "type": "mesh.tube",
+   "name": "幹の樹皮",
+   "pos": [
+    780.0,
+    0.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "sides": [
+     10,
+     7,
+     5
+    ],
+    "stride": [
+     1,
+     2,
+     4
+    ],
+    "barkTile": 1.2
+   }
+  },
+  {
+   "id": 5,
+   "type": "mesh.tube",
+   "name": "大枝の樹皮",
+   "pos": [
+    780.0,
+    260.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "sides": [
+     5,
+     3,
+     0
+    ],
+    "stride": [
+     1,
+     2,
+     4
+    ],
+    "barkTile": 0.5
+   }
+  },
+  {
+   "id": 12,
+   "type": "out.model",
+   "pos": [
+    1300.0,
+    390.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "lods": 3
+   }
+  }
+ ],
+ "links": [
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 2,
+   "toPin": "In"
+  },
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 4,
+   "toPin": "In"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "In"
+  },
+  {
+   "from": 4,
+   "fromPin": "Out",
+   "to": 12,
+   "toPin": "Mesh"
+  },
+  {
+   "from": 5,
+   "fromPin": "Out",
+   "to": 12,
+   "toPin": "Mesh"
+  }
+ ]
+}

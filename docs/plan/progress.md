@@ -1,7 +1,19 @@
 # progress — 進捗と注意点
 
 作成日時: 2026-08-31 05:46
-更新日時: 2026-12-26 01:19
+更新日時: 2026-12-26 01:25
+
+## シラビソと立ち枯れを植生グラフで作る（段階 5。2026-12-26 01:25）
+
+「はい、コミットしてシラビソの作成に進めてください」。比較と作り方は [vegetation-graph.md](../design/vegetation-graph.md)。
+
+- `assets/vegetation/` に `VeitchFir`（3 変種）と `VeitchFir_Dead`（2 変種）、葉・樹皮・枯れた樹皮のマテリアルグラフ。
+- `data/Models/Vegetation/VeitchFir/`（グラフ、モデル、インポスター、マテリアル）と `data/MaterialGraphs/VeitchFir_*.sgraph`。**既存の `Shirabiso` と、それを使う 4 つのシーン（赤岳、木曽駒ヶ岳、sea-study、天狗岳）は変えていない。**
+- **オオシラビソの葉の色を直した。** 元のマテリアルにある色相 -22・明るさ 1.5・ラフネス 0.8 を引き継いでおらず、青白かった。`data/` のマテリアルとインポスター、`assets/vegetation/MariesFir_Needles.sgraph` を差し替えた。
+- `vegetation` のテストは、葉・芯のスロットを、そのノードがあるグラフにだけ求める（立ち枯れには無い）。
+
+検証: Debug / Release をビルドし、CTest 8 本が合格。Release で Blender 版と並べて LOD0〜2・インポスター・逆光・近景を撮影。Debug で `data/` の 2 つのグラフをエディタで開いて表示を確認。
+**未確認**: 実際のシーンで差し替えたときの群落の見た目と負荷。
 
 ## オオシラビソを植生グラフで作る（段階 5。2026-12-26 01:19）
 
