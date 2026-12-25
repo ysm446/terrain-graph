@@ -1,0 +1,265 @@
+{
+ "format": "surface-graph",
+ "version": 1,
+ "name": "MiyamaAlder_Leaves",
+ "width": 1024,
+ "height": 1024,
+ "seed": 0,
+ "preview": {
+  "shape": "plane"
+ },
+ "nodes": [
+  {
+   "id": 1,
+   "type": "shape.leaf",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "form": 0,
+    "span": 0.98,
+    "width": 0.72,
+    "widest": 0.36,
+    "sharpness": 0.26,
+    "teeth": 22,
+    "toothDepth": 0.08,
+    "petiole": 0.11,
+    "veins": 8,
+    "veinDepth": 0.35
+   },
+   "seedOffset": 0
+  },
+  {
+   "id": 2,
+   "type": "pattern.twig",
+   "pos": [
+    260,
+    0
+   ],
+   "params": {
+    "arrangement": 0,
+    "leaves": 10,
+    "leafSize": 0.31,
+    "tipSize": 0.9,
+    "leafAngle": 0.15,
+    "span": 0.68,
+    "bend": 0.1,
+    "sideTwigs": 0,
+    "thickness": 0.016,
+    "jitter": 0.4,
+    "luminanceRandom": 0.35
+   },
+   "seedOffset": 1
+  },
+  {
+   "id": 3,
+   "type": "color.gradient_map",
+   "pos": [
+    520,
+    0
+   ],
+   "params": {
+    "gradient": [
+     {
+      "pos": 0.0,
+      "color": [
+       0.235,
+       0.365,
+       0.106,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.45,
+      "color": [
+       0.294,
+       0.443,
+       0.13,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.88,
+      "color": [
+       0.36,
+       0.52,
+       0.162,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.92,
+      "color": [
+       0.46,
+       0.6,
+       0.28,
+       1.0
+      ]
+     },
+     {
+      "pos": 1.0,
+      "color": [
+       0.49,
+       0.63,
+       0.31,
+       1.0
+      ]
+     }
+    ]
+   },
+   "seedOffset": 2
+  },
+  {
+   "id": 4,
+   "type": "shape.uniform_color",
+   "pos": [
+    520,
+    312.0
+   ],
+   "params": {
+    "color": [
+     0.26,
+     0.21,
+     0.17,
+     1.0
+    ]
+   },
+   "seedOffset": 3
+  },
+  {
+   "id": 5,
+   "type": "blend.blend",
+   "pos": [
+    780,
+    0
+   ],
+   "params": {
+    "mode": 0,
+    "opacity": 1.0
+   },
+   "seedOffset": 4
+  },
+  {
+   "id": 6,
+   "type": "adjust.levels",
+   "pos": [
+    520,
+    624.0
+   ],
+   "params": {
+    "inLow": 0.12,
+    "inHigh": 0.28
+   },
+   "seedOffset": 5
+  },
+  {
+   "id": 7,
+   "type": "derive.normal",
+   "pos": [
+    780,
+    364.0
+   ],
+   "params": {
+    "intensity": 0.006
+   },
+   "seedOffset": 6
+  },
+  {
+   "id": 8,
+   "type": "shape.uniform_color",
+   "pos": [
+    780,
+    624.0
+   ],
+   "params": {
+    "color": [
+     0.9,
+     0.9,
+     0.9,
+     1.0
+    ]
+   },
+   "seedOffset": 7
+  },
+  {
+   "id": 9,
+   "type": "io.material",
+   "pos": [
+    1040,
+    156.0
+   ],
+   "params": {},
+   "seedOffset": 8
+  }
+ ],
+ "links": [
+  {
+   "from": 1,
+   "fromPin": "Height",
+   "to": 2,
+   "toPin": "Pattern"
+  },
+  {
+   "from": 2,
+   "fromPin": "Random",
+   "to": 3,
+   "toPin": "In"
+  },
+  {
+   "from": 4,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "Foreground"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "Background"
+  },
+  {
+   "from": 2,
+   "fromPin": "Stem",
+   "to": 5,
+   "toPin": "Mask"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "In"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 7,
+   "toPin": "In"
+  },
+  {
+   "from": 5,
+   "fromPin": "Out",
+   "to": 9,
+   "toPin": "Albedo"
+  },
+  {
+   "from": 7,
+   "fromPin": "Out",
+   "to": 9,
+   "toPin": "Normal"
+  },
+  {
+   "from": 8,
+   "fromPin": "Out",
+   "to": 9,
+   "toPin": "Roughness"
+  },
+  {
+   "from": 6,
+   "fromPin": "Out",
+   "to": 9,
+   "toPin": "Opacity"
+  }
+ ],
+ "exposedParams": []
+}

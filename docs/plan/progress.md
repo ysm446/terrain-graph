@@ -1,7 +1,19 @@
 # progress — 進捗と注意点
 
 作成日時: 2026-08-31 05:46
-更新日時: 2026-12-26 02:27
+更新日時: 2026-12-26 02:34
+
+## ミヤマハンノキを植生グラフで作る（段階 5。2026-12-26 02:34）
+
+低木の最初。比較と作り方は [vegetation-graph.md](../design/vegetation-graph.md)。
+
+- 幹に「周りへの開き」（`stemFan`）を足した。株立ちの幹を、株の周りへ均等に開ける。既定は 0 で、既存の樹種には影響しない。
+- `assets/vegetation/MiyamaAlder.*`、`data/Models/Vegetation/MiyamaAlder/`、`data/MaterialGraphs/MiyamaAlder_*.sgraph`。**既存の `Miyamahannoki` と、それを使うシーン（9 つ）は変えていない。**
+
+検証: Debug / Release をビルドし、CTest 8 本が合格（「周りへの開き」のテストを追加）。Release で Blender 版と並べて LOD0〜2・インポスター・逆光・近景を撮影。既存の 10 グラフは寸法と三角形数が変わらない。Debug で `data/` のグラフをエディタで開き、警告・エラーが無いことを確認。
+**未確認**: 実際のシーンで差し替えたときの群落の見た目と負荷。
+
+次: イヌツゲ。
 
 ## ブナを植生グラフで作る（段階 5。2026-12-26 02:27）
 

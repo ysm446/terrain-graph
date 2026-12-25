@@ -179,7 +179,8 @@ void EvaluateTrunk(const Context& c, Value& out) {
         Random own = c.RandomFor(more.id);
         const float scale = std::pow(c.F("stemScale"), static_cast<float>(k));
         const float length = c.Draw("height", own) * scale, thickness = length * c.Draw("radius", own);
-        const float heading = yaw + own.Signed() * c.F("stemYaw") * kDegrees, top = c.Draw("lean", own) * kDegrees;
+        const float around = 2.0f * kPi * static_cast<float>(k) / static_cast<float>(count) * c.F("stemFan");
+        const float heading = yaw + around + own.Signed() * c.F("stemYaw") * kDegrees, top = c.Draw("lean", own) * kDegrees;
         grow(more, start(), heading, length, thickness, top, own);
     }
 }

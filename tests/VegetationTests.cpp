@@ -311,6 +311,19 @@ void TestClump() {
     const auto single = measure();
     graph.FindNode(id)->Set("stems", 3, 3);
     Check(measure().first == single.first * 3, "本数のぶんだけ幹が増える");
+    // 6 本を周りへ開くと、株の中心が根元の真上に来る。同じ側へ傾けると、大きく片寄る。
+    const auto offset = [&](float fan) {
+        graph.FindNode(id)->Set("stems", 6, 6).Set("lean", 40, 40).Set("stemYaw", 0).Set("stemFan", fan);
+        std::vector<LodMesh> lods;
+        std::string error;
+        Check(vegetation::Evaluate(graph, 1, lods, error) && !lods.empty(), "周りへの開きを評価できる");
+        float x = 0.0f, z = 0.0f;
+        if (lods.empty()) return 0.0f;
+        for (const auto& v : lods[0].slots[0].vertices) x += v.position.x, z += v.position.z;
+        return std::hypot(x, z) / static_cast<float>(lods[0].slots[0].vertices.size());
+    };
+    Check(offset(1.0f) < 0.6f && offset(0.0f) > 2.0f, "幹を株の周りへ均等に開ける");
+    graph.FindNode(id)->Set("lean", 0, 0).Set("stemFan", 0);
     graph.FindNode(id)->Set("stems", 1, 1).Set("baseLean", 70, 70).Set("baseBend", 0.3f, 0.3f);
     const auto bent = measure();
     Check(bent.first == single.first && bent.second > single.second + 1.0f, "根曲がりの幹は、根元が横へ伸びる");
@@ -371,7 +384,7 @@ void TestBundled() {
             }
         }
     }
-    Check(count >= 10, "同梱の樹種が見つかる");
+    Check(count >= 11, "同梱の樹種が見つかる");
 }
 
 void TestLoadModel() {
