@@ -1520,6 +1520,15 @@ bool MaterialEvaluator::RunMaskOp(rhi::Device& device, rhi::PipelineCache& pipel
     if (op.kind == MaskOpKind::Wind) {
         return ApplyWindMask(device, pipelineCache, commandList, op, stack, target);
     }
+    // 出どころのレイヤーが無効なら、作業用テクスチャは無い（または古い）ので 0 のマスクにする。
+    // 失敗にすると評価全体が「途中」のまま毎フレームやり直され、地形がいつまでも出ない。
+    // 0 の書き込みは Lake の無効時と同じシェーダを使う。
+    if ((op.kind == MaskOpKind::Sediment || op.kind == MaskOpKind::Crumbling ||
+         op.kind == MaskOpKind::Scatter || op.kind == MaskOpKind::Snow ||
+         op.kind == MaskOpKind::River || op.kind == MaskOpKind::Droplet) &&
+        !LayerEnabledAt(stack, op.heightSourceLayer)) {
+        return ApplyLakeMask(device, pipelineCache, commandList, op, target, false);
+    }
     // 堆積の厚みは、直前に走った堆積レイヤーの作業用テクスチャから焼く。
     if (op.kind == MaskOpKind::Sediment) {
         return ApplySedimentMask(device, pipelineCache, commandList, op, stack, target);
