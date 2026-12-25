@@ -518,18 +518,21 @@ void Application::SyncVegetationModels() {
     if (poll) m_nextVegetationPoll = now + std::chrono::milliseconds(500);
     for (auto& asset : m_models) {
         // 編集中のグラフの形は、エディタが反映する（ファイルにはまだ無い変更があるため）。
-        if (!renderer::IsVegetationSource(asset.path) || VegetationEditorOwns(asset.path)) continue;
+        if (!renderer::IsGraphSource(asset.path) || VegetationEditorOwns(asset.path)) continue;
         const bool requested = asset.sourceTime == std::filesystem::file_time_type{};
         if (!requested && !poll) continue;
         std::error_code error;
         const auto time = std::filesystem::last_write_time(asset.path, error);
         if (error || (!requested && time == asset.sourceTime)) continue;
+        const auto previousSlots = asset.materialSlots;
         if (renderer::LoadModel(asset.path, asset)) {
+            // 建物グラフでスロットが増減したら、割り当ての並びも変わるので保存の対象にする。
+            if (asset.materialSlots != previousSlots) MarkDocumentChanged(false);
             m_renderedModelThumbnails.erase(asset.id);
             m_graphStack.MarkDirty();
         } else {
             // 失敗しても時刻は進むので、書き直すまで同じエラーを繰り返さない。
-            TG_LOG_ERROR(ui::Tr("%s を植生グラフから作り直せません: %s", "Could not rebuild %s from the vegetation graph: %s"),
+            TG_LOG_ERROR(ui::Tr("%s をグラフから作り直せません: %s", "Could not rebuild %s from its graph: %s"),
                          asset.name.c_str(), asset.error.c_str());
         }
     }
@@ -752,7 +755,9 @@ void Application::DrawModelPreviewWindow() {
             }
         }
         const bool vegetationSource = renderer::IsVegetationSource(asset.path);
-        DrawAssetPathRow(vegetationSource ? ui::Tr("植生グラフ", "Vegetation Graph") : ui::Tr("ファイル", "File"), asset.path, m_pendingAssetReveal);
+        DrawAssetPathRow(vegetationSource                          ? ui::Tr("植生グラフ", "Vegetation Graph")
+                         : renderer::IsBuildingSource(asset.path) ? ui::Tr("建物グラフ", "Building Graph")
+                                                                  : ui::Tr("ファイル", "File"), asset.path, m_pendingAssetReveal);
         if (vegetationSource) {
             ui::PropertyLabelEmpty("##editGraph");
             if (ui::Button(ui::Tr("編集", "Edit"))) OpenVegetationGraphEditor(asset.path);
@@ -781,14 +786,16 @@ void Application::DrawModelPreviewWindow() {
     }
     if (ui::Button(ui::Tr("形の元を選ぶ...", "Choose Source..."), ui::kWideButtonWidth)) {
         const auto picked = ShowOpenFileDialog(ui::Tr(L"モデルの形の元を選ぶ", L"Choose Model Source"),
-                                               {{ui::Tr(L"FBX / 植生グラフ", L"FBX / Vegetation Graph"), L"*.fbx;*.tgvegetation"}});
+                                               {{ui::Tr(L"FBX / 植生グラフ / 建物グラフ", L"FBX / Vegetation Graph / Building Graph"), L"*.fbx;*.tgvegetation;*.tgbuilding"}});
         if (!picked.empty()) m_pendingModelSource = {asset.id, picked};
     }
     ImGui::SameLine();
-    ui::HelpMarker(ui::Tr("モデルの ID を保ったまま、形だけを別の FBX か植生グラフに替えます。シーンの配置とマテリアルの割り当ては変わりません。"
-                          "スロットの並び（幹・葉・芯）が同じものを選び、替えた後はインポスターを作り直します",
-                          "Replaces only the shape with another FBX or vegetation graph and keeps the model ID, so placements and material "
-                          "assignments stay. Pick one with the same slot order (bark, leaves, core) and rebake the impostor afterwards"));
+    ui::HelpMarker(ui::Tr("モデルの ID を保ったまま、形だけを別の FBX・植生グラフ・建物グラフに替えます。シーンの配置とマテリアルの割り当ては変わりません。"
+                          "スロットの並び（植生なら幹・葉・芯）が同じものを選び、替えた後はインポスターを作り直します。"
+                          "建物グラフのマテリアルは、並びではなく名前で対応します",
+                          "Replaces only the shape with another FBX, vegetation graph or building graph and keeps the model ID, so placements and material "
+                          "assignments stay. Pick one with the same slot order (bark, leaves, core for plants) and rebake the impostor afterwards. "
+                          "Building graph materials match by name instead of order"));
     if (!asset.error.empty()) ui::HintText("%s", asset.error.c_str());
     // インポスターを焼いてあれば、メッシュの段の後ろにインポスターの段を足す。
     if (asset.geometry && (asset.geometry->lods.size() > 1 || asset.impostor.baked)) {
@@ -798,6 +805,7 @@ void Application::DrawModelPreviewWindow() {
         if (ui::BeginPropertyTable("modelLods", ui::Tr("インポスターの画面サイズ", "Impostor Screen Size"))) {
             renderer::ModelAsset defaults;
             defaults.geometry = asset.geometry;
+            defaults.path = asset.path;
             for (size_t lod = 1; lod < count; ++lod) {
                 ImGui::PushID(static_cast<int>(lod));
                 // 画面の高さに対する割合を % で見せる。
@@ -841,7 +849,9 @@ void Application::DrawModelPreviewWindow() {
         if (ui::BeginPropertyTable("modelMaterials")) {
             for (size_t i = 0; i < asset.geometry->slots.size(); ++i) {
                 ImGui::PushID(static_cast<int>(i));
-                const std::string label = ui::Tr("スロット ", "Slot ") + std::to_string(i + 1);
+                // 建物グラフのスロットは並びが変わるので、番号ではなくグラフのマテリアル名で出す。
+                const std::string label = renderer::IsBuildingSource(asset.path) ? asset.geometry->slots[i]
+                                                                                 : ui::Tr("スロット ", "Slot ") + std::to_string(i + 1);
                 changed |= DrawMaterialSlotRow(label.c_str(), asset.materials[i], m_materialLibrary, m_pendingAssetReveal, false);
                 ImGui::PopID();
             }

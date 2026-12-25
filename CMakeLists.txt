@@ -217,6 +217,20 @@ set(tg_sources
     src/material/GraphJson.cpp
     src/material/GraphJson.h
     src/material/NodeDefinitions.cpp
+    src/building/BuildingMesh.h
+    src/building/CurveEdit.cpp
+    src/building/CurveEdit.h
+    src/building/Evaluator.cpp
+    src/building/Evaluator.h
+    src/building/Graph.cpp
+    src/building/Graph.h
+    src/building/GraphJson.cpp
+    src/building/GraphJson.h
+    src/building/GraphLayout.cpp
+    src/building/GraphLayout.h
+    src/building/Surface.cpp
+    src/building/Surface.h
+    src/building/ParamHelpers.h
     src/vegetation/CrownField.cpp
     src/vegetation/CrownField.h
     src/vegetation/Evaluator.cpp
@@ -436,9 +450,15 @@ set_target_properties(terrain_graph PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:terrain_graph>"
 )
 
-# モデルの読み込み（FBX と植生グラフ）。GPU も UI も使わない。
+# モデルの読み込み（FBX、植生グラフ、建物グラフ）。GPU も UI も使わない。
 add_library(terrain_graph_test_model STATIC
     src/renderer/ModelAsset.cpp
+    src/building/CurveEdit.cpp
+    src/building/Evaluator.cpp
+    src/building/Graph.cpp
+    src/building/GraphJson.cpp
+    src/building/GraphLayout.cpp
+    src/building/Surface.cpp
     src/vegetation/CrownField.cpp
     src/vegetation/Evaluator.cpp
     src/vegetation/Graph.cpp
@@ -455,6 +475,10 @@ add_executable(vegetation_tests tests/VegetationTests.cpp)
 target_link_libraries(vegetation_tests PRIVATE terrain_graph_test_model)
 target_compile_definitions(vegetation_tests PRIVATE TG_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 add_test(NAME vegetation COMMAND vegetation_tests)
+
+add_executable(building_tests tests/BuildingTests.cpp)
+target_link_libraries(building_tests PRIVATE terrain_graph_test_model)
+add_test(NAME building COMMAND building_tests)
 
 # ファイル入出力のテストで共通の実装は一度だけコンパイルする。
 add_library(terrain_graph_test_io STATIC

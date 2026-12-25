@@ -287,6 +287,19 @@ void WriteModelVariant(const renderer::ModelAsset& asset, json& node) {
 void ReadModelVariant(const json& node, renderer::ModelAsset& asset) {
     asset.sourceVariant = std::clamp(ReadInt(node, "variant", 1), 1, vegetation::kMaxVariants);
 }
+// 建物グラフのスロット名。materials と同じ並び。スロットはグラフの編集で並びが変わるので、番号ではなく名前で合わせる。
+void WriteModelSlots(const renderer::ModelAsset& asset, json& node) {
+    if (renderer::IsBuildingSource(asset.path)) node["slots"] = asset.materialSlots;
+}
+// 形状とマテリアルを読んだ後に呼ぶ。名前の無いファイルは、並びで対応しているものとして読む。
+void ReadModelSlots(const json& node, renderer::ModelAsset& asset) {
+    if (!renderer::IsBuildingSource(asset.path)) return;
+    if (const json* slots = FindMember(node, "slots"); slots && slots->is_array()) {
+        asset.materialSlots.clear();
+        for (const auto& slot : *slots) asset.materialSlots.push_back(slot.is_string() ? slot.get<std::string>() : std::string{});
+    }
+    renderer::MatchMaterialSlots(asset);
+}
 // インポスター。画像のパスの書き方は file に任せる（文書では相対パス、.tgmodel では参照）。
 // 既定の設定で焼いていなければ書かない。
 using ImpostorFileWriter = std::function<json(const fs::path&)>;
@@ -3788,6 +3801,7 @@ bool SaveProject(const std::filesystem::path& path, rhi::Device& device,
                               {"path", RelativePathString(asset.path, baseDir)},
                               {"materials", slots}});
             WriteModelVariant(asset, models.back());
+            WriteModelSlots(asset, models.back());
             WriteModelLodScreenSizes(asset, models.back());
             WriteModelImpostor(asset, models.back(), [&](const fs::path& path) { return json(RelativePathString(path, baseDir)); });
             if (workspace) { models.back()["_assetPath"] = ToUtf8Portable(asset.assetPath); models.back()["uid"] = asset.assetUid; }
@@ -4032,6 +4046,7 @@ bool LoadProject(const std::filesystem::path& path, rhi::Device& device,
                         if (found != materialIds.end()) asset.materials[i] = found->second;
                     }
                 }
+                ReadModelSlots(node, asset);
                 refs.models->push_back(std::move(asset));
             }
         }
@@ -4311,6 +4326,7 @@ bool SaveSharedAssets(ProjectWorkspace& workspace, const ProjectRefs& refs, cons
         json body = {{"name", asset.name}, {"uid", asset.assetUid},
                      {"source", source(asset.path)}, {"materials", slots}};
         WriteModelVariant(asset, body);
+        WriteModelSlots(asset, body);
         WriteModelLodScreenSizes(asset, body);
         // 画像が消えていても保存は止めない（参照を落とし、読むときは焼いていない扱い）。
         WriteModelImpostor(asset, body, [&](const fs::path& path) {
@@ -4424,6 +4440,7 @@ bool LoadSharedAsset(ProjectWorkspace& workspace, const fs::path& path,
                 const auto material = materials.find(value.is_number_integer() ? value.get<int>() : 0);
                 loaded->materials[slot++] = material == materials.end() ? compositor::kNoMaterialAsset : material->second;
             }
+            ReadModelSlots(node, *loaded);
             continue;
         }
         renderer::ModelAsset asset;
@@ -4441,6 +4458,7 @@ bool LoadSharedAsset(ProjectWorkspace& workspace, const fs::path& path,
             const auto found = materials.find(value.is_number_integer() ? value.get<int>() : 0);
             asset.materials[i++] = found == materials.end() ? compositor::kNoMaterialAsset : found->second;
         }
+        ReadModelSlots(node, asset);
         refs.models->push_back(std::move(asset));
     }
     for (const auto& node : document["skies"]) {
@@ -4645,6 +4663,7 @@ std::map<fs::path, size_t> FingerprintAssets(const ProjectRefs& refs) {
         // LOD の画面サイズとインポスターも保存する中身なので含める（焼いただけで未保存にならなかった）。
         json body = {{"source", ToUtf8Portable(asset.path)}, {"materials", asset.materials}, {"name", asset.name}};
         WriteModelVariant(asset, body);
+        WriteModelSlots(asset, body);
         WriteModelLodScreenSizes(asset, body);
         WriteModelImpostor(asset, body, [](const fs::path& path) { return json(ToUtf8Portable(path)); });
         add(asset.assetPath, body);

@@ -1,5 +1,7 @@
 #include "renderer/ModelAsset.h"
 
+#include "building/Evaluator.h"
+#include "building/GraphJson.h"
 #include "ui/Localization.h"
 #include "vegetation/Evaluator.h"
 
@@ -13,6 +15,7 @@
 #include <limits>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 
 namespace tg::renderer {
 using namespace DirectX;
@@ -57,8 +60,9 @@ float LodScreenSize(const ModelAsset& asset, size_t lod) {
     // 背の高い木（高さ 24 m のカラマツ）がインポスターへ替わるのが 2 km 先になり、数 km 先まで
     // メッシュのまま大量に描かれて重かった。インポスター段（メッシュ段の数と同じ番号）も同じ式。
     constexpr float kFirstScale = 4.0f, kStep = 3.0f, kDefaultLodMaxDistance = 300.0f;
-    const float distance = std::min(LodModelSize(asset) * kFirstScale * std::pow(kStep, static_cast<float>(lod - 1)),
-                                    kDefaultLodMaxDistance);
+    // 建物は数が少なく大きいので頭打ちにしない（高さ 128 m の棟が、画面の半分の大きさでインポスターへ替わってしまう）。
+    const float limit = IsBuildingSource(asset.path) ? std::numeric_limits<float>::max() : kDefaultLodMaxDistance;
+    const float distance = std::min(LodModelSize(asset) * kFirstScale * std::pow(kStep, static_cast<float>(lod - 1)), limit);
     return LodScreenSizeFromDistance(asset, distance);
 }
 float LodStartDistance(const ModelAsset& asset, size_t lod, float fovY) {
@@ -98,7 +102,108 @@ std::shared_ptr<const ModelGeometry> BuildVegetation(const vegetation::Graph& gr
     }
     return geometry;
 }
+bool IsBuildingSource(const std::filesystem::path& path) {
+    return _wcsicmp(path.extension().c_str(), building::kGraphFileExtension) == 0;
+}
+bool IsGraphSource(const std::filesystem::path& path) { return IsVegetationSource(path) || IsBuildingSource(path); }
 namespace {
+// メッシュをスロットごとに分けて 1 段ぶん足す。頂点が不正なら false。
+bool AppendBuildingLod(const building::BuildingMesh& mesh, ModelGeometry& geometry) {
+    ModelLod& level = geometry.lods.emplace_back();
+    std::vector<uint32_t> remap(mesh.vertices.size());
+    for (const building::SubMesh& sub : mesh.subMeshes) {
+        const auto found = std::find(geometry.slots.begin(), geometry.slots.end(), sub.material);
+        const auto slot = static_cast<uint32_t>(found - geometry.slots.begin());
+        if (found == geometry.slots.end()) geometry.slots.push_back(sub.material);
+        MeshData part;
+        part.indices.reserve(sub.indexCount);
+        std::fill(remap.begin(), remap.end(), std::numeric_limits<uint32_t>::max());
+        for (uint32_t i = 0; i < sub.indexCount; ++i) {
+            const uint32_t source = mesh.indices[sub.indexOffset + i];
+            if (remap[source] == std::numeric_limits<uint32_t>::max()) {
+                const MeshVertex& vertex = mesh.vertices[source];
+                if (!std::isfinite(vertex.position.x) || !std::isfinite(vertex.position.y) || !std::isfinite(vertex.position.z)) return false;
+                remap[source] = static_cast<uint32_t>(part.vertices.size());
+                part.vertices.push_back(vertex);
+            }
+            part.indices.push_back(remap[source]);
+        }
+        level.triangles += sub.indexCount / 3;
+        level.parts.push_back({std::move(part), slot});
+    }
+    return true;
+}
+}  // namespace
+std::shared_ptr<const ModelGeometry> BuildBuilding(const building::Graph& graph, std::string& error) {
+    const building::BuildingMesh full = building::Evaluate(graph);
+    if (!full.parts.empty()) {
+        error = ui::Tr("別のアセットを置くノード（part.asset）には対応していません", "Nodes that place other assets (part.asset) are not supported");
+        return nullptr;
+    }
+    if (full.indices.empty()) {
+        error = ui::Tr("建物グラフの出力に形がありません", "The building graph outputs no shape");
+        return nullptr;
+    }
+    auto geometry = std::make_shared<ModelGeometry>();
+    geometry->minimum = full.boundsMin;
+    geometry->maximum = full.boundsMax;
+    bool valid = AppendBuildingLod(full, *geometry);
+    // 遠くで見る形。省く太さは建物の大きさに比例させる（大きいほど遠くで替わるため）。
+    constexpr float kDetailRatio = 0.003f, kMaxDetail = 0.15f, kMinReduction = 0.9f;
+    const float x = full.boundsMax.x - full.boundsMin.x, y = full.boundsMax.y - full.boundsMin.y, z = full.boundsMax.z - full.boundsMin.z;
+    building::EvaluateOptions options;
+    options.flatten = std::min(std::sqrt(x * x + y * y + z * z) * kDetailRatio, kMaxDetail);
+    const building::BuildingMesh coarse = building::BuildMesh(building::DropThinSolids(building::EvaluateShapes(graph, options), options.flatten));
+    if (!coarse.indices.empty() && static_cast<float>(coarse.indices.size()) < static_cast<float>(full.indices.size()) * kMinReduction)
+        valid = valid && AppendBuildingLod(coarse, *geometry);
+    if (!valid) {
+        error = ui::Tr("頂点座標が不正です", "Invalid vertex positions");
+        return nullptr;
+    }
+    return geometry;
+}
+namespace {
+// 前の並び（materialSlots の名前）の割り当てを、形のスロットの並びへ名前で移す。形に無い名前の割り当ては後ろへ残す。
+void MoveMaterialsByName(ModelAsset& asset) {
+    const auto oldMaterials = std::exchange(asset.materials, {});
+    const auto oldSlots = std::exchange(asset.materialSlots, asset.geometry->slots);
+    asset.materials.resize(asset.materialSlots.size(), compositor::kNoMaterialAsset);
+    for (size_t i = 0; i < std::min(oldMaterials.size(), oldSlots.size()); ++i) {
+        const auto found = std::find(asset.materialSlots.begin(), asset.materialSlots.end(), oldSlots[i]);
+        if (found != asset.materialSlots.end()) {
+            asset.materials[static_cast<size_t>(found - asset.materialSlots.begin())] = oldMaterials[i];
+        } else if (oldMaterials[i] != compositor::kNoMaterialAsset) {
+            asset.materialSlots.push_back(oldSlots[i]);
+            asset.materials.push_back(oldMaterials[i]);
+        }
+    }
+}
+// FBX と植生グラフのスロットは並びで対応する。建物グラフから替えたときだけ、名前で合わせてから並びに戻す。
+void FinishPositionalSlots(ModelAsset& asset) {
+    if (!asset.materialSlots.empty()) MoveMaterialsByName(asset);
+    asset.materialSlots.clear();
+    asset.materials.resize(asset.geometry->slots.size());
+}
+}  // namespace
+void MatchMaterialSlots(ModelAsset& asset) {
+    if (asset.geometry && IsBuildingSource(asset.path)) MoveMaterialsByName(asset);
+}
+namespace {
+bool LoadBuilding(const std::filesystem::path& path, ModelAsset& asset) {
+    std::error_code ec;
+    asset.sourceTime = std::filesystem::last_write_time(path, ec);
+    building::Graph graph;
+    if (!building::LoadGraph(path, graph, asset.error)) return false;
+    auto geometry = BuildBuilding(graph, asset.error);
+    if (!geometry) return false;
+    // 別の形の元（FBX など）から替えるときは、前の形のスロット名で合わせる。
+    if (asset.materialSlots.empty() && asset.geometry) asset.materialSlots = asset.geometry->slots;
+    asset.path = path;
+    asset.geometry = std::move(geometry);
+    MatchMaterialSlots(asset);
+    asset.error.clear();
+    return true;
+}
 bool LoadVegetation(const std::filesystem::path& path, ModelAsset& asset) {
     // 時刻は中身より先に取る。読んでいる間に書き換わっても、次の確認で作り直せる。
     std::error_code ec;
@@ -109,13 +214,14 @@ bool LoadVegetation(const std::filesystem::path& path, ModelAsset& asset) {
     if (!geometry) return false;
     asset.path = path;
     asset.geometry = std::move(geometry);
-    asset.materials.resize(asset.geometry->slots.size());
+    FinishPositionalSlots(asset);
     asset.error.clear();
     return true;
 }
 }  // namespace
 bool LoadModel(const std::filesystem::path& path, ModelAsset& asset) {
     if (IsVegetationSource(path)) return LoadVegetation(path, asset);
+    if (IsBuildingSource(path)) return LoadBuilding(path, asset);
     std::ifstream stream(path, std::ios::binary | std::ios::ate);
     if (!stream) {
         asset.error = ui::Tr("モデルファイルを開けません", "Cannot open the model file");
@@ -272,7 +378,7 @@ bool LoadModel(const std::filesystem::path& path, ModelAsset& asset) {
     }
     asset.path = path;
     asset.geometry = std::move(geometry);
-    asset.materials.resize(asset.geometry->slots.size());
+    FinishPositionalSlots(asset);
     asset.error.clear();
     return true;
 }

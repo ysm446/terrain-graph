@@ -27,7 +27,7 @@ bool AssetThumbnailCache::Supports(const fs::path& path) {
     const auto ext = Extension(path);
     return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp" ||
            ext == ".exr" || ext == ".hdr" || ext == ".tgmat" || ext == ".tglayer" || ext == ".tgsky" ||
-           ext == ".tgmodel" || ext == ".fbx" || ext == ".tgvegetation" || ext == ".tgscene" || ext == ".tgboundary";
+           ext == ".tgmodel" || ext == ".fbx" || ext == ".tgvegetation" || ext == ".tgbuilding" || ext == ".tgscene" || ext == ".tgboundary";
 }
 void AssetThumbnailCache::BeginRequests() { m_requests.clear(); ++m_frame; }
 D3D12_GPU_DESCRIPTOR_HANDLE AssetThumbnailCache::Request(const fs::path& path) {
@@ -306,14 +306,14 @@ void AssetThumbnailCache::Process(rhi::Device& device, rhi::PipelineCache& pipel
         Store(device, path, std::move(thumbnail));
         return;
     }
-    if (extension != ".tgmat" && extension != ".tglayer" && extension != ".tgsky" && extension != ".tgmodel" && extension != ".fbx" && extension != ".tgvegetation") {
+    if (extension != ".tgmat" && extension != ".tglayer" && extension != ".tgsky" && extension != ".tgmodel" && extension != ".fbx" && extension != ".tgvegetation" && extension != ".tgbuilding") {
         if (!BuildImage(device, path, thumbnail)) device.DeferRelease(thumbnail);
         Store(device, path, std::move(thumbnail));
         return;
     }
     ClearScratch(device);
     bool loaded = false;
-    if (extension == ".fbx" || extension == ".tgvegetation") {
+    if (extension == ".fbx" || extension == ".tgvegetation" || extension == ".tgbuilding") {
         renderer::ModelAsset model;
         loaded = renderer::LoadModel(path, model);
         if (loaded) m_models.push_back(std::move(model));

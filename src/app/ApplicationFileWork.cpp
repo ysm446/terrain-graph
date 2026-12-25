@@ -357,7 +357,7 @@ void Application::HandleDroppedFiles(const std::vector<std::filesystem::path>& p
             m_pendingAssetOpen = path;
         } else if (extension == ".tgmat" || extension == ".tglayer" || extension == ".mmmat") {
             m_pendingMaterialImport = path;
-        } else if (extension == ".fbx" || extension == ".tgvegetation") {
+        } else if (extension == ".fbx" || extension == ".tgvegetation" || extension == ".tgbuilding") {
             m_pendingModels.push_back(path);
         } else if (extension == ".hdr") {
             // 選択中の天球へ入れる。天球は必ず 1 つあるので、行き先は常に決まる。

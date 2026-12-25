@@ -6,6 +6,7 @@
 #include "compositor/MaterialLayer.h"
 #include "renderer/MeshData.h"
 
+namespace tg::building { struct Graph; }
 namespace tg::vegetation { struct Graph; }
 namespace tg::renderer {
 struct ModelPart {
@@ -44,14 +45,17 @@ struct ModelAsset {
     std::filesystem::path assetPath;
     std::string assetUid;
     std::string name;
-    // 形の元のファイル。FBX か植生グラフ（.tgvegetation）。
+    // 形の元のファイル。FBX か植生グラフ（.tgvegetation）か建物グラフ（.tgbuilding）。
     std::filesystem::path path;
     // 植生グラフのときの株の番号（1 から）。同じグラフから形違いの株を作る。
     int sourceVariant = 1;
-    // geometry を作ったときの植生グラフの更新時刻。変わっていたら作り直す。
+    // geometry を作ったときのグラフ（植生・建物）の更新時刻。変わっていたら作り直す。
     std::filesystem::file_time_type sourceTime{};
     std::shared_ptr<const ModelGeometry> geometry;
     std::vector<compositor::MaterialAssetId> materials;
+    // materials の並びのスロット名。建物グラフだけが使う（スロットはグラフのマテリアル名で、編集で増減し、並びも変わる）。
+    // 形に無くなったスロットの割り当ても、名前と一緒に後ろへ残す。
+    std::vector<std::string> materialSlots;
     // LOD の切り替えの画面サイズ。画面の高さに対する、モデルの最大寸法（等倍のとき）の割合。
     // [i] が LOD i+1 に替わる大きさで、これより小さく映ると替わる。
     // 足りない段は LodScreenSize の既定値を使う。空なら全段が既定値。
@@ -59,12 +63,19 @@ struct ModelAsset {
     ModelImpostor impostor;
     std::string error;
 };
-// 形の元が植生グラフか。
+// 形の元が植生グラフか、建物グラフか。IsGraphSource はそのどちらか（ファイルが変わったら作り直すもの）。
 bool IsVegetationSource(const std::filesystem::path& path);
+bool IsBuildingSource(const std::filesystem::path& path);
+bool IsGraphSource(const std::filesystem::path& path);
 // 植生グラフから variant（1 から）の株の形を作る。スロットは中身が無くても必ず幹・葉・芯の 3 つ（繋ぎ替えても、
 // マテリアルの割り当てがずれない）。失敗したら null を返し、error に理由を入れる。別スレッドから呼んでよい。
 std::shared_ptr<const ModelGeometry> BuildVegetation(const vegetation::Graph& graph, int variant, std::string& error);
-// 形の元を読む。植生グラフは asset.sourceVariant の株を作る。失敗したら geometry は変えず、error に理由を入れる。
+// 建物グラフから形を作る。スロットはグラフのマテリアル名。LOD1 は浅い出入りを平らにし、細い立体を省いた形
+// （三角形がほとんど減らなければ作らない）。失敗の扱いは BuildVegetation と同じ。
+std::shared_ptr<const ModelGeometry> BuildBuilding(const building::Graph& graph, std::string& error);
+// 建物グラフのモデルのマテリアルを、materialSlots の名前で形のスロットの並びに合わせる。ほかの形の元では何もしない。
+void MatchMaterialSlots(ModelAsset& asset);
+// 形の元を読む。植生グラフは asset.sourceVariant の株を作る。建物グラフは前の形のスロットと名前でマテリアルを合わせる。失敗したら geometry は変えず、error に理由を入れる。
 bool LoadModel(const std::filesystem::path& path, ModelAsset& asset);
 // 既定の画面サイズと、旧形式（切り替え距離）からの換算に使う縦の画角。カメラの既定と同じ 45°。
 inline constexpr float kLodReferenceFovY = 0.7853981634f;
