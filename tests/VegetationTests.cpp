@@ -316,6 +316,30 @@ void TestClump() {
     Check(bent.first == single.first && bent.second > single.second + 1.0f, "根曲がりの幹は、根元が横へ伸びる");
 }
 
+void TestSpiral() {
+    Graph graph = vegetation::MakeDefaultGraph();
+    const auto trunk = std::find_if(graph.nodes.begin(), graph.nodes.end(), [](const auto& n) { return std::string_view(n.def->type) == "stem.trunk"; })->id;
+    for (auto& node : graph.nodes)
+        if (std::string_view(node.def->type) == "stem.trunk") node.Set("lean", 0, 0);
+    for (const auto& link : graph.links) {
+        auto* node = graph.FindNode(link.toNode);
+        if (link.fromNode == trunk && std::string_view(node->def->type) == "stem.branch") node->Set("arrangement", 2);
+    }
+    std::vector<LodMesh> lods;
+    std::string error;
+    Check(vegetation::Evaluate(graph, 1, lods, error) && !lods.empty(), "らせんの枝を評価できる");
+    if (lods.empty()) return;
+    // 枝が全部の向きへ出ていること（左右 2 方向に偏らない）を、8 方向の広がりで見る。
+    float reach[8] = {};
+    for (const auto& v : lods[0].slots[0].vertices) {
+        const float angle = std::atan2(v.position.z, v.position.x) / 6.2831853f + 0.5f;
+        float& best = reach[static_cast<int>(angle * 8.0f) % 8];
+        best = std::max(best, std::hypot(v.position.x, v.position.z));
+    }
+    const auto [low, high] = std::minmax_element(std::begin(reach), std::end(reach));
+    Check(*low > *high * 0.6f, "らせんの枝は、全部の向きへ広がる");
+}
+
 void TestBundled() {
     int count = 0;
     std::error_code ec;
@@ -347,7 +371,7 @@ void TestBundled() {
             }
         }
     }
-    Check(count >= 9, "同梱の樹種が見つかる");
+    Check(count >= 10, "同梱の樹種が見つかる");
 }
 
 void TestLoadModel() {
@@ -385,6 +409,7 @@ int main(int argc, char** argv) {
     TestBroken();
     TestFork();
     TestClump();
+    TestSpiral();
     TestBundled();
     TestLoadModel();
     if (g_failures == 0) std::cout << "vegetation tests passed\n";
