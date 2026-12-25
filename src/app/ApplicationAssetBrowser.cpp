@@ -544,6 +544,7 @@ void Application::RelinkAssetPaths(const fs::path& from, const fs::path& to) {
     remap(m_componentPreviewPath);
     remap(m_materialGraphEditor.path);
     remap(m_vegetationGraphEditor.path);
+    remap(m_buildingGraphEditor.path);
     remap(m_referenceCenter);
     // 境界マテリアルの控え（m_boundaries）も絶対パスを持つ。uid で引けるものはパスを付け替え、
     // パス文字列を鍵にしているものは動くと鍵が合わなくなるので捨てる（次に使うときに引き直す）。
@@ -922,6 +923,10 @@ void Application::ProcessAssetWork() {
         }
         if (ext == ".tgvegetation") {
             OpenVegetationGraphEditor(path);
+            return;
+        }
+        if (ext == ".tgbuilding") {
+            OpenBuildingGraphEditor(path);
             return;
         }
         if (ext == ".tgmat" || ext == ".tglayer" || ext == ".tgsky" || ext == ".tgmodel") {
@@ -1422,6 +1427,16 @@ void Application::DrawAssetBrowser() {
             }
             if (ImGui::MenuItem(ui::Tr("マテリアルグラフを作成", "New Material Graph"))) NewMaterialGraph(m_assetDirectory);
             if (ImGui::MenuItem(ui::Tr("植生グラフを作成", "New Vegetation Graph"))) NewVegetationGraph(m_assetDirectory);
+            if (ImGui::BeginMenu(ui::Tr("建物グラフを作成", "New Building Graph"))) {
+                const std::pair<const char*, building::Graph (*)()> starts[] = {
+                    {ui::Tr("基本の建物", "Basic Building"), building::MakeDefaultGraph},
+                    {ui::Tr("マンション", "Apartment Block"), building::MakeApartmentGraph},
+                    {ui::Tr("タワーマンション", "Apartment Tower"), building::MakeTowerApartmentGraph},
+                    {ui::Tr("工場", "Factory"), building::MakeFactoryGraph}};
+                for (const auto& [label, make] : starts)
+                    if (ImGui::MenuItem(label)) NewBuildingGraph(m_assetDirectory, make);
+                ImGui::EndMenu();
+            }
             if (ImGui::MenuItem(ui::Tr("レイヤーマテリアルを作成", "New Layered Material"))) {
                 const auto id = m_materialLibrary.Add(ui::Tr("新規レイヤーマテリアル", "New Layered Material"));
                 auto* asset = m_materialLibrary.FindMutable(id);

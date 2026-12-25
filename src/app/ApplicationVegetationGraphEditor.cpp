@@ -254,7 +254,8 @@ bool Application::SaveVegetationGraphEditor() {
 bool Application::SaveGraphEditors() {
     const bool material = SaveMaterialGraphEditor();
     const bool vegetation = SaveVegetationGraphEditor();
-    return material && vegetation;
+    const bool building = SaveBuildingGraphEditor();
+    return material && vegetation && building;
 }
 
 // 別のシーンやルートへ移った。確認は済んでいるので、保存していない変更は捨てる。
@@ -316,7 +317,7 @@ bool Application::VegetationEditorOwns(const std::filesystem::path& path) const 
     return !m.path.empty() && m.revision != m.loadedRevision && path == m.path;
 }
 
-void Application::LoadModelsOfVegetationGraph(const std::filesystem::path& path) {
+void Application::LoadModelsOfGraph(const std::filesystem::path& path) {
     std::vector<std::filesystem::path> found;
     std::error_code ec;
     for (std::filesystem::directory_iterator it(path.parent_path(), ec), end; !ec && it != end; it.increment(ec)) {
@@ -355,7 +356,7 @@ void Application::UpdateVegetationGraphEditor() {
             }
         }
     }
-    if (std::exchange(m.loadModels, false)) LoadModelsOfVegetationGraph(m.path);
+    if (std::exchange(m.loadModels, false)) LoadModelsOfGraph(m.path);
     if (std::exchange(m.createModels, false)) CreateVegetationModels(m.path, m.graph);
 
     // シーンのモデルへの反映は、つまみを離してから（全部の変種を作り直すため）。プレビューはドラッグ中も追う。

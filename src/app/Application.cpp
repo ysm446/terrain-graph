@@ -235,6 +235,7 @@ void Application::Shutdown() {
     DestroyGraphEditor();
     DestroyMaterialGraphEditor();
     DestroyVegetationGraphEditor();
+    DestroyBuildingGraphEditor();
     DestroyReferenceViewer();
     for (auto& slot : m_cloudMasks) if (slot.evaluator.Resolution() != 0) slot.evaluator.Destroy(m_device);
     if (m_editorPreview) { m_editorPreview->evaluator.Destroy(m_device); m_editorPreview.reset(); }
@@ -797,6 +798,7 @@ int Application::Run() {
 
         RenderMaterialGraphPreview(commandList);
         RenderVegetationGraphPreview(commandList);
+        RenderBuildingGraphPreview(commandList);
 
         // 天球プレビューの球。**適用中の環境キューブをそのまま引く。**
         if (m_skyPreviewVisible) {
@@ -1133,6 +1135,8 @@ void Application::DrawUi() {
                 m_materialGraphEditor.show = m_materialGraphEditor.focus = true;
             if (ImGui::MenuItem(ui::Tr("植生グラフエディタ", "Vegetation Graph Editor")))
                 m_vegetationGraphEditor.show = m_vegetationGraphEditor.focus = true;
+            if (ImGui::MenuItem(ui::Tr("建物グラフエディタ", "Building Graph Editor")))
+                m_buildingGraphEditor.show = m_buildingGraphEditor.focus = true;
             ImGui::MenuItem(ui::Tr("モデルプレビュー", "Model Preview"), nullptr, &m_showModelPreview);
             ImGui::MenuItem(ui::Tr("テクスチャプレビュー", "Texture Preview"), nullptr, &m_showTexturePreview);
             ImGui::MenuItem(ui::Tr("境界マテリアル", "Boundary Material"), nullptr, &m_showBoundaryPreview);
@@ -1213,6 +1217,7 @@ void Application::DrawUi() {
     DrawMaterialSphereWindow();
     DrawMaterialGraphEditor();
     DrawVegetationGraphEditor();
+    DrawBuildingGraphEditor();
     DrawModelPreviewWindow();
     DrawTexturePreviewWindow();
     DrawBoundaryPreviewWindow();

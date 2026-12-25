@@ -421,6 +421,7 @@ void Application::ProcessModelWork() {
     m_pendingModels.clear();
     ProcessModelSource();
     UpdateVegetationGraphEditor();
+    UpdateBuildingGraphEditor();
     SyncVegetationModels();
     if (m_options.previewModel >= 0 && m_options.previewModel < static_cast<int>(m_models.size())) {
         m_selectedModel = m_models[m_options.previewModel].id;
@@ -518,7 +519,7 @@ void Application::SyncVegetationModels() {
     if (poll) m_nextVegetationPoll = now + std::chrono::milliseconds(500);
     for (auto& asset : m_models) {
         // 編集中のグラフの形は、エディタが反映する（ファイルにはまだ無い変更があるため）。
-        if (!renderer::IsGraphSource(asset.path) || VegetationEditorOwns(asset.path)) continue;
+        if (!renderer::IsGraphSource(asset.path) || VegetationEditorOwns(asset.path) || BuildingEditorOwns(asset.path)) continue;
         const bool requested = asset.sourceTime == std::filesystem::file_time_type{};
         if (!requested && !poll) continue;
         std::error_code error;
@@ -758,9 +759,12 @@ void Application::DrawModelPreviewWindow() {
         DrawAssetPathRow(vegetationSource                          ? ui::Tr("植生グラフ", "Vegetation Graph")
                          : renderer::IsBuildingSource(asset.path) ? ui::Tr("建物グラフ", "Building Graph")
                                                                   : ui::Tr("ファイル", "File"), asset.path, m_pendingAssetReveal);
-        if (vegetationSource) {
+        if (renderer::IsGraphSource(asset.path)) {
             ui::PropertyLabelEmpty("##editGraph");
-            if (ui::Button(ui::Tr("編集", "Edit"))) OpenVegetationGraphEditor(asset.path);
+            if (ui::Button(ui::Tr("編集", "Edit"))) {
+                if (vegetationSource) OpenVegetationGraphEditor(asset.path);
+                else OpenBuildingGraphEditor(asset.path);
+            }
             ui::PropertyEnd();
         }
         if (vegetationSource &&

@@ -1285,6 +1285,62 @@ Graph GroupedGraph() {
 
 }  // namespace
 
+TG_TEST("建物: 選んだノードのコピーと貼り付け") {
+    Graph graph = BoxGraph(10.0f, 8.0f, 6.0f);
+    const uint64_t lot = graph.nodes[0].id, extrude = graph.nodes[1].id;
+    graph.FindNode(extrude)->name = "本体";
+    graph.AddGroup("枠", {lot, extrude});
+    // 選んだノードと、その間のリンクだけを写す。出力へのリンクと枠は持っていかない。
+    const std::string text = NodesToJson(graph, {lot, extrude});
+    const std::vector<uint64_t> pasted = PasteNodes(graph, text, 30.0f, 20.0f);
+    TG_CHECK(pasted.size() == 2);
+    TG_CHECK(graph.nodes.size() == 5 && graph.links.size() == 3 && graph.groups.size() == 1);
+    const Node* copy = graph.FindNode(pasted[1]);
+    TG_CHECK(copy != nullptr && copy->name == "本体" && copy->group == 0);
+    TG_CHECK(copy->pos[0] == graph.FindNode(extrude)->pos[0] + 30.0f && copy->pos[1] == graph.FindNode(extrude)->pos[1] + 20.0f);
+    TG_CHECK(copy->params == graph.FindNode(extrude)->params);
+    std::set<uint64_t> ids;
+    for (const Node& node : graph.nodes) ids.insert(node.id);
+    for (const Link& link : graph.links) ids.insert(link.id);
+    for (const NodeGroup& group : graph.groups) ids.insert(group.id);
+    TG_CHECK(ids.size() == 9);
+    // コピーしたものでない文字列では、何も変えない。
+    const Graph before = graph;
+    TG_CHECK(PasteNodes(graph, "メモ", 0, 0).empty());
+    TG_CHECK(PasteNodes(graph, ToJson(graph), 0, 0).empty());
+    TG_CHECK(graph == before);
+}
+
+TG_TEST("建物: ノード・ピン・パラメータに日本語と英語の名前がある") {
+    // 英語の側に日本語が残っていないかも見る。
+    const auto named = [](const ui::LocalizedText& text) {
+        if (text.japanese == nullptr || text.english == nullptr || !text.japanese[0] || !text.english[0]) return false;
+        for (const char* c = text.english; *c; ++c)
+            if (static_cast<unsigned char>(*c) >= 0xE3) return false;
+        return true;
+    };
+    // 説明は無くてもよいが、片方の言語だけにはしない。
+    const auto paired = [&](const ui::LocalizedText& text) {
+        const bool japanese = text.japanese != nullptr && text.japanese[0], english = text.english != nullptr && text.english[0];
+        return (!japanese && !english) || named(text);
+    };
+    for (int i = 0; i < static_cast<int>(NodeCategory::Count); ++i) TG_CHECK(named(CategoryLabel(static_cast<NodeCategory>(i))));
+    for (const NodeDef& def : AllNodeDefs()) {
+        bool ok = named(def.label) && paired(def.tooltip);
+        for (const auto* pins : {&def.inputs, &def.outputs})
+            for (const PinDef& pin : *pins) ok = ok && named(pin.label);
+        for (const ParamDef& param : def.params) {
+            const bool good = named(param.label) && paired(param.tooltip) &&
+                              std::all_of(param.enumLabels.begin(), param.enumLabels.end(), named) &&
+                              (param.type != ParamType::Enum || !param.enumLabels.empty());
+            if (!good) std::cerr << def.type << "." << param.name << "\n";
+            ok = ok && good;
+        }
+        if (!ok) std::cerr << def.type << "\n";
+        TG_CHECK(ok);
+    }
+}
+
 TG_TEST("建物: 枠と名前は JSON に残り、評価の指紋を変えない") {
     Graph graph = MakeDefaultGraph();
     const uint64_t hash = Hash(graph);

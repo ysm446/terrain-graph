@@ -11,11 +11,13 @@
 #include <fstream>
 #include <limits>
 #include <sstream>
+#include <unordered_map>
 
 namespace tg::building {
 namespace {
 using Json = nlohmann::ordered_json;
 constexpr const char* kFormat = "terrain-graph.building-graph";
+constexpr const char* kNodesFormat = "terrain-graph.building-nodes";  // コピーしたノード
 constexpr const char* kCityGraphFormat = "city-graph-building";  // 移植元。ノードとパラメータは同じ
 
 std::string StringOr(const Json& json, const char* key) {
@@ -64,7 +66,7 @@ bool ReadParam(const ParamDef& def, const Json& json, ParamValue& value) {
             value.text = json.get<std::string>();
             return true;
         case ParamType::Enum:
-            return ReadInt(json, value.i) && value.i >= 0 && value.i < static_cast<int>(def.enumItems.size());
+            return ReadInt(json, value.i) && value.i >= 0 && value.i < static_cast<int>(def.enumLabels.size());
         default: return ReadInt(json, value.i);
     }
 }
@@ -125,10 +127,9 @@ bool ReadLink(const Json& item, Graph& graph, uint64_t& maxId) {
     graph.links.push_back(link);
     return true;
 }
-}  // namespace
 
-std::string ToJson(const Graph& graph) {
-    Json document{{"format", kFormat}, {"version", 1}, {"name", graph.name}, {"seed", graph.seed}, {"nextId", graph.nextId}};
+Json Write(const Graph& graph, const char* format) {
+    Json document{{"format", format}, {"version", 1}, {"name", graph.name}, {"seed", graph.seed}, {"nextId", graph.nextId}};
     Json nodes = Json::array(), links = Json::array();
     for (const Node& node : graph.nodes) {
         Json item{{"id", node.id}, {"type", node.def->type}};
@@ -158,13 +159,15 @@ std::string ToJson(const Graph& graph) {
             groups.push_back(Json{{"id", group.id}, {"name", group.name}, {"collapsed", group.collapsed}});
         document["groups"] = std::move(groups);
     }
-    return document.dump(2) + "\n";
+    return document;
 }
 
-bool FromJson(const std::string& text, Graph& graph, std::string& error) {
+// clipboard: コピーしたノードを読む。そうでなければグラフのファイル。
+bool Read(const std::string& text, bool clipboard, Graph& graph, std::string& error) {
     const Json document = Json::parse(text, nullptr, false);
     const std::string format = document.is_object() ? StringOr(document, "format") : std::string{};
-    if ((format != kFormat && format != kCityGraphFormat) || IntOr(document, "version", 1) != 1) {
+    const bool known = clipboard ? format == kNodesFormat : format == kFormat || format == kCityGraphFormat;
+    if (!known || IntOr(document, "version", 1) != 1) {
         error = ui::Tr("建物グラフのファイルではありません", "Not a building graph file");
         return false;
     }
@@ -211,6 +214,42 @@ bool FromJson(const std::string& text, Graph& graph, std::string& error) {
     error.clear();
     return true;
 }
+}  // namespace
+
+std::string NodesToJson(const Graph& graph, const std::vector<uint64_t>& nodes) {
+    Graph selected;
+    const auto included = [&](uint64_t id) { return std::find(nodes.begin(), nodes.end(), id) != nodes.end(); };
+    for (const Node& node : graph.nodes) {
+        if (!included(node.id)) continue;
+        selected.nodes.push_back(node);
+        selected.nodes.back().group = 0;
+    }
+    for (const Link& link : graph.links)
+        if (included(link.fromNode) && included(link.toNode)) selected.links.push_back(link);
+    return Write(selected, kNodesFormat).dump();
+}
+
+std::vector<uint64_t> PasteNodes(Graph& graph, const std::string& text, float dx, float dy) {
+    std::vector<uint64_t> added;
+    Graph source;
+    std::string error;
+    if (!Read(text, true, source, error)) return added;
+    std::unordered_map<uint64_t, uint64_t> remap;
+    for (Node& node : source.nodes) {
+        const uint64_t id = graph.nextId++;
+        remap[node.id] = id;
+        node.id = id;
+        node.pos[0] += dx;
+        node.pos[1] += dy;
+        added.push_back(id);
+        graph.nodes.push_back(std::move(node));
+    }
+    for (const Link& link : source.links) graph.AddLink(remap[link.fromNode], link.fromPin, remap[link.toNode], link.toPin);
+    return added;
+}
+
+std::string ToJson(const Graph& graph) { return Write(graph, kFormat).dump(2) + "\n"; }
+bool FromJson(const std::string& text, Graph& graph, std::string& error) { return Read(text, false, graph, error); }
 
 bool LoadGraph(const std::filesystem::path& path, Graph& graph, std::string& error) {
     std::ifstream stream(path, std::ios::binary);

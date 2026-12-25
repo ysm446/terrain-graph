@@ -19,6 +19,7 @@ void Application::RememberAssetStates(bool saved) {
 bool Application::IsAssetDirty(const std::filesystem::path& path) const {
     if (m_materialGraphEditor.dirty && path == m_materialGraphEditor.path) return true;
     if (m_vegetationGraphEditor.dirty && path == m_vegetationGraphEditor.path) return true;
+    if (m_buildingGraphEditor.dirty && path == m_buildingGraphEditor.path) return true;
     if (const auto found = m_assetStates.find(path); found != m_assetStates.end()) {
         const auto saved = m_savedAssetStates.find(path);
         if (saved != m_savedAssetStates.end() && saved->second != found->second) return true;
@@ -47,6 +48,10 @@ void Application::RevertAsset(const std::filesystem::path& path) {
     }
     if (path == m_vegetationGraphEditor.path) {
         if (LoadVegetationGraphEditor(path)) m_toasts.Push(ui::Tr("変更前に戻しました", "Reverted changes"), name);
+        return;
+    }
+    if (path == m_buildingGraphEditor.path) {
+        if (LoadBuildingGraphEditor(path)) m_toasts.Push(ui::Tr("変更前に戻しました", "Reverted changes"), name);
         return;
     }
     // シーン本体は読み込みの経路をそのまま通す。捨てる確認はここで済ませてある。
@@ -115,6 +120,8 @@ void Application::ProcessSelectedAssetSave() {
             saved = SaveMaterialGraphEditor();
         } else if (path == m_vegetationGraphEditor.path) {
             saved = SaveVegetationGraphEditor();
+        } else if (path == m_buildingGraphEditor.path) {
+            saved = SaveBuildingGraphEditor();
         } else if (m_assetStates.contains(path)) {
             saved = io::SaveSharedAssets(m_workspace, refs, &path);
             if (saved) savedShared.push_back(path);

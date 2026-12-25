@@ -55,16 +55,41 @@ void DrawCanvasDots(const ImVec2& screenMin, const ImVec2& screenMax) {
 
 constexpr float kMark = 10.0f;
 constexpr float kMarkGap = 6.0f;
-constexpr float kFooterScale = 0.8f;  // 補助の情報なので、文字は一回り小さくする
+constexpr float kSubtitleScale = 0.85f;  // 補助の情報なので、文字は一回り小さくする
+constexpr float kFooterScale = 0.8f;
 
 float PinRowHeight() {
     return std::max(20.0f, ImGui::GetTextLineHeight() + 4.0f);
+}
+
+ImVec2 SmallTextSize(const std::string& text, float scale) {
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+    const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+    ImGui::PopFont();
+    return size;
+}
+
+// いまのフォントで width に収まる長さに切り、切ったら末尾に … を付ける。UTF-8 の文字の途中では切らない。
+std::string FitText(const std::string& text, float width) {
+    if (ImGui::CalcTextSize(text.c_str()).x <= width + 0.5f) return text;
+    const char* const ellipsis = "…";
+    const float available = width - ImGui::CalcTextSize(ellipsis).x;
+    std::string result = text;
+    while (!result.empty() && ImGui::CalcTextSize(result.c_str()).x > available) {
+        while (!result.empty() && (static_cast<unsigned char>(result.back()) & 0xC0) == 0x80) result.pop_back();
+        if (!result.empty()) result.pop_back();
+    }
+    return result + ellipsis;
 }
 
 // 中身の幅。最小幅・見出し・ピンの行（入力と出力のラベルが重ならない幅）のうち一番広いもの。
 // 前のフレームの大きさは使わない（出力のラベルを右に揃えるので、使うと幅が縮まなくなる）。
 float ContentWidth(const NodeView& node) {
     float width = std::max(ui::TextScaled(150.0f), kMark + kMarkGap + ImGui::CalcTextSize(node.title.c_str()).x);
+    // 補助の 1 行は、少しだけノードを広げてよい。それより長ければ末尾を省く（FitText）。
+    if (!node.subtitle.empty()) {
+        width = std::max(width, std::min(SmallTextSize(node.subtitle, kSubtitleScale).x, ui::TextScaled(190.0f)));
+    }
     const size_t rows = std::max(node.inputs.size(), node.outputs.size());
     for (size_t row = 0; row < rows; ++row) {
         float rowWidth = 0.0f;
@@ -106,17 +131,58 @@ void EndCanvas() {
     ed::PopStyleColor(4);
 }
 
+ImVec2 MeasureNode(const NodeView& node) {
+    // DrawNode の行の並びと同じ順に足す。行の間には ItemSpacing が入る。
+    const float spacing = ImGui::GetStyle().ItemSpacing.y;
+    float height = ImGui::GetTextLineHeight() + spacing;  // 見出し
+    if (!node.subtitle.empty()) height += SmallTextSize(node.subtitle, kSubtitleScale).y + spacing;
+    height += 4.0f;
+    const size_t rows = std::max(node.inputs.size(), node.outputs.size());
+    if (rows > 0) height += spacing + PinRowHeight() * static_cast<float>(rows);
+    if (node.showThumbnail) height += spacing * 2.0f + 6.0f + ui::Scaled(ui::kNodeThumbnail);
+    if (!node.footer.empty()) height += spacing * 2.0f + 4.0f + SmallTextSize(node.footer, kFooterScale).y;
+    return ImVec2(ContentWidth(node) + kNodePadding * 2.0f, height + kNodePadding * 2.0f);
+}
+
+void DrawGroupFrame(uint64_t editorId, const std::string& title, const ImVec2& min, const ImVec2& max) {
+    const float headerHeight = ImGui::GetTextLineHeight() + ImGui::GetStyle().ItemSpacing.y;
+    const ImVec2 size(std::floor(max.x - min.x - kNodePadding * 2.0f), std::floor(max.y - min.y - kNodePadding * 2.0f - headerHeight));
+    const ed::NodeId id(editorId);
+    ed::SetNodePosition(id, min);
+    ed::SetGroupSize(id, size);
+    ed::PushStyleVar(ed::StyleVar_NodePadding, ImVec4(kNodePadding, kNodePadding, kNodePadding, kNodePadding));
+    ed::PushStyleVar(ed::StyleVar_NodeRounding, 6.0f);
+    ed::PushStyleVar(ed::StyleVar_NodeBorderWidth, 1.0f);
+    ed::PushStyleVar(ed::StyleVar_SelectedNodeBorderWidth, 1.8f);
+    // 中の範囲を示す線は出さない（外の縁だけにする）。
+    ed::PushStyleVar(ed::StyleVar_GroupBorderWidth, 0.0f);
+    ed::PushStyleColor(ed::StyleColor_NodeBg, kGroupBg);
+    ed::PushStyleColor(ed::StyleColor_NodeBorder, kGroupBorder);
+    ed::PushStyleColor(ed::StyleColor_GroupBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+    ed::BeginNode(id);
+    ImGui::PushID(static_cast<int>(editorId));
+    ImGui::TextColored(kNodeTitle, "%s", title.c_str());
+    ed::Group(size);
+    ImGui::PopID();
+    ed::EndNode();
+    ed::PopStyleColor(3);
+    ed::PopStyleVar(5);
+}
+
 void DrawNode(const NodeView& node) {
     const float width = ContentWidth(node);
     const size_t rows = std::max(node.inputs.size(), node.outputs.size());
     const float thumbnail = ui::Scaled(ui::kNodeThumbnail);
+    const ImVec4 background = node.group ? kGroupNodeBg : kNodeBg;
 
     ed::PushStyleVar(ed::StyleVar_NodePadding, ImVec4(kNodePadding, kNodePadding, kNodePadding, kNodePadding));
     ed::PushStyleVar(ed::StyleVar_NodeRounding, 6.0f);
     ed::PushStyleVar(ed::StyleVar_NodeBorderWidth, node.error ? 2.0f : 1.0f);
     ed::PushStyleVar(ed::StyleVar_SelectedNodeBorderWidth, 1.8f);
-    ed::PushStyleColor(ed::StyleColor_NodeBg, kNodeBg);
-    ed::PushStyleColor(ed::StyleColor_NodeBorder, node.error ? ImGui::ColorConvertU32ToFloat4(ui::ErrorColor()) : kNodeBorder);
+    ed::PushStyleColor(ed::StyleColor_NodeBg, background);
+    ed::PushStyleColor(ed::StyleColor_NodeBorder, node.error   ? ImGui::ColorConvertU32ToFloat4(ui::ErrorColor())
+                                                  : node.group ? kGroupBorder
+                                                               : kNodeBorder);
 
     ed::BeginNode(ed::NodeId(node.id));
     ImGui::PushID(static_cast<int>(node.id));
@@ -139,15 +205,23 @@ void DrawNode(const NodeView& node) {
         ImGui::SameLine(0.0f, kMarkGap);
         ImGui::TextColored(kNodeTitle, "%s", node.title.c_str());
     }
+    if (!node.subtitle.empty()) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * kSubtitleScale);
+        ImGui::TextColored(kPinLabel, "%s", FitText(node.subtitle, width).c_str());
+        ImGui::PopFont();
+    }
     ImGui::Dummy(ImVec2(width, 4.0f));
 
     // ピン。入力は左、出力は右に、同じ行へ並べる。繋がっていれば丸を塗り、いなければ中抜きにする。
     const float rowHeight = PinRowHeight();
+    const auto pinId = [&](const PinView& pin, bool output, int index) {
+        return ed::PinId(pin.pinId != 0 ? pin.pinId : MakePinId(node.id, output, index));
+    };
     const auto drawCircle = [&](const ImVec2& center, const ImVec4& color, bool filled) {
         if (filled) {
             drawList->AddCircleFilled(center, kPinRadius, ImGui::ColorConvertFloat4ToU32(color), 16);
         } else {
-            drawList->AddCircleFilled(center, kPinRadius, ImGui::ColorConvertFloat4ToU32(kNodeBg), 16);
+            drawList->AddCircleFilled(center, kPinRadius, ImGui::ColorConvertFloat4ToU32(background), 16);
             drawList->AddCircle(center, kPinRadius, ImGui::ColorConvertFloat4ToU32(color), 16, 1.6f);
         }
     };
@@ -157,7 +231,7 @@ void DrawNode(const NodeView& node) {
         const float rowScreenY = ImGui::GetCursorScreenPos().y;
         const float textY = rowY + (rowHeight - ImGui::GetTextLineHeight()) * 0.5f;
         if (row < node.inputs.size()) {
-            ed::BeginPin(ed::PinId(MakePinId(node.id, false, index)), ed::PinKind::Input);
+            ed::BeginPin(pinId(node.inputs[row], false, index), ed::PinKind::Input);
             const ImVec2 center(contentLeftX, rowScreenY + rowHeight * 0.5f);
             // リンクの端は縁の上の 1 点。縁と丸の間には何も描かない。
             const ImVec2 pivot(nodeLeftX, center.y);
@@ -172,7 +246,7 @@ void DrawNode(const NodeView& node) {
         if (row < node.outputs.size()) {
             const char* label = node.outputs[row].label.c_str();
             ImGui::SetCursorPos(ImVec2(rowStartX + width - kPinLabelOffset - ImGui::CalcTextSize(label).x, textY));
-            ed::BeginPin(ed::PinId(MakePinId(node.id, true, index)), ed::PinKind::Output);
+            ed::BeginPin(pinId(node.outputs[row], true, index), ed::PinKind::Output);
             ImGui::TextColored(kPinLabel, "%s", label);
             const float labelMinX = ImGui::GetItemRectMin().x;
             const ImVec2 center(contentRightX, rowScreenY + rowHeight * 0.5f);
@@ -217,6 +291,25 @@ void DrawNode(const NodeView& node) {
     ed::EndNode();
     ed::PopStyleColor(2);
     ed::PopStyleVar(4);
+}
+
+void DrawGroupLabels(const std::vector<std::pair<std::string, ImVec2>>& anchors, const ImVec2& screenMin, const ImVec2& screenMax) {
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    drawList->PushClipRect(screenMin, screenMax, true);
+    const ImVec2 padding(ui::Scaled(6.0f), ui::Scaled(2.0f));
+    std::vector<ImVec4> taken;
+    for (const auto& [name, anchor] : anchors) {
+        const ImVec2 text = ImGui::CalcTextSize(name.c_str());
+        const ImVec4 rect(anchor.x, anchor.y - text.y - padding.y * 2.0f, anchor.x + text.x + padding.x * 2.0f, anchor.y);
+        const bool hidden = std::any_of(taken.begin(), taken.end(), [&](const ImVec4& other) {
+            return rect.x < other.z && other.x < rect.z && rect.y < other.w && other.y < rect.w;
+        });
+        if (hidden) continue;
+        taken.push_back(rect);
+        drawList->AddRectFilled(ImVec2(rect.x, rect.y), ImVec2(rect.z, rect.w), ImGui::ColorConvertFloat4ToU32(kGroupNodeBg), 3.0f);
+        drawList->AddText(ImVec2(rect.x + padding.x, rect.y + padding.y), ImGui::ColorConvertFloat4ToU32(kNodeTitle), name.c_str());
+    }
+    drawList->PopClipRect();
 }
 
 }  // namespace tg::graphui

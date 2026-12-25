@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/Localization.h"
+
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -25,30 +27,34 @@ struct ParamValue {
 
 struct ParamDef {
     const char* name = "";   // JSON に保存される識別子なので変えない
-    const char* label = "";
+    ui::LocalizedText label{"", ""};
     ParamType type = ParamType::Float;
     ParamValue defaultValue;
     float minValue = 0.0f;
     float maxValue = 1.0f;
-    std::vector<const char*> enumItems;
-    const char* tooltip = "";
+    std::vector<ui::LocalizedText> enumLabels;
+    ui::LocalizedText tooltip{"", ""};
 };
 
 struct PinDef {
     const char* name = "";  // JSON に保存される識別子なので変えない
-    const char* label = "";
+    ui::LocalizedText label{"", ""};
 };
+
+// ノードを足すメニューの見出し。並びはこの順。
+enum class NodeCategory { Lot, Curve, Surface, Shape, Part, Roof, Finish, Uv, Output, Count };
+ui::LocalizedText CategoryLabel(NodeCategory category);
 
 struct NodeDef {
     const char* type = "";  // 例: "shape.split"。JSON に保存される識別子なので変えない
-    const char* label = "";
-    const char* category = "";
+    ui::LocalizedText label{"", ""};
+    NodeCategory category = NodeCategory::Shape;
     std::vector<PinDef> inputs;
     std::vector<PinDef> outputs;
     std::vector<ParamDef> params;
     // 乱数を使うか。使うノードだけ UI にシード欄を出す。
     bool usesSeed = false;
-    const char* tooltip = "";
+    ui::LocalizedText tooltip{"", ""};
 
     int FindInput(std::string_view name) const;
     int FindOutput(std::string_view name) const;

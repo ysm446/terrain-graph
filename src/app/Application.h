@@ -15,6 +15,7 @@
 #include "graph/NodeGraph.h"
 #include "app/MaterialGraphEditor.h"
 #include "app/VegetationGraphEditor.h"
+#include "app/BuildingGraphEditor.h"
 #include "app/UndoHistory.h"
 #include "app/WalkGamepad.h"
 #include "app/RemoteServer.h"
@@ -563,15 +564,42 @@ private:
     void UpdateVegetationGraphEditor();
     // このグラフから作ったモデルの形を、エディタが反映しているか。
     bool VegetationEditorOwns(const std::filesystem::path& path) const;
-    // 同じフォルダにある、このグラフのモデルを読み込む（マテリアルと、反映する相手が分かるように）。
-    void LoadModelsOfVegetationGraph(const std::filesystem::path& path);
+    // 同じフォルダにある、このグラフ（植生・建物）のモデルを読み込む（マテリアルと、反映する相手が分かるように）。
+    void LoadModelsOfGraph(const std::filesystem::path& path);
     void DrawVegetationGraphEditor();
     void DrawVegetationGraphConfirm();
     void DrawVegetationGraphPreview(const ImVec2& size);
     void DrawVegetationGraphParams();
     void RenderVegetationGraphPreview(ID3D12GraphicsCommandList* commandList);
     void DestroyVegetationGraphEditor();
-    // 開いているグラフエディタ（マテリアル・植生）の未保存の変更を書く。
+
+    // --- 建物グラフエディタ（ApplicationBuildingGraphEditor.cpp）---
+    // 作りは植生グラフエディタと同じ。変種は無い。
+    void OpenBuildingGraphEditor(const std::filesystem::path& path);
+    bool LoadBuildingGraphEditor(const std::filesystem::path& path);
+    void CloseBuildingGraphEditor();
+    bool SaveBuildingGraphEditor();
+    // make は、最初の中身を作る関数（building::MakeDefaultGraph など）。
+    void NewBuildingGraph(const std::filesystem::path& directory, building::Graph (*make)());
+    void ResetBuildingGraphEditorForScene();
+    void UpdateBuildingGraphDirty();
+    void CommitBuildingGraph(building::Graph&& changed, uint32_t editId);
+    void StepBuildingGraphHistory(int step);
+    void UpdateBuildingGraphEditor();
+    bool BuildingEditorOwns(const std::filesystem::path& path) const;
+    // 編集中のグラフから .tgmodel を 1 つ作る。
+    void CreateBuildingModel();
+    void DrawBuildingGraphEditor();
+    void DrawBuildingGraphConfirm();
+    void DrawBuildingGraphPreview(const ImVec2& size);
+    // 選んだノードの曲線や敷地の点を、プレビューの上で直す。点を掴んでいる間は true。
+    bool EditBuildingPreviewCurve(const ImVec2& imageMin, const ImVec2& size, bool hovered);
+    void DrawBuildingGraphParams();
+    void DrawBuildingNodeParams(const building::Node& node);
+    void RenderBuildingGraphPreview(ID3D12GraphicsCommandList* commandList);
+    void DestroyBuildingGraphEditor();
+
+    // 開いているグラフエディタ（マテリアル・植生・建物）の未保存の変更を書く。
     bool SaveGraphEditors();
     // マテリアルが参照しているテクスチャのどれかがリンク切れか。一覧の目印に使う。
     bool MaterialHasMissingTexture(const compositor::MaterialAsset& asset) const;
@@ -1157,6 +1185,7 @@ private:
     compositor::MaterialGraphs m_materialGraphs;
     MaterialGraphEditorState m_materialGraphEditor;
     VegetationGraphEditorState m_vegetationGraphEditor;
+    BuildingGraphEditorState m_buildingGraphEditor;
     // モデルの編集データと、履歴に含めないGPUプレビュー。
     std::vector<renderer::ModelAsset> m_models;
     uint64_t m_nextModelId = 1;
@@ -1492,7 +1521,9 @@ private:
     static constexpr unsigned kDirtyMaterialGraph = 32;
     // 植生グラフエディタで編集中のグラフ（.tgvegetation）。扱いは同じ。
     static constexpr unsigned kDirtyVegetationGraph = 64;
-    static constexpr unsigned kDirtyGraphEditors = kDirtyMaterialGraph | kDirtyVegetationGraph;
+    // 建物グラフエディタで編集中のグラフ（.tgbuilding）。
+    static constexpr unsigned kDirtyBuildingGraph = 128;
+    static constexpr unsigned kDirtyGraphEditors = kDirtyMaterialGraph | kDirtyVegetationGraph | kDirtyBuildingGraph;
     // 最後に保存 / 読み込みした内容の指紋。現在の内容と比べて未保存の印を出す。
     io::SceneFingerprint m_savedFingerprint;
     io::SceneFingerprint m_previewSavedFingerprint;

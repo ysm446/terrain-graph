@@ -111,6 +111,8 @@ set(tg_sources
     src/app/MaterialGraphEditor.h
     src/app/ApplicationVegetationGraphEditor.cpp
     src/app/VegetationGraphEditor.h
+    src/app/ApplicationBuildingGraphEditor.cpp
+    src/app/BuildingGraphEditor.h
     src/app/GraphHistory.h
     src/app/GraphCanvasEditor.h
     src/app/GraphCanvas.cpp

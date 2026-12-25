@@ -17,325 +17,319 @@ std::vector<NodeDef> BuildNodeDefs() {
     std::vector<NodeDef> defs;
 
     defs.push_back(NodeDef{
-        "lot.rect", "敷地（矩形）", "敷地",
+        "lot.rect", {"敷地（矩形）", "Lot (Rectangle)"}, NodeCategory::Lot,
         {},
-        {{"shapes", "敷地"}},
-        {FloatParam("width", "幅", 20.0f, 1.0f, 300.0f, "正面から見た幅（m）"),
-         FloatParam("depth", "奥行き", 15.0f, 1.0f, 300.0f, "正面から奥への長さ（m）")},
+        {{"shapes", {"敷地", "Lot"}}},
+        {FloatParam("width", {"幅", "Width"}, 20.0f, 1.0f, 300.0f, {"正面から見た幅（m）", "Width seen from the front (m)"}),
+         FloatParam("depth", {"奥行き", "Depth"}, 15.0f, 1.0f, 300.0f, {"正面から奥への長さ（m）", "Length from the front to the back (m)"})},
         false,
-        "原点を中心にした、地面の上の矩形。正面は +Z。"});
+        {"原点を中心にした、地面の上の矩形。正面は +Z。", "A rectangle on the ground, centered on the origin. The front is +Z."}});
 
     defs.push_back(NodeDef{
-        "lot.polygon", "敷地（多角形）", "敷地",
+        "lot.polygon", {"敷地（多角形）", "Lot (Polygon)"}, NodeCategory::Lot,
         {},
-        {{"shapes", "敷地"}},
-        {TextParam("points", "頂点", "-10,7.5 10,7.5 6,-7.5 -10,-7.5",
-                   "頂点の並び。「x,z」を空白で区切る（m）。+Z が正面。向きは時計回りでも反時計回りでもよい")},
+        {{"shapes", {"敷地", "Lot"}}},
+        {TextParam("points", {"頂点", "Vertices"}, "-10,7.5 10,7.5 6,-7.5 -10,-7.5",
+                   {"頂点の並び。「x,z」を空白で区切る（m）。+Z が正面。向きは時計回りでも反時計回りでもよい", "List of vertices: \"x,z\" separated by spaces (m). +Z is the front. Either winding order works"})},
         false,
-        "頂点を結んだ多角形の敷地。台形や L 字など。押し出して「面に分ける」と、辺ごとに 1 枚の壁になる。"});
+        {"頂点を結んだ多角形の敷地。台形や L 字など。押し出して「面に分ける」と、辺ごとに 1 枚の壁になる。", "A polygonal lot that joins the vertices, such as a trapezoid or an L shape. Extrude it and use Split Faces to get one wall per edge."}});
 
     defs.push_back(NodeDef{
-        "lot.oval", "敷地（楕円・長円）", "敷地",
+        "lot.oval", {"敷地（楕円・長円）", "Lot (Oval)"}, NodeCategory::Lot,
         {},
-        {{"shapes", "敷地"}},
-        {FloatParam("width", "幅", 60.0f, 1.0f, 600.0f, "正面から見た幅（m）"),
-         FloatParam("depth", "奥行き", 40.0f, 1.0f, 600.0f, "正面から奥への長さ（m）"),
-         FloatParam("squareness", "角ばり", 2.0f, 2.0f, 12.0f, "2 で楕円。大きいほど、角の丸い長方形に近づく"),
-         IntParam("segments", "分割数", 64, 8, 256, "周を何本の辺で表すか。辺の長さはほぼ揃う")},
+        {{"shapes", {"敷地", "Lot"}}},
+        {FloatParam("width", {"幅", "Width"}, 60.0f, 1.0f, 600.0f, {"正面から見た幅（m）", "Width seen from the front (m)"}),
+         FloatParam("depth", {"奥行き", "Depth"}, 40.0f, 1.0f, 600.0f, {"正面から奥への長さ（m）", "Length from the front to the back (m)"}),
+         FloatParam("squareness", {"角ばり", "Squareness"}, 2.0f, 2.0f, 12.0f, {"2 で楕円。大きいほど、角の丸い長方形に近づく", "2 makes an ellipse. Larger values approach a rectangle with rounded corners"}),
+         IntParam("segments", {"分割数", "Segments"}, 64, 8, 256, {"周を何本の辺で表すか。辺の長さはほぼ揃う", "Number of edges around the outline. Edge lengths are nearly even"})},
         false,
-        "原点を中心にした楕円か、角の丸い長方形。多角形の敷地と同じように使える。"});
+        {"原点を中心にした楕円か、角の丸い長方形。多角形の敷地と同じように使える。", "An ellipse or a rounded rectangle centered on the origin. Works like a polygonal lot."}});
 
     defs.push_back(NodeDef{
-        "lot.curve", "敷地（曲線）", "敷地",
+        "lot.curve", {"敷地（曲線）", "Lot (Curve)"}, NodeCategory::Lot,
         {},
-        {{"shapes", "敷地"}},
-        {TextParam("points", "通る点", "-20,12 20,12 26,-4 6,-14 -22,-10",
-                   "曲線が通る点の並び。「x,z」を空白で区切る（m）。+Z が正面"),
-         IntParam("segments", "分割数", 8, 1, 32, "点と点の間を何本の辺で表すか")},
+        {{"shapes", {"敷地", "Lot"}}},
+        {TextParam("points", {"通る点", "Through Points"}, "-20,12 20,12 26,-4 6,-14 -22,-10",
+                   {"曲線が通る点の並び。「x,z」を空白で区切る（m）。+Z が正面", "List of points the curve passes through: \"x,z\" separated by spaces (m). +Z is the front"}),
+         IntParam("segments", {"分割数", "Segments"}, 8, 1, 32, {"点と点の間を何本の辺で表すか", "Number of edges between two points"})},
         false,
-        "点をなめらかに通る、閉じた曲線の敷地。多角形の敷地と同じように使える。"});
+        {"点をなめらかに通る、閉じた曲線の敷地。多角形の敷地と同じように使える。", "A closed curved lot that passes smoothly through the points. Works like a polygonal lot."}});
 
     AppendSurfaceNodeDefs(defs);
 
     defs.push_back(NodeDef{
-        "shape.extrude", "押し出し", "形状",
-        {{"shapes", "面"}},
-        {{"shapes", "立体"}},
-        {FloatParam("height", "高さ", 30.0f, 0.1f, 600.0f, "面の向きへ押し出す長さ（m）"),
-         FloatParam("variation", "ばらつき", 0.0f, 0.0f, 300.0f, "シードごとに高さを ± この値の範囲で変える（m）")},
+        "shape.extrude", {"押し出し", "Extrude"}, NodeCategory::Shape,
+        {{"shapes", {"面", "Face"}}},
+        {{"shapes", {"立体", "Solid"}}},
+        {FloatParam("height", {"高さ", "Height"}, 30.0f, 0.1f, 600.0f, {"面の向きへ押し出す長さ（m）", "Length to extrude along the face direction (m)"}),
+         FloatParam("variation", {"ばらつき", "Variation"}, 0.0f, 0.0f, 300.0f, {"シードごとに高さを ± この値の範囲で変える（m）", "Varies the height by up to ± this value for each seed (m)"})},
         true,
-        "面を、面の向きへ押し出して立体にする。"});
+        {"面を、面の向きへ押し出して立体にする。", "Extrudes faces along their direction into solids."}});
 
     defs.push_back(NodeDef{
-        "shape.sweep", "断面を沿わせる", "形状",
-        {{"shapes", "輪郭の面"}},
-        {{"shapes", "すべて"}, {"up", "上向き"}, {"side", "横向き"}, {"down", "下向き"}},
-        {TextParam("profile", "断面", "0,0 2,0 2,3 0,3",
-                   "断面の点の並び。「外への距離,高さ」を空白で区切る（m）。輪郭の線が 0,0。内側はマイナス"),
-         EnumParam("closed", "断面の形", 0, {"閉じた形", "線"}, "閉じた形: 中身の詰まった立体。線: 厚みの無い面で、点の並ぶ向きの右側が表"),
-         FloatParam("start", "始まり", 0.0f, 0.0f, 1.0f, "沿わせる範囲の始まり（一周が 1）。正面の側から、上から見て反時計回り"),
-         FloatParam("end", "終わり", 1.0f, 0.0f, 1.0f, "沿わせる範囲の終わり（一周が 1）")},
+        "shape.sweep", {"断面を沿わせる", "Sweep Profile"}, NodeCategory::Shape,
+        {{"shapes", {"輪郭の面", "Outline Faces"}}},
+        {{"shapes", {"すべて", "All"}}, {"up", {"上向き", "Facing Up"}}, {"side", {"横向き", "Facing Sideways"}}, {"down", {"下向き", "Facing Down"}}},
+        {TextParam("profile", {"断面", "Profile"}, "0,0 2,0 2,3 0,3",
+                   {"断面の点の並び。「外への距離,高さ」を空白で区切る（m）。輪郭の線が 0,0。内側はマイナス", "List of profile points: \"distance outward,height\" separated by spaces (m). The outline is at 0,0. Negative is inside"}),
+         EnumParam("closed", {"断面の形", "Profile Type"}, 0, {{"閉じた形", "Closed Shape"}, {"線", "Line"}}, {"閉じた形: 中身の詰まった立体。線: 厚みの無い面で、点の並ぶ向きの右側が表", "Closed Shape: a filled solid. Line: faces with no thickness; the right side along the point order is the front"}),
+         FloatParam("start", {"始まり", "Start"}, 0.0f, 0.0f, 1.0f, {"沿わせる範囲の始まり（一周が 1）。正面の側から、上から見て反時計回り", "Start of the range to follow (one lap is 1). Counterclockwise from above, starting at the front"}),
+         FloatParam("end", {"終わり", "End"}, 1.0f, 0.0f, 1.0f, {"沿わせる範囲の終わり（一周が 1）", "End of the range to follow (one lap is 1)"})},
         false,
-        "断面を、面の輪郭に沿って一周させて立体にする。客席、庇、屋根の輪、塀など。面の番号は断面の辺の番号なので、「並びで選ぶ」で辺を選べる。"});
+        {"断面を、面の輪郭に沿って一周させて立体にする。客席、庇、屋根の輪、塀など。面の番号は断面の辺の番号なので、「並びで選ぶ」で辺を選べる。", "Runs a profile around the outline of a face to make a solid, such as stands, eaves, roof rings or fences. Face numbers are the profile edge numbers, so Select by Order can pick an edge."}});
 
     defs.push_back(NodeDef{
-        "shape.along", "輪郭に並べる", "形状",
-        {{"shapes", "輪郭の面"}},
-        {{"shapes", "面"}},
-        {FloatParam("spacing", "間隔", 4.0f, 0.1f, 200.0f, "輪郭に沿った間隔の目安（m）。一周がきっちり割れるように少し変える"),
-         FloatParam("offset", "外へずらす", 0.0f, -300.0f, 300.0f, "輪郭から外へ離す距離（m）。マイナスで内側"),
-         FloatParam("lift", "高さ", 0.0f, -100.0f, 300.0f, "輪郭の面から持ち上げる距離（m）"),
-         EnumParam("direction", "向き", 0, {"外を向いて立つ", "内へ伸びる", "外へ伸びる"},
-                   "立つ: 柱や縦格子。伸びる: 上を向いた細長い面で、梁や屋根の骨組み"),
-         FloatParam("width", "幅", 0.5f, 0.01f, 100.0f, "輪郭に沿った幅（m）"),
-         FloatParam("length", "長さ", 3.0f, 0.01f, 300.0f, "立つ向きなら高さ、伸びる向きなら伸びる長さ（m）"),
-         FloatParam("tilt", "傾き", 0.0f, -80.0f, 80.0f, "伸びた先を持ち上げる角度（度）。立つ向きでは、上端を外へ倒す"),
-         FloatParam("start", "始まり", 0.0f, 0.0f, 1.0f, "並べる範囲の始まり（一周が 1）"),
-         FloatParam("end", "終わり", 1.0f, 0.0f, 1.0f, "並べる範囲の終わり（一周が 1）")},
+        "shape.along", {"輪郭に並べる", "Place Along Outline"}, NodeCategory::Shape,
+        {{"shapes", {"輪郭の面", "Outline Faces"}}},
+        {{"shapes", {"面", "Face"}}},
+        {FloatParam("spacing", {"間隔", "Spacing"}, 4.0f, 0.1f, 200.0f, {"輪郭に沿った間隔の目安（m）。一周がきっちり割れるように少し変える", "Approximate spacing along the outline (m). Adjusted slightly so that it divides one lap evenly"}),
+         FloatParam("offset", {"外へずらす", "Offset Outward"}, 0.0f, -300.0f, 300.0f, {"輪郭から外へ離す距離（m）。マイナスで内側", "Distance outward from the outline (m). Negative is inside"}),
+         FloatParam("lift", {"高さ", "Height"}, 0.0f, -100.0f, 300.0f, {"輪郭の面から持ち上げる距離（m）", "Distance to lift from the outline face (m)"}),
+         EnumParam("direction", {"向き", "Direction"}, 0, {{"外を向いて立つ", "Stand Facing Out"}, {"内へ伸びる", "Extend Inward"}, {"外へ伸びる", "Extend Outward"}},
+                   {"立つ: 柱や縦格子。伸びる: 上を向いた細長い面で、梁や屋根の骨組み", "Stand: posts and vertical bars. Extend: narrow upward faces for beams and roof frames"}),
+         FloatParam("width", {"幅", "Width"}, 0.5f, 0.01f, 100.0f, {"輪郭に沿った幅（m）", "Width along the outline (m)"}),
+         FloatParam("length", {"長さ", "Length"}, 3.0f, 0.01f, 300.0f, {"立つ向きなら高さ、伸びる向きなら伸びる長さ（m）", "Height when standing, or how far it extends (m)"}),
+         FloatParam("tilt", {"傾き", "Tilt"}, 0.0f, -80.0f, 80.0f, {"伸びた先を持ち上げる角度（度）。立つ向きでは、上端を外へ倒す", "Angle that raises the far end (degrees). When standing, leans the top outward"}),
+         FloatParam("start", {"始まり", "Start"}, 0.0f, 0.0f, 1.0f, {"並べる範囲の始まり（一周が 1）", "Start of the range to place in (one lap is 1)"}),
+         FloatParam("end", {"終わり", "End"}, 1.0f, 0.0f, 1.0f, {"並べる範囲の終わり（一周が 1）", "End of the range to place in (one lap is 1)"})},
         false,
-        "面の輪郭に沿って、同じ大きさの面を等間隔に並べる。続けて「箱を置く」や「部品を置く」を繋ぐと、柱・縦格子・梁になる。"});
+        {"面の輪郭に沿って、同じ大きさの面を等間隔に並べる。続けて「箱を置く」や「部品を置く」を繋ぐと、柱・縦格子・梁になる。", "Places faces of the same size at even spacing along the outline of a face. Connect Place Box or Place Part next to make posts, bars or beams."}});
 
     defs.push_back(NodeDef{
-        "shape.faces", "面に分ける", "形状",
-        {{"shapes", "立体"}},
-        {{"sides", "側面"}, {"top", "上面"}},
+        "shape.faces", {"面に分ける", "Split Faces"}, NodeCategory::Shape,
+        {{"shapes", {"立体", "Solid"}}},
+        {{"sides", {"側面", "Sides"}}, {"top", {"上面", "Top"}}},
         {},
         false,
-        "立体を側面と上面に分ける。側面には front / back / left / right のタグが付く。"
-        "多角形の柱は辺ごとに 1 枚の壁になり、タグは壁の向きにいちばん近いものが付く。"});
+        {"立体を側面と上面に分ける。側面には front / back / left / right のタグが付く。多角形の柱は辺ごとに 1 枚の壁になり、タグは壁の向きにいちばん近いものが付く。", "Splits solids into sides and tops. Sides get the tag front / back / left / right. A polygonal prism gives one wall per edge, tagged with the nearest direction."}});
 
     defs.push_back(NodeDef{
-        "shape.split", "分割", "形状",
-        {{"shapes", "形状"}},
-        {{"all", "すべて"}, {"first", "先頭"}, {"middle", "中間"}, {"last", "末尾"}},
-        {EnumParam("axis", "向き", 1, {"X（横）", "Y（縦）", "Z（立体の高さ）"}),
-         EnumParam("mode", "方法", 0, {"繰り返す", "先頭を切り出す", "末尾を切り出す"},
-                   "繰り返す: 大きさに近い等分。切り出す: 端から大きさぶんを 1 つ取り、残りを「中間」へ出す"),
-         FloatParam("size", "大きさ", 3.4f, 0.1f, 100.0f, "1 区画の大きさ（m）")},
+        "shape.split", {"分割", "Split"}, NodeCategory::Shape,
+        {{"shapes", {"形状", "Shapes"}}},
+        {{"all", {"すべて", "All"}}, {"first", {"先頭", "First"}}, {"middle", {"中間", "Middle"}}, {"last", {"末尾", "Last"}}},
+        {EnumParam("axis", {"向き", "Direction"}, 1, {{"X（横）", "X (Horizontal)"}, {"Y（縦）", "Y (Vertical)"}, {"Z（立体の高さ）", "Z (Height of Solid)"}}),
+         EnumParam("mode", {"方法", "Method"}, 0, {{"繰り返す", "Repeat"}, {"先頭を切り出す", "Cut Off First"}, {"末尾を切り出す", "Cut Off Last"}},
+                   {"繰り返す: 大きさに近い等分。切り出す: 端から大きさぶんを 1 つ取り、残りを「中間」へ出す", "Repeat: equal parts close to the size. Cut Off: takes one part of the size from the end and sends the rest to Middle"}),
+         FloatParam("size", {"大きさ", "Size"}, 3.4f, 0.1f, 100.0f, {"1 区画の大きさ（m）", "Size of one part (m)"})},
         false,
-        "形状を 1 方向に割る。階（縦）やスパン（横）を作る。"});
+        {"形状を 1 方向に割る。階（縦）やスパン（横）を作る。", "Splits shapes along one direction, to make floors (vertical) or bays (horizontal)."}});
 
     defs.push_back(NodeDef{
-        "shape.inset", "内側を切り出す", "形状",
-        {{"shapes", "面"}},
-        {{"inner", "内側"}, {"frame", "枠"}},
-        {FloatParam("side", "左右", 0.5f, 0.0f, 50.0f, "左右の余白（m）"),
-         FloatParam("top", "上", 0.6f, 0.0f, 50.0f, "上の余白（m）"),
-         FloatParam("bottom", "下", 0.9f, 0.0f, 50.0f, "下の余白（m）")},
+        "shape.inset", {"内側を切り出す", "Inset"}, NodeCategory::Shape,
+        {{"shapes", {"面", "Face"}}},
+        {{"inner", {"内側", "Inner"}}, {"frame", {"枠", "Frame"}}},
+        {FloatParam("side", {"左右", "Left / Right"}, 0.5f, 0.0f, 50.0f, {"左右の余白（m）", "Left and right margins (m)"}),
+         FloatParam("top", {"上", "Top"}, 0.6f, 0.0f, 50.0f, {"上の余白（m）", "Top margin (m)"}),
+         FloatParam("bottom", {"下", "Bottom"}, 0.9f, 0.0f, 50.0f, {"下の余白（m）", "Bottom margin (m)"})},
         false,
-        "面を、余白を残した内側と、まわりの枠に分ける。窓や屋上の立ち上がりを作る。"
-        "多角形の面では「左右」の値を全周に使う。"});
+        {"面を、余白を残した内側と、まわりの枠に分ける。窓や屋上の立ち上がりを作る。多角形の面では「左右」の値を全周に使う。", "Splits a face into an inner part with margins and the frame around it, for windows and roof parapets. On polygonal faces, Left / Right applies all around."}});
 
     defs.push_back(NodeDef{
-        "shape.push", "面を動かす", "形状",
-        {{"shapes", "面"}},
-        {{"face", "面"}, {"sides", "側面"}},
-        {FloatParam("depth", "距離", -0.2f, -50.0f, 50.0f, "面の向きへ動かす距離（m）。負でへこませる")},
+        "shape.push", {"面を動かす", "Push Face"}, NodeCategory::Shape,
+        {{"shapes", {"面", "Face"}}},
+        {{"face", {"面", "Face"}}, {"sides", {"側面", "Sides"}}},
+        {FloatParam("depth", {"距離", "Distance"}, -0.2f, -50.0f, 50.0f, {"面の向きへ動かす距離（m）。負でへこませる", "Distance to move along the face direction (m). Negative pushes it in"})},
         false,
-        "面を前後へ動かし、できた段差を側面で埋める。"});
+        {"面を前後へ動かし、できた段差を側面で埋める。", "Moves a face forward or back and fills the step with side faces."}});
 
     defs.push_back(NodeDef{
-        "shape.select", "タグで選ぶ", "形状",
-        {{"shapes", "形状"}},
-        {{"match", "一致"}, {"rest", "それ以外"}},
-        {TextParam("tag", "タグ", "front", "このタグを持つ形状を「一致」へ出す")},
+        "shape.select", {"タグで選ぶ", "Select by Tag"}, NodeCategory::Shape,
+        {{"shapes", {"形状", "Shapes"}}},
+        {{"match", {"一致", "Match"}}, {"rest", {"それ以外", "Rest"}}},
+        {TextParam("tag", {"タグ", "Tag"}, "front", {"このタグを持つ形状を「一致」へ出す", "Sends shapes with this tag to Match"})},
         false,
-        "タグで形状を振り分ける。"});
+        {"タグで形状を振り分ける。", "Sorts shapes by tag."}});
 
     defs.push_back(NodeDef{
-        "shape.tag", "タグを付ける", "形状",
-        {{"shapes", "形状"}},
-        {{"shapes", "形状"}},
-        {TextParam("tag", "タグ", "wall", "形状に付けるタグ")},
+        "shape.tag", {"タグを付ける", "Set Tag"}, NodeCategory::Shape,
+        {{"shapes", {"形状", "Shapes"}}},
+        {{"shapes", {"形状", "Shapes"}}},
+        {TextParam("tag", {"タグ", "Tag"}, "wall", {"形状に付けるタグ", "Tag to put on the shapes"})},
         false,
-        "形状のタグを書き換える。あとで「タグで選ぶ」で振り分けられる。"});
+        {"形状のタグを書き換える。あとで「タグで選ぶ」で振り分けられる。", "Rewrites the tag of the shapes. Select by Tag can sort them later."}});
 
     defs.push_back(NodeDef{
-        "shape.merge", "合わせる", "形状",
-        {{"shapes", "形状"}},
-        {{"shapes", "形状"}},
+        "shape.merge", {"合わせる", "Merge"}, NodeCategory::Shape,
+        {{"shapes", {"形状", "Shapes"}}},
+        {{"shapes", {"形状", "Shapes"}}},
         {},
         false,
-        "届いた形状を 1 つの出力に合わせる。形は変えない。たくさんのリンクを 1 本にまとめて、グラフを読みやすくする。"});
+        {"届いた形状を 1 つの出力に合わせる。形は変えない。たくさんのリンクを 1 本にまとめて、グラフを読みやすくする。", "Merges the incoming shapes into one output without changing them. Bundles many links into one to keep the graph readable."}});
 
     defs.push_back(NodeDef{
-        "shape.pattern", "並びで選ぶ", "形状",
-        {{"shapes", "形状"}},
-        {{"match", "一致"}, {"rest", "それ以外"}},
-        {IntParam("period", "周期", 2, 1, 64, "何個ごとに繰り返すか"),
-         IntParam("index", "何番目", 0, 0, 63, "周期の中で選ぶ番号（0 から）"),
-         EnumParam("from", "数え方", 0, {"先頭から", "末尾から"}, "末尾から: 最後の区画を 0 番として数える")},
+        "shape.pattern", {"並びで選ぶ", "Select by Order"}, NodeCategory::Shape,
+        {{"shapes", {"形状", "Shapes"}}},
+        {{"match", {"一致", "Match"}}, {"rest", {"それ以外", "Rest"}}},
+        {IntParam("period", {"周期", "Period"}, 2, 1, 64, {"何個ごとに繰り返すか", "Repeats every this many parts"}),
+         IntParam("index", {"何番目", "Index"}, 0, 0, 63, {"周期の中で選ぶ番号（0 から）", "Number to pick within the period (from 0)"}),
+         EnumParam("from", {"数え方", "Count From"}, 0, {{"先頭から", "Start"}, {"末尾から", "End"}}, {"末尾から: 最後の区画を 0 番として数える", "End: counts the last part as number 0"})},
         false,
-        "直前の「分割」での番号で振り分ける。1 つおきの窓、住戸ごとの扉、最上階だけ、などに使う。"});
+        {"直前の「分割」での番号で振り分ける。1 つおきの窓、住戸ごとの扉、最上階だけ、などに使う。", "Sorts shapes by their number in the last Split. Use it for every other window, one door per unit, or only the top floor."}});
 
     defs.push_back(NodeDef{
-        "shape.random", "割合で選ぶ", "形状",
-        {{"shapes", "形状"}},
-        {{"match", "一致"}, {"rest", "それ以外"}},
-        {FloatParam("ratio", "割合", 0.5f, 0.0f, 1.0f, "「一致」へ出す形状の割合")},
+        "shape.random", {"割合で選ぶ", "Select by Ratio"}, NodeCategory::Shape,
+        {{"shapes", {"形状", "Shapes"}}},
+        {{"match", {"一致", "Match"}}, {"rest", {"それ以外", "Rest"}}},
+        {FloatParam("ratio", {"割合", "Ratio"}, 0.5f, 0.0f, 1.0f, {"「一致」へ出す形状の割合", "Share of shapes sent to Match"})},
         true,
-        "シードから決めた乱数で形状を振り分ける。室外機のある・なし、閉じたカーテンなどに使う。"});
+        {"シードから決めた乱数で形状を振り分ける。室外機のある・なし、閉じたカーテンなどに使う。", "Sorts shapes at random based on the seed. Use it for optional air conditioners or closed curtains."}});
 
     defs.push_back(NodeDef{
-        "shape.box", "箱を置く", "形状",
-        {{"shapes", "面"}},
-        {{"shapes", "箱"}},
-        {FloatParam("width", "幅", 4.0f, 0.0f, 300.0f, "面の横（X）の大きさ（m）。0 で面いっぱい"),
-         FloatParam("height", "縦", 3.0f, 0.0f, 300.0f, "面の縦（Y）の大きさ（m）。0 で面いっぱい"),
-         FloatParam("depth", "出幅", 2.8f, 0.01f, 300.0f, "面の向きへの厚み（m）。屋上では高さになる"),
-         EnumParam("alignX", "横の寄せ", 1, {"左", "中央", "右"}),
-         EnumParam("alignY", "縦の寄せ", 1, {"下（手前）", "中央", "上（奥）"}),
-         FloatParam("offsetX", "横のずれ", 0.0f, -300.0f, 300.0f, "寄せた位置からのずれ（m）"),
-         FloatParam("offsetY", "縦のずれ", 0.0f, -300.0f, 300.0f, "寄せた位置からのずれ（m）"),
-         EnumParam("shape", "形", 0, {"箱", "円柱", "ドーム", "球"},
-                   "円柱: 幅と縦を直径にした円柱。水槽、冷却塔、煙突 / ドーム: 出幅を高さにした半球。タンクの屋根 / 球: 球形のタンク"),
-         FloatParam("taper", "先細り", 0.0f, 0.0f, 1.0f,
-                    "先（面から遠い側）を細くする割合。0 でまっすぐ、1 で尖る。煙突、サイロの円錐の屋根、ホッパー。箱と円柱で使う"),
-         EnumParam("axis", "軸", 0, {"面の向き", "横（X）", "縦（Y）"},
-                   "円柱の軸と先細りの向き。横・縦にすると、面の上に寝かせた形になる。横置きのタンク、配管")},
+        "shape.box", {"箱を置く", "Place Box"}, NodeCategory::Shape,
+        {{"shapes", {"面", "Face"}}},
+        {{"shapes", {"箱", "Boxes"}}},
+        {FloatParam("width", {"幅", "Width"}, 4.0f, 0.0f, 300.0f, {"面の横（X）の大きさ（m）。0 で面いっぱい", "Size along the face X (m). 0 fills the face"}),
+         FloatParam("height", {"縦", "Height on Face"}, 3.0f, 0.0f, 300.0f, {"面の縦（Y）の大きさ（m）。0 で面いっぱい", "Size along the face Y (m). 0 fills the face"}),
+         FloatParam("depth", {"出幅", "Depth"}, 2.8f, 0.01f, 300.0f, {"面の向きへの厚み（m）。屋上では高さになる", "Thickness along the face direction (m). On a roof this is the height"}),
+         EnumParam("alignX", {"横の寄せ", "Align X"}, 1, {{"左", "Left"}, {"中央", "Center"}, {"右", "Right"}}),
+         EnumParam("alignY", {"縦の寄せ", "Align Y"}, 1, {{"下（手前）", "Bottom (Near)"}, {"中央", "Center"}, {"上（奥）", "Top (Far)"}}),
+         FloatParam("offsetX", {"横のずれ", "Offset X"}, 0.0f, -300.0f, 300.0f, {"寄せた位置からのずれ（m）", "Offset from the aligned position (m)"}),
+         FloatParam("offsetY", {"縦のずれ", "Offset Y"}, 0.0f, -300.0f, 300.0f, {"寄せた位置からのずれ（m）", "Offset from the aligned position (m)"}),
+         EnumParam("shape", {"形", "Shape"}, 0, {{"箱", "Boxes"}, {"円柱", "Cylinder"}, {"ドーム", "Dome"}, {"球", "Sphere"}},
+                   {"円柱: 幅と縦を直径にした円柱。水槽、冷却塔、煙突 / ドーム: 出幅を高さにした半球。タンクの屋根 / 球: 球形のタンク", "Cylinder: the width and height on the face are its diameters, for water tanks, cooling towers and chimneys / Dome: a half sphere as tall as Depth, for tank roofs / Sphere: a spherical tank"}),
+         FloatParam("taper", {"先細り", "Taper"}, 0.0f, 0.0f, 1.0f,
+                    {"先（面から遠い側）を細くする割合。0 でまっすぐ、1 で尖る。煙突、サイロの円錐の屋根、ホッパー。箱と円柱で使う", "How much the far end narrows. 0 is straight, 1 comes to a point. For chimneys, conical silo roofs and hoppers. Works on boxes and cylinders"}),
+         EnumParam("axis", {"軸", "Axis"}, 0, {{"面の向き", "Face Direction"}, {"横（X）", "Horizontal (X)"}, {"縦（Y）", "Vertical (Y)"}},
+                   {"円柱の軸と先細りの向き。横・縦にすると、面の上に寝かせた形になる。横置きのタンク、配管", "Direction of the cylinder axis and the taper. Horizontal and Vertical lay it down on the face, for lying tanks and pipes"})},
         false,
-        "面の上に箱（立体）を置く。屋上の塔屋や高架水槽、壁の庇・階段室・室外機などに使う。"});
+        {"面の上に箱（立体）を置く。屋上の塔屋や高架水槽、壁の庇・階段室・室外機などに使う。", "Places a box (solid) on a face, for penthouses and water tanks on roofs, or canopies, stairwells and air conditioners on walls."}});
 
     defs.push_back(NodeDef{
-        "shape.scatter", "ばらまいて置く", "形状",
-        {{"shapes", "面"}, {"avoid", "避ける形状"}},
-        {{"shapes", "箱"}},
-        {IntParam("count", "個数", 6, 0, 500, "面 1 つに置く数。場所が足りなければ、置けるぶんだけ置く"),
-         FloatParam("width", "幅", 1.0f, 0.05f, 100.0f, "面の横（X）の大きさ（m）"),
-         FloatParam("length", "奥行き", 0.8f, 0.05f, 100.0f, "面の縦（Y）の大きさ（m）"),
-         FloatParam("height", "高さ", 0.9f, 0.05f, 100.0f, "面の向きへの大きさ（m）"),
-         FloatParam("variation", "大きさのばらつき", 0.2f, 0.0f, 0.95f, "1 つごとに大きさを ± この割合で変える"),
-         FloatParam("margin", "縁からの距離", 0.6f, 0.0f, 100.0f, "面の端に置かない幅（m）"),
-         FloatParam("gap", "間隔", 0.4f, 0.0f, 100.0f, "箱どうし、避ける形状との間に空ける距離（m）"),
-         EnumParam("direction", "向き", 0, {"揃える", "縦横を混ぜる"}, "縦横を混ぜる: 半分ほどを 90 度回して置く"),
-         EnumParam("shape", "形", 0, {"箱", "円柱", "ドーム", "球"}),
-         FloatParam("taper", "先細り", 0.0f, 0.0f, 1.0f, "先を細くする割合。0 でまっすぐ、1 で尖る。箱と円柱で使う")},
+        "shape.scatter", {"ばらまいて置く", "Scatter Boxes"}, NodeCategory::Shape,
+        {{"shapes", {"面", "Face"}}, {"avoid", {"避ける形状", "Shapes to Avoid"}}},
+        {{"shapes", {"箱", "Boxes"}}},
+        {IntParam("count", {"個数", "Count"}, 6, 0, 500, {"面 1 つに置く数。場所が足りなければ、置けるぶんだけ置く", "Number placed on each face. Places as many as fit if there is not enough room"}),
+         FloatParam("width", {"幅", "Width"}, 1.0f, 0.05f, 100.0f, {"面の横（X）の大きさ（m）", "Size along the face X (m)"}),
+         FloatParam("length", {"奥行き", "Depth"}, 0.8f, 0.05f, 100.0f, {"面の縦（Y）の大きさ（m）", "Size along the face Y (m)"}),
+         FloatParam("height", {"高さ", "Height"}, 0.9f, 0.05f, 100.0f, {"面の向きへの大きさ（m）", "Size along the face direction (m)"}),
+         FloatParam("variation", {"大きさのばらつき", "Size Variation"}, 0.2f, 0.0f, 0.95f, {"1 つごとに大きさを ± この割合で変える", "Varies the size of each one by up to ± this ratio"}),
+         FloatParam("margin", {"縁からの距離", "Edge Margin"}, 0.6f, 0.0f, 100.0f, {"面の端に置かない幅（m）", "Empty width along the edge of the face (m)"}),
+         FloatParam("gap", {"間隔", "Spacing"}, 0.4f, 0.0f, 100.0f, {"箱どうし、避ける形状との間に空ける距離（m）", "Gap kept between boxes and from the shapes to avoid (m)"}),
+         EnumParam("direction", {"向き", "Direction"}, 0, {{"揃える", "Aligned"}, {"縦横を混ぜる", "Mixed"}}, {"縦横を混ぜる: 半分ほどを 90 度回して置く", "Mixed: turns about half of them by 90 degrees"}),
+         EnumParam("shape", {"形", "Shape"}, 0, {{"箱", "Boxes"}, {"円柱", "Cylinder"}, {"ドーム", "Dome"}, {"球", "Sphere"}}),
+         FloatParam("taper", {"先細り", "Taper"}, 0.0f, 0.0f, 1.0f, {"先を細くする割合。0 でまっすぐ、1 で尖る。箱と円柱で使う", "How much the far end narrows. 0 is straight, 1 comes to a point. Works on boxes and cylinders"})},
         true,
-        "面の上に、重ならないよう複数の箱をシードで決めた場所へ置く。屋上の室外機、換気塔、機械類に使う。"
-        "「避ける形状」に塔屋などを繋ぐと、その上には置かない。"});
+        {"面の上に、重ならないよう複数の箱をシードで決めた場所へ置く。屋上の室外機、換気塔、機械類に使う。「避ける形状」に塔屋などを繋ぐと、その上には置かない。", "Places several boxes on a face without overlaps, at positions decided by the seed. For air conditioners, vents and machinery on roofs. Connect penthouses and the like to Shapes to Avoid to keep them clear."}});
 
     defs.push_back(NodeDef{
-        "part.balcony", "バルコニー", "部品",
-        {{"shapes", "壁の面"}},
-        {{"wall", "壁"}, {"slab", "床"}, {"rail", "手すり"}, {"divider", "隔て板"}},
-        {FloatParam("depth", "出幅", 1.4f, 0.2f, 10.0f, "壁からの張り出し（m）"),
-         FloatParam("slab", "床の厚み", 0.18f, 0.02f, 2.0f, "床スラブの厚み（m）"),
-         FloatParam("railHeight", "手すりの高さ", 1.1f, 0.0f, 3.0f, "床の上面からの高さ（m）。0 で手すりなし"),
-         EnumParam("railType", "手すりの種類", 0, {"パネル", "縦格子"}),
-         FloatParam("pitch", "格子の間隔", 0.3f, 0.08f, 2.0f, "縦格子の桟の間隔（m）"),
-         FloatParam("divider", "隔て板の間隔", 0.0f, 0.0f, 100.0f, "住戸の幅（m）。この間隔に近い等分で隔て板を立てる。0 で立てない"),
-         FloatParam("inset", "左右の空き", 0.0f, 0.0f, 50.0f, "壁の端からバルコニーの端までの距離（m）"),
-         EnumParam("corner", "角", 0, {"延ばさない", "右へ延ばす"},
-                   "右へ延ばす: 右端を出幅ぶん延ばして建物の角を回り込む。四周の面に付けると、隣どうしが繋がって一周する")},
+        "part.balcony", {"バルコニー", "Balcony"}, NodeCategory::Part,
+        {{"shapes", {"壁の面", "Wall Faces"}}},
+        {{"wall", {"壁", "Wall"}}, {"slab", {"床", "Slab"}}, {"rail", {"手すり", "Railing"}}, {"divider", {"隔て板", "Divider"}}},
+        {FloatParam("depth", {"出幅", "Depth"}, 1.4f, 0.2f, 10.0f, {"壁からの張り出し（m）", "How far it sticks out from the wall (m)"}),
+         FloatParam("slab", {"床の厚み", "Slab Thickness"}, 0.18f, 0.02f, 2.0f, {"床スラブの厚み（m）", "Thickness of the floor slab (m)"}),
+         FloatParam("railHeight", {"手すりの高さ", "Railing Height"}, 1.1f, 0.0f, 3.0f, {"床の上面からの高さ（m）。0 で手すりなし", "Height above the top of the slab (m). 0 for no railing"}),
+         EnumParam("railType", {"手すりの種類", "Railing Type"}, 0, {{"パネル", "Panel"}, {"縦格子", "Vertical Bars"}}),
+         FloatParam("pitch", {"格子の間隔", "Bar Spacing"}, 0.3f, 0.08f, 2.0f, {"縦格子の桟の間隔（m）", "Spacing of the vertical bars (m)"}),
+         FloatParam("divider", {"隔て板の間隔", "Divider Spacing"}, 0.0f, 0.0f, 100.0f, {"住戸の幅（m）。この間隔に近い等分で隔て板を立てる。0 で立てない", "Width of one unit (m). Dividers stand at equal steps close to this. 0 for none"}),
+         FloatParam("inset", {"左右の空き", "Side Gap"}, 0.0f, 0.0f, 50.0f, {"壁の端からバルコニーの端までの距離（m）", "Distance from the edge of the wall to the edge of the balcony (m)"}),
+         EnumParam("corner", {"角", "Corner"}, 0, {{"延ばさない", "Do Not Extend"}, {"右へ延ばす", "Extend Right"}},
+                   {"右へ延ばす: 右端を出幅ぶん延ばして建物の角を回り込む。四周の面に付けると、隣どうしが繋がって一周する", "Extend Right: extends the right end by the depth to wrap around the corner. On all four sides, the balconies join into a loop"})},
         false,
-        "壁の面（ふつうは 1 階ぶん）の下端に、床・手すり・隔て板を付ける。出幅を変えれば開放廊下にもなる。"
-        "「壁」には入力の面がそのまま出るので、続けて窓や扉に割る。"});
+        {"壁の面（ふつうは 1 階ぶん）の下端に、床・手すり・隔て板を付ける。出幅を変えれば開放廊下にもなる。「壁」には入力の面がそのまま出るので、続けて窓や扉に割る。", "Adds a slab, a railing and dividers at the bottom of a wall face (usually one floor). Change the depth to make an open corridor. Wall outputs the input face as is, so split it into windows and doors next."}});
 
     defs.push_back(NodeDef{
-        "part.railing", "手すり・柵", "部品",
-        {{"shapes", "面"}},
-        {{"rail", "手すり"}},
-        {FloatParam("height", "高さ", 1.1f, 0.05f, 10.0f, "面からの高さ（m）"),
-         EnumParam("type", "種類", 1, {"パネル", "縦格子"}),
-         FloatParam("pitch", "格子の間隔", 0.3f, 0.08f, 2.0f, "縦格子の桟の間隔（m）"),
-         EnumParam("edges", "辺", 0, {"全周", "手前と左右", "手前のみ"}, "手前は面の Y = 0 の辺（敷地では正面側）"),
-         FloatParam("inset", "端からの距離", 0.0f, 0.0f, 50.0f, "面の端から内側へ寄せる距離（m）")},
+        "part.railing", {"手すり・柵", "Railing / Fence"}, NodeCategory::Part,
+        {{"shapes", {"面", "Face"}}},
+        {{"rail", {"手すり", "Railing"}}},
+        {FloatParam("height", {"高さ", "Height"}, 1.1f, 0.05f, 10.0f, {"面からの高さ（m）", "Height above the face (m)"}),
+         EnumParam("type", {"種類", "Type"}, 1, {{"パネル", "Panel"}, {"縦格子", "Vertical Bars"}}),
+         FloatParam("pitch", {"格子の間隔", "Bar Spacing"}, 0.3f, 0.08f, 2.0f, {"縦格子の桟の間隔（m）", "Spacing of the vertical bars (m)"}),
+         EnumParam("edges", {"辺", "Edges"}, 0, {{"全周", "All Around"}, {"手前と左右", "Front and Sides"}, {"手前のみ", "Front Only"}}, {"手前は面の Y = 0 の辺（敷地では正面側）", "Front is the edge at Y = 0 of the face (the front side of a lot)"}),
+         FloatParam("inset", {"端からの距離", "Edge Distance"}, 0.0f, 0.0f, 50.0f, {"面の端から内側へ寄せる距離（m）", "Distance inward from the edge of the face (m)"})},
         false,
-        "面の縁に沿って手すりや柵を立てる。屋上の柵、踊り場の手すりに使う。"});
+        {"面の縁に沿って手すりや柵を立てる。屋上の柵、踊り場の手すりに使う。", "Stands a railing or fence along the edge of a face, for roofs and landings."}});
 
     defs.push_back(NodeDef{
-        "part.stairs", "階段", "部品",
-        {{"shapes", "立体"}},
-        {{"steps", "段"}, {"landing", "踊り場"}},
-        {EnumParam("type", "種類", 1, {"直進", "折り返し"}, "折り返し: 1 階ぶんを 2 つに分けて往復する"),
-         EnumParam("up", "上の向き", 0, {"Z（敷地から押し出した立体）", "Y（壁に置いた箱）"},
-                   "立体のどの軸を上とみなすか。段は X の向きへ進む"),
-         FloatParam("rise", "蹴上げ", 0.2f, 0.05f, 1.0f, "1 段の高さ（m）。これに近い等分にする"),
-         FloatParam("floorHeight", "階高", 3.0f, 1.0f, 20.0f, "折り返しの 1 往復で上る高さ（m）"),
-         FloatParam("thickness", "踏板の厚み", 0.06f, 0.01f, 1.0f, "踏板と踊り場の厚み（m）"),
-         EnumParam("solid", "段の下", 0, {"空ける", "埋める"}, "埋める: 段の下をふさいで、かたまりの階段にする")},
+        "part.stairs", {"階段", "Stairs"}, NodeCategory::Part,
+        {{"shapes", {"立体", "Solid"}}},
+        {{"steps", {"段", "Steps"}}, {"landing", {"踊り場", "Landing"}}},
+        {EnumParam("type", {"種類", "Type"}, 1, {{"直進", "Straight"}, {"折り返し", "Switchback"}}, {"折り返し: 1 階ぶんを 2 つに分けて往復する", "Switchback: goes back and forth, splitting each floor in two"}),
+         EnumParam("up", {"上の向き", "Up Direction"}, 0, {{"Z（敷地から押し出した立体）", "Z (Solid Extruded from a Lot)"}, {"Y（壁に置いた箱）", "Y (Box Placed on a Wall)"}},
+                   {"立体のどの軸を上とみなすか。段は X の向きへ進む", "Which axis of the solid is up. Steps advance along X"}),
+         FloatParam("rise", {"蹴上げ", "Riser"}, 0.2f, 0.05f, 1.0f, {"1 段の高さ（m）。これに近い等分にする", "Height of one step (m). Divided evenly close to this"}),
+         FloatParam("floorHeight", {"階高", "Floor Height"}, 3.0f, 1.0f, 20.0f, {"折り返しの 1 往復で上る高さ（m）", "Height climbed by one switchback round trip (m)"}),
+         FloatParam("thickness", {"踏板の厚み", "Tread Thickness"}, 0.06f, 0.01f, 1.0f, {"踏板と踊り場の厚み（m）", "Thickness of the treads and landings (m)"}),
+         EnumParam("solid", {"段の下", "Under Steps"}, 0, {{"空ける", "Open"}, {"埋める", "Filled"}}, {"埋める: 段の下をふさいで、かたまりの階段にする", "Filled: closes the space under the steps to make a solid staircase"})},
         false,
-        "立体の中に階段を作る。アパートの外階段、マンションの避難階段に使う。"});
+        {"立体の中に階段を作る。アパートの外階段、マンションの避難階段に使う。", "Builds stairs inside a solid, for outdoor and emergency stairs."}});
 
     defs.push_back(NodeDef{
-        "part.asset", "部品を置く", "部品",
-        {{"shapes", "面"}},
-        {{"parts", "部品"}},
-        {TextParam("asset", "アセット", "", "置く建物か樹木のアセットの ID。形状は複製せず、同じ部品のメッシュを共有して描く"),
-         EnumParam("up", "上の向き", 0, {"面の向き（屋上に置く）", "面の縦（壁に付ける）"},
-                   "屋上に置く: 部品の上が面の向き、正面が手前。壁に付ける: 部品の正面が壁の外、原点が壁の面"),
-         EnumParam("alignX", "横の寄せ", 1, {"左", "中央", "右"}),
-         EnumParam("alignY", "縦の寄せ", 1, {"下（手前）", "中央", "上（奥）"}),
-         FloatParam("offsetX", "横のずれ", 0.0f, -300.0f, 300.0f, "寄せた位置からのずれ（m）"),
-         FloatParam("offsetY", "縦のずれ", 0.0f, -300.0f, 300.0f, "寄せた位置からのずれ（m）"),
-         FloatParam("rotation", "回転", 0.0f, -180.0f, 180.0f, "部品の上の軸まわりの回転（度）"),
-         FloatParam("scale", "倍率", 1.0f, 0.05f, 20.0f, "部品の大きさに掛ける値"),
-         IntParam("countX", "横の数", 1, 1, 200), FloatParam("pitchX", "横の間隔", 1.0f, 0.05f, 100.0f, "並べる間隔（m）"),
-         IntParam("countY", "縦の数", 1, 1, 200), FloatParam("pitchY", "縦の間隔", 1.0f, 0.05f, 100.0f, "並べる間隔（m）"),
-         IntParam("variant", "変種", 0, 0, 16, "樹木の形の番号。0 で、場所ごとに違う形にする（隣り合う木は同じ形にならない）"),
-         FloatParam("rotationVariation", "回転のばらつき", 0.0f, 0.0f, 180.0f, "1 つずつ向きを変える幅（±度）。180 で、すべての向き"),
-         FloatParam("scaleVariation", "倍率のばらつき", 0.0f, 0.0f, 0.5f, "1 つずつ大きさを変える幅（±の割合）")},
+        "part.asset", {"部品を置く", "Place Part"}, NodeCategory::Part,
+        {{"shapes", {"面", "Face"}}},
+        {{"parts", {"部品", "Parts"}}},
+        {TextParam("asset", {"アセット", "Asset"}, "", {"置く建物か樹木のアセットの ID。形状は複製せず、同じ部品のメッシュを共有して描く", "ID of the building or tree asset to place. The mesh is shared instead of copied"}),
+         EnumParam("up", {"上の向き", "Up Direction"}, 0, {{"面の向き（屋上に置く）", "Face Direction (On a Roof)"}, {"面の縦（壁に付ける）", "Face Vertical (On a Wall)"}},
+                   {"屋上に置く: 部品の上が面の向き、正面が手前。壁に付ける: 部品の正面が壁の外、原点が壁の面", "On a Roof: the part's up is the face direction and its front faces the near side. On a Wall: the part's front faces outward and its origin is on the wall"}),
+         EnumParam("alignX", {"横の寄せ", "Align X"}, 1, {{"左", "Left"}, {"中央", "Center"}, {"右", "Right"}}),
+         EnumParam("alignY", {"縦の寄せ", "Align Y"}, 1, {{"下（手前）", "Bottom (Near)"}, {"中央", "Center"}, {"上（奥）", "Top (Far)"}}),
+         FloatParam("offsetX", {"横のずれ", "Offset X"}, 0.0f, -300.0f, 300.0f, {"寄せた位置からのずれ（m）", "Offset from the aligned position (m)"}),
+         FloatParam("offsetY", {"縦のずれ", "Offset Y"}, 0.0f, -300.0f, 300.0f, {"寄せた位置からのずれ（m）", "Offset from the aligned position (m)"}),
+         FloatParam("rotation", {"回転", "Rotation"}, 0.0f, -180.0f, 180.0f, {"部品の上の軸まわりの回転（度）", "Rotation around the part's up axis (degrees)"}),
+         FloatParam("scale", {"倍率", "Scale"}, 1.0f, 0.05f, 20.0f, {"部品の大きさに掛ける値", "Multiplier for the size of the part"}),
+         IntParam("countX", {"横の数", "Count X"}, 1, 1, 200), FloatParam("pitchX", {"横の間隔", "Spacing X"}, 1.0f, 0.05f, 100.0f, {"並べる間隔（m）", "Spacing between parts (m)"}),
+         IntParam("countY", {"縦の数", "Count Y"}, 1, 1, 200), FloatParam("pitchY", {"縦の間隔", "Spacing Y"}, 1.0f, 0.05f, 100.0f, {"並べる間隔（m）", "Spacing between parts (m)"}),
+         IntParam("variant", {"変種", "Variant"}, 0, 0, 16, {"樹木の形の番号。0 で、場所ごとに違う形にする（隣り合う木は同じ形にならない）", "Number of the tree shape. 0 uses a different shape at each place (neighbors never match)"}),
+         FloatParam("rotationVariation", {"回転のばらつき", "Rotation Variation"}, 0.0f, 0.0f, 180.0f, {"1 つずつ向きを変える幅（±度）。180 で、すべての向き", "Turns each one by up to ± this angle (degrees). 180 covers every direction"}),
+         FloatParam("scaleVariation", {"倍率のばらつき", "Scale Variation"}, 0.0f, 0.0f, 0.5f, {"1 つずつ大きさを変える幅（±の割合）", "Changes the size of each one by up to ± this ratio"})},
         true,
-        "別の建物アセットを部品として面の上に置く。室外機や水槽など、何度も使う設備に使う。"
-        "並べると、寄せとずれで決めた場所を中心に格子状に置く。"});
+        {"別の建物アセットを部品として面の上に置く。室外機や水槽など、何度も使う設備に使う。並べると、寄せとずれで決めた場所を中心に格子状に置く。", "Places another building asset on a face as a part, for equipment used many times such as air conditioners and tanks. Multiple parts form a grid centered on the aligned and offset position."}});
 
     defs.push_back(NodeDef{
-        "roof.pitched", "勾配屋根", "屋根",
-        {{"shapes", "上面"}},
-        {{"roof", "屋根"}, {"gable", "妻壁"}},
-        {EnumParam("type", "種類", 0, {"切妻", "寄棟", "片流れ"}),
-         FloatParam("height", "高さ", 2.0f, 0.05f, 50.0f, "軒から棟までの高さ（m）"),
-         FloatParam("overhang", "軒の出", 0.4f, 0.0f, 5.0f, "壁から外へ張り出す長さ（m）"),
-         EnumParam("direction", "棟の向き", 0, {"X（横）", "Y（奥行き）"}, "切妻と片流れで、棟が延びる向き")},
+        "roof.pitched", {"勾配屋根", "Pitched Roof"}, NodeCategory::Roof,
+        {{"shapes", {"上面", "Top"}}},
+        {{"roof", {"屋根", "Roof"}}, {"gable", {"妻壁", "Gable Walls"}}},
+        {EnumParam("type", {"種類", "Type"}, 0, {{"切妻", "Gable"}, {"寄棟", "Hip"}, {"片流れ", "Shed"}}),
+         FloatParam("height", {"高さ", "Height"}, 2.0f, 0.05f, 50.0f, {"軒から棟までの高さ（m）", "Height from the eaves to the ridge (m)"}),
+         FloatParam("overhang", {"軒の出", "Overhang"}, 0.4f, 0.0f, 5.0f, {"壁から外へ張り出す長さ（m）", "How far it extends beyond the walls (m)"}),
+         EnumParam("direction", {"棟の向き", "Ridge Direction"}, 0, {{"X（横）", "X (Horizontal)"}, {"Y（奥行き）", "Y (Depth)"}}, {"切妻と片流れで、棟が延びる向き", "Direction of the ridge for gable and shed roofs"})},
         false,
-        "上面に勾配屋根を載せる。屋根の面は三角形や台形になるので、その先では割れない。"});
+        {"上面に勾配屋根を載せる。屋根の面は三角形や台形になるので、その先では割れない。", "Puts a pitched roof on a top face. Roof faces are triangles and trapezoids, so they cannot be split further."}});
 
     defs.push_back(NodeDef{
-        "mat.set", "マテリアル", "仕上げ",
-        {{"shapes", "形状"}},
-        {{"shapes", "形状"}},
-        {TextParam("material", "マテリアル", "wall", "プロジェクトのマテリアルの ID"),
-         TextParam("alt", "もう 1 つ", "", "一部の形状に使う別のマテリアルの ID（空なら使わない）"),
-         FloatParam("ratio", "割合", 0.0f, 0.0f, 1.0f, "「もう 1 つ」を使う形状の割合")},
+        "mat.set", {"マテリアル", "Material"}, NodeCategory::Finish,
+        {{"shapes", {"形状", "Shapes"}}},
+        {{"shapes", {"形状", "Shapes"}}},
+        {TextParam("material", {"マテリアル", "Material"}, "wall", {"マテリアルの名前。モデルのスロットになる", "Name of the material. It becomes a material slot of the model"}),
+         TextParam("alt", {"もう 1 つ", "Second"}, "", {"一部の形状に使う別のマテリアルの名前（空なら使わない）", "Name of another material used on some of the shapes (leave empty for none)"}),
+         FloatParam("ratio", {"割合", "Ratio"}, 0.0f, 0.0f, 1.0f, {"「もう 1 つ」を使う形状の割合", "Share of shapes that use Second"})},
         true,
-        "形状にマテリアルを割り当てる。割合を入れると、形状ごとに 2 つのマテリアルを振り分ける（明かりの点いた窓など）。"});
+        {"形状にマテリアルを割り当てる。割合を入れると、形状ごとに 2 つのマテリアルを振り分ける（明かりの点いた窓など）。", "Assigns a material to shapes. With a ratio, each shape gets one of two materials (such as lit windows)."}});
 
     defs.push_back(NodeDef{
-        "uv.project", "UV 投影", "UV",
-        {{"shapes", "形状"}},
-        {{"shapes", "形状"}},
-        {EnumParam("mode", "方法", 0, {"連続（メートル）", "面ごと（メートル）", "面に合わせる（0〜1）"},
-                   "連続: 割った面どうしで模様が続く。面ごと: 面の左上を原点にする。面に合わせる: 1 枚の絵を面いっぱいに貼る"),
-         FloatParam("scaleU", "U の倍率", 1.0f, 0.01f, 100.0f, "UV に掛ける値。大きいほど模様が細かくなる"),
-         FloatParam("scaleV", "V の倍率", 1.0f, 0.01f, 100.0f, "UV に掛ける値。大きいほど模様が細かくなる"),
-         FloatParam("offsetU", "U のずれ", 0.0f, -100.0f, 100.0f),
-         FloatParam("offsetV", "V のずれ", 0.0f, -100.0f, 100.0f),
-         EnumParam("rotate", "回転", 0, {"0°", "90°"})},
+        "uv.project", {"UV 投影", "UV Projection"}, NodeCategory::Uv,
+        {{"shapes", {"形状", "Shapes"}}},
+        {{"shapes", {"形状", "Shapes"}}},
+        {EnumParam("mode", {"方法", "Method"}, 0, {{"連続（メートル）", "Continuous (Meters)"}, {"面ごと（メートル）", "Per Face (Meters)"}, {"面に合わせる（0〜1）", "Fit to Face (0-1)"}},
+                   {"連続: 割った面どうしで模様が続く。面ごと: 面の左上を原点にする。面に合わせる: 1 枚の絵を面いっぱいに貼る", "Continuous: the pattern carries on across split faces. Per Face: the origin is the top left of each face. Fit to Face: one picture fills the face"}),
+         FloatParam("scaleU", {"U の倍率", "U Scale"}, 1.0f, 0.01f, 100.0f, {"UV に掛ける値。大きいほど模様が細かくなる", "Multiplier for the UVs. Larger values make the pattern finer"}),
+         FloatParam("scaleV", {"V の倍率", "V Scale"}, 1.0f, 0.01f, 100.0f, {"UV に掛ける値。大きいほど模様が細かくなる", "Multiplier for the UVs. Larger values make the pattern finer"}),
+         FloatParam("offsetU", {"U のずれ", "U Offset"}, 0.0f, -100.0f, 100.0f),
+         FloatParam("offsetV", {"V のずれ", "V Offset"}, 0.0f, -100.0f, 100.0f),
+         EnumParam("rotate", {"回転", "Rotation"}, 0, {{"0°", "0°"}, {"90°", "90°"}})},
         false,
-        "テクスチャを貼るための UV の付け方を決める。繰り返しの模様は「連続」、窓や扉の絵は「面に合わせる」を使う。"});
+        {"テクスチャを貼るための UV の付け方を決める。繰り返しの模様は「連続」、窓や扉の絵は「面に合わせる」を使う。", "Decides the UVs used for textures. Use Continuous for repeating patterns and Fit to Face for pictures of windows and doors."}});
 
     defs.push_back(NodeDef{
-        "uv.atlas", "UV 展開（ベイク用）", "UV",
-        {{"shapes", "形状"}},
-        {{"shapes", "形状"}},
-        {FloatParam("density", "テクセル密度", 16.0f, 0.5f, 512.0f, "1 m あたりのピクセル数。入りきらないときは自動で下げる"),
-         EnumParam("fit", "大きさ", 0, {"密度を保つ", "いっぱいに広げる"},
-                   "密度を保つ: 建物どうしで細かさが揃う。いっぱいに広げる: 入るかぎり密度を上げて、テクスチャを使い切る"),
-         EnumParam("resolution", "解像度", 1, {"512", "1024", "2048", "4096"}, "ベイク先のテクスチャの 1 辺"),
-         IntParam("padding", "余白", 2, 0, 32, "面と面の間のピクセル数（にじみ止め）"),
-         EnumParam("share", "重ね方", 0, {"重ねない", "同じ大きさの面を重ねる"},
-                   "重ねる: マテリアルと大きさが同じ面に同じ場所を使い、解像度を節約する。面ごとに違う結果（影、汚れ）を焼くときは重ねない")},
+        "uv.atlas", {"UV 展開（ベイク用）", "UV Unwrap (For Baking)"}, NodeCategory::Uv,
+        {{"shapes", {"形状", "Shapes"}}},
+        {{"shapes", {"形状", "Shapes"}}},
+        {FloatParam("density", {"テクセル密度", "Texel Density"}, 16.0f, 0.5f, 512.0f, {"1 m あたりのピクセル数。入りきらないときは自動で下げる", "Pixels per meter. Lowered automatically when the faces do not fit"}),
+         EnumParam("fit", {"大きさ", "Size"}, 0, {{"密度を保つ", "Keep Density"}, {"いっぱいに広げる", "Fill"}},
+                   {"密度を保つ: 建物どうしで細かさが揃う。いっぱいに広げる: 入るかぎり密度を上げて、テクスチャを使い切る", "Keep Density: the same detail on every building. Fill: raises the density as far as it fits to use the whole texture"}),
+         EnumParam("resolution", {"解像度", "Resolution"}, 1, {{"512", "512"}, {"1024", "1024"}, {"2048", "2048"}, {"4096", "4096"}}, {"ベイク先のテクスチャの 1 辺", "Side length of the texture to bake"}),
+         IntParam("padding", {"余白", "Padding"}, 2, 0, 32, {"面と面の間のピクセル数（にじみ止め）", "Pixels between faces (prevents bleeding)"}),
+         EnumParam("share", {"重ね方", "Overlap"}, 0, {{"重ねない", "None"}, {"同じ大きさの面を重ねる", "Overlap Same-Size Faces"}},
+                   {"重ねる: マテリアルと大きさが同じ面に同じ場所を使い、解像度を節約する。面ごとに違う結果（影、汚れ）を焼くときは重ねない", "Overlap: faces with the same material and size share one place to save resolution. Do not overlap when baking results that differ per face (shadows, dirt)"})},
         false,
-        "面を 1 枚のテクスチャに重ならないよう並べ、ベイク用の UV（2 つ目の UV）を作る。"
-        "立体は 6 面に開く。これより後ろで形を変えると割り付けが外れるので、出力の直前に置く。"});
+        {"面を 1 枚のテクスチャに重ならないよう並べ、ベイク用の UV（2 つ目の UV）を作る。立体は 6 面に開く。これより後ろで形を変えると割り付けが外れるので、出力の直前に置く。", "Lays faces out on one texture without overlaps to make UVs for baking (the second UV set). Solids unfold into 6 faces. Changing shapes after this breaks the layout, so put it right before the output."}});
 
     defs.push_back(NodeDef{
-        kOutputNodeType, "建物の出力", "出力",
-        {{"shapes", "形状"}},
+        kOutputNodeType, {"建物の出力", "Building Output"}, NodeCategory::Output,
+        {{"shapes", {"形状", "Shapes"}}},
         {},
         {},
         false,
-        "ここへ届いた形状が建物のメッシュになる。"});
+        {"ここへ届いた形状が建物のメッシュになる。", "Shapes that reach this node become the building mesh."}});
 
     return defs;
 }
@@ -370,6 +364,20 @@ void MixString(uint64_t& hash, std::string_view text) {
 }
 
 }  // namespace
+
+ui::LocalizedText CategoryLabel(NodeCategory category) {
+    switch (category) {
+        case NodeCategory::Lot:     return {"敷地", "Lot"};
+        case NodeCategory::Curve:   return {"曲線", "Curve"};
+        case NodeCategory::Surface: return {"曲面", "Surface"};
+        case NodeCategory::Shape:   return {"形状", "Shape"};
+        case NodeCategory::Part:    return {"部品", "Part"};
+        case NodeCategory::Roof:    return {"屋根", "Roof"};
+        case NodeCategory::Finish:  return {"仕上げ", "Finish"};
+        case NodeCategory::Uv:      return {"UV", "UV"};
+        default:                    return {"出力", "Output"};
+    }
+}
 
 int NodeDef::FindInput(std::string_view name) const {
     return FindByName(inputs, name);

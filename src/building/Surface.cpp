@@ -1280,94 +1280,94 @@ bool EvaluateSurfaceNode(const Node& node, const std::vector<ShapeSet>& inputs, 
 
 void AppendSurfaceNodeDefs(std::vector<NodeDef>& defs) {
     defs.push_back(NodeDef{
-        "curve.draw", "曲線を描く", "曲線", {}, {{"curves", "曲線"}},
-        {EnumParam("plane", "描く向き", 0, {"上から", "正面から", "横から"}, "点を描く図の向き。上から: x と z（正面が +Z）。正面から: x と高さ。横から: 手前への距離と高さ"),
-         TextParam("points", "点", "-20,8 -8,0 8,0 20,8", "曲線が通る点の並び。「横,縦」を空白で区切る（m）"),
-         EnumParam("shape", "つなぎ方", 0, {"なめらか", "折れ線"}),
-         EnumParam("closed", "端", 0, {"開いた線", "閉じた輪"}),
-         IntParam("segments", "分割数", 8, 1, 64, "点と点の間を何本の線分で表すか（なめらかのとき）"),
-         FloatParam("offset", "描く面の位置", 0.0f, -500.0f, 500.0f, "上から: 高さ。正面から: 手前へのずれ。横から: 右へのずれ（m）"),
-         TextParam("heights", "うねり", "", "線に沿って、描く面から離す距離。「位置,距離」を空白で区切る（位置は 0〜1）。上から描いた線なら高さの変化になる。空なら平ら")},
+        "curve.draw", {"曲線を描く", "Draw Curve"}, NodeCategory::Curve, {}, {{"curves", {"曲線", "Curve"}}},
+        {EnumParam("plane", {"描く向き", "Drawing Plane"}, 0, {{"上から", "Top"}, {"正面から", "Front"}, {"横から", "Side"}}, {"点を描く図の向き。上から: x と z（正面が +Z）。正面から: x と高さ。横から: 手前への距離と高さ", "View used to draw the points. Top: x and z (front is +Z). Front: x and height. Side: distance toward the front and height"}),
+         TextParam("points", {"点", "Points"}, "-20,8 -8,0 8,0 20,8", {"曲線が通る点の並び。「横,縦」を空白で区切る（m）", "List of points the curve passes through: \"horizontal,vertical\" separated by spaces (m)"}),
+         EnumParam("shape", {"つなぎ方", "Connection"}, 0, {{"なめらか", "Smooth"}, {"折れ線", "Polyline"}}),
+         EnumParam("closed", {"端", "Ends"}, 0, {{"開いた線", "Open Line"}, {"閉じた輪", "Closed Loop"}}),
+         IntParam("segments", {"分割数", "Segments"}, 8, 1, 64, {"点と点の間を何本の線分で表すか（なめらかのとき）", "Number of segments between two points (when Smooth)"}),
+         FloatParam("offset", {"描く面の位置", "Plane Position"}, 0.0f, -500.0f, 500.0f, {"上から: 高さ。正面から: 手前へのずれ。横から: 右へのずれ（m）", "Top: height. Front: offset toward the front. Side: offset to the right (m)"}),
+         TextParam("heights", {"うねり", "Undulation"}, "", {"線に沿って、描く面から離す距離。「位置,距離」を空白で区切る（位置は 0〜1）。上から描いた線なら高さの変化になる。空なら平ら", "Distance from the drawing plane along the line: \"position,distance\" separated by spaces (position is 0-1). For a line drawn from the top, this changes the height. Flat when empty"})},
         false,
-        "点を通る曲線。上から見た形と「うねり」を合わせると、立体の曲線になる。面を張る、断面を通す、部品を並べる、の元に使う。"});
+        {"点を通る曲線。上から見た形と「うねり」を合わせると、立体の曲線になる。面を張る、断面を通す、部品を並べる、の元に使う。", "A curve through the points. Combine the drawn shape with Undulation to get a 3D curve. Use it to skin surfaces, sweep profiles or place parts along it."}});
 
     defs.push_back(NodeDef{
-        "curve.outline", "面の縁を曲線にする", "曲線", {{"shapes", "面"}}, {{"curves", "曲線"}},
-        {FloatParam("lift", "高さ", 0.0f, -300.0f, 600.0f, "面から離す距離（m）")},
-        false, "敷地や壁などの面の縁を、閉じた曲線として取り出す。楕円の敷地や、押し出した上面を、面を張る元にできる。"});
+        "curve.outline", {"面の縁を曲線にする", "Face Edge to Curve"}, NodeCategory::Curve, {{"shapes", {"面", "Face"}}}, {{"curves", {"曲線", "Curve"}}},
+        {FloatParam("lift", {"高さ", "Height"}, 0.0f, -300.0f, 600.0f, {"面から離す距離（m）", "Distance away from the face (m)"})},
+        false, {"敷地や壁などの面の縁を、閉じた曲線として取り出す。楕円の敷地や、押し出した上面を、面を張る元にできる。", "Extracts the edge of a face, such as a lot or a wall, as a closed curve. Lets you skin a surface from an oval lot or an extruded top."}});
 
     defs.push_back(NodeDef{
-        "curve.fill", "輪を平らな面にする", "曲線", {{"curves", "曲線"}}, {{"shapes", "面"}}, {},
-        false, "閉じた曲線の中を、平らな面でふさぐ。「押し出す」へ繋げば床や段になり、窓割りや屋根など、ほかの形状のノードにも使える。開いた線は、両端を結ぶ。"});
+        "curve.fill", {"輪を平らな面にする", "Fill Loop"}, NodeCategory::Curve, {{"curves", {"曲線", "Curve"}}}, {{"shapes", {"面", "Face"}}}, {},
+        false, {"閉じた曲線の中を、平らな面でふさぐ。「押し出す」へ繋げば床や段になり、窓割りや屋根など、ほかの形状のノードにも使える。開いた線は、両端を結ぶ。", "Fills a closed curve with a flat face. Connect it to Extrude to make floors and steps, or to other shape nodes such as window splits and roofs. An open line is closed between its ends."}});
 
     defs.push_back(NodeDef{
-        "curve.transform", "曲線・曲面を動かす", "曲線", {{"shapes", "曲線・曲面"}}, {{"shapes", "曲線・曲面"}},
-        {IntParam("count", "数", 1, 1, 200, "作る数。2 つ目からは、同じ動かし方をもう 1 回ずつ重ねる"),
-         EnumParam("keep", "1 つ目", 0, {"動かす", "元の場所に残す"}),
-         FloatParam("moveX", "移動 X", 0.0f, -500.0f, 500.0f, "右へ（m）"), FloatParam("moveY", "移動 Y", 0.0f, -500.0f, 500.0f, "上へ（m）"),
-         FloatParam("moveZ", "移動 Z", 0.0f, -500.0f, 500.0f, "手前へ（m）"),
-         FloatParam("rotateX", "回転 X", 0.0f, -360.0f, 360.0f, "左右の軸のまわり（度）"), FloatParam("rotateY", "回転 Y", 0.0f, -360.0f, 360.0f, "上下の軸のまわり（度）"),
-         FloatParam("rotateZ", "回転 Z", 0.0f, -360.0f, 360.0f, "奥行きの軸のまわり（度）"),
-         FloatParam("scaleX", "倍率 X", 1.0f, -10.0f, 10.0f), FloatParam("scaleY", "倍率 Y", 1.0f, -10.0f, 10.0f), FloatParam("scaleZ", "倍率 Z", 1.0f, -10.0f, 10.0f),
-         EnumParam("pivot", "中心", 0, {"建物の原点", "形の中心"}, "回転と拡大の中心")},
-        false, "曲線や曲面を、拡大・回転・移動の順で動かす。数を増やすと、少しずつ動かした写しが並ぶ（塔のねじれ、並んだアーチなど）。"});
+        "curve.transform", {"曲線・曲面を動かす", "Move Curves / Surfaces"}, NodeCategory::Curve, {{"shapes", {"曲線・曲面", "Curves / Surfaces"}}}, {{"shapes", {"曲線・曲面", "Curves / Surfaces"}}},
+        {IntParam("count", {"数", "Count"}, 1, 1, 200, {"作る数。2 つ目からは、同じ動かし方をもう 1 回ずつ重ねる", "Number to make. From the second one on, the same movement is applied once more each time"}),
+         EnumParam("keep", {"1 つ目", "First One"}, 0, {{"動かす", "Move"}, {"元の場所に残す", "Keep in Place"}}),
+         FloatParam("moveX", {"移動 X", "Move X"}, 0.0f, -500.0f, 500.0f, {"右へ（m）", "To the right (m)"}), FloatParam("moveY", {"移動 Y", "Move Y"}, 0.0f, -500.0f, 500.0f, {"上へ（m）", "Up (m)"}),
+         FloatParam("moveZ", {"移動 Z", "Move Z"}, 0.0f, -500.0f, 500.0f, {"手前へ（m）", "Toward the front (m)"}),
+         FloatParam("rotateX", {"回転 X", "Rotate X"}, 0.0f, -360.0f, 360.0f, {"左右の軸のまわり（度）", "Around the left-right axis (degrees)"}), FloatParam("rotateY", {"回転 Y", "Rotate Y"}, 0.0f, -360.0f, 360.0f, {"上下の軸のまわり（度）", "Around the vertical axis (degrees)"}),
+         FloatParam("rotateZ", {"回転 Z", "Rotate Z"}, 0.0f, -360.0f, 360.0f, {"奥行きの軸のまわり（度）", "Around the front-back axis (degrees)"}),
+         FloatParam("scaleX", {"倍率 X", "Scale X"}, 1.0f, -10.0f, 10.0f), FloatParam("scaleY", {"倍率 Y", "Scale Y"}, 1.0f, -10.0f, 10.0f), FloatParam("scaleZ", {"倍率 Z", "Scale Z"}, 1.0f, -10.0f, 10.0f),
+         EnumParam("pivot", {"中心", "Pivot"}, 0, {{"建物の原点", "Building Origin"}, {"形の中心", "Shape Center"}}, {"回転と拡大の中心", "Center of rotation and scaling"})},
+        false, {"曲線や曲面を、拡大・回転・移動の順で動かす。数を増やすと、少しずつ動かした写しが並ぶ（塔のねじれ、並んだアーチなど）。", "Scales, rotates and then moves curves and surfaces. Raise the count for a row of copies that move step by step (twisting towers, rows of arches)."}});
 
     defs.push_back(NodeDef{
-        "curve.resample", "曲線を割り直す", "曲線", {{"curves", "曲線"}}, {{"curves", "曲線"}},
-        {EnumParam("mode", "決め方", 0, {"間隔", "数"}), FloatParam("spacing", "間隔", 2.0f, 0.01f, 200.0f, "点の間隔の目安（m）"),
-         IntParam("count", "数", 16, 1, 1024, "区間の数"),
-         FloatParam("start", "始まり", 0.0f, 0.0f, 1.0f, "残す範囲の始まり（全長が 1）"), FloatParam("end", "終わり", 1.0f, 0.0f, 1.0f, "残す範囲の終わり（全長が 1）")},
-        false, "点の間隔を揃える。始まりと終わりで、線の一部だけを切り出せる。"});
+        "curve.resample", {"曲線を割り直す", "Resample Curve"}, NodeCategory::Curve, {{"curves", {"曲線", "Curve"}}}, {{"curves", {"曲線", "Curve"}}},
+        {EnumParam("mode", {"決め方", "Method"}, 0, {{"間隔", "Spacing"}, {"数", "Count"}}), FloatParam("spacing", {"間隔", "Spacing"}, 2.0f, 0.01f, 200.0f, {"点の間隔の目安（m）", "Approximate spacing of the points (m)"}),
+         IntParam("count", {"数", "Count"}, 16, 1, 1024, {"区間の数", "Number of segments"}),
+         FloatParam("start", {"始まり", "Start"}, 0.0f, 0.0f, 1.0f, {"残す範囲の始まり（全長が 1）", "Start of the range to keep (the whole length is 1)"}), FloatParam("end", {"終わり", "End"}, 1.0f, 0.0f, 1.0f, {"残す範囲の終わり（全長が 1）", "End of the range to keep (the whole length is 1)"})},
+        false, {"点の間隔を揃える。始まりと終わりで、線の一部だけを切り出せる。", "Evens out the spacing of the points. Start and End cut out part of the line."}});
 
     defs.push_back(NodeDef{
-        "surface.skin", "曲線に面を張る", "曲面", {{"curves", "曲線"}}, {{"shapes", "曲面"}},
-        {EnumParam("order", "並べる順", 0, {"繋いだ順", "下から上", "奥から手前", "左から右"}, "面を張る曲線の順番"),
-         EnumParam("across", "線の間", 1, {"まっすぐ", "なめらか"}, "なめらかは、曲線が 3 本以上のときに効く"),
-         EnumParam("closed", "最後の線", 0, {"開いたまま", "最初の線へ戻る"}, "最初の線へ戻ると、輪になる（3 本以上のとき）"),
-         IntParam("segments", "線に沿った分割", 48, 1, 512, "曲線に沿って何枚に割るか"),
-         IntParam("between", "線の間の分割", 6, 1, 64, "隣り合う曲線の間を何枚に割るか"),
-         EnumParam("align", "点の対応", 0, {"ねじれないように合わせる", "描いた順のまま"}, "曲線どうしの始まりと向きの合わせ方"),
-         EnumParam("side", "表", 0, {"そのまま", "裏返す"}, "面が裏向き（見えない・暗い）のときに裏返す")},
-        false, "並んだ曲線の間に、1 枚のなめらかな面を張る。屋根、うねる壁、塔の胴、橋の桁などの元。厚みは「厚みを付ける」で付ける。"});
+        "surface.skin", {"曲線に面を張る", "Skin Curves"}, NodeCategory::Surface, {{"curves", {"曲線", "Curve"}}}, {{"shapes", {"曲面", "Surface"}}},
+        {EnumParam("order", {"並べる順", "Order"}, 0, {{"繋いだ順", "As Connected"}, {"下から上", "Bottom to Top"}, {"奥から手前", "Back to Front"}, {"左から右", "Left to Right"}}, {"面を張る曲線の順番", "Order of the curves to skin"}),
+         EnumParam("across", {"線の間", "Between Lines"}, 1, {{"まっすぐ", "Straight"}, {"なめらか", "Smooth"}}, {"なめらかは、曲線が 3 本以上のときに効く", "Smooth takes effect with 3 or more curves"}),
+         EnumParam("closed", {"最後の線", "Last Line"}, 0, {{"開いたまま", "Leave Open"}, {"最初の線へ戻る", "Return to First Line"}}, {"最初の線へ戻ると、輪になる（3 本以上のとき）", "Returning to the first line makes a loop (with 3 or more curves)"}),
+         IntParam("segments", {"線に沿った分割", "Segments Along Line"}, 48, 1, 512, {"曲線に沿って何枚に割るか", "Number of divisions along the curves"}),
+         IntParam("between", {"線の間の分割", "Segments Between Lines"}, 6, 1, 64, {"隣り合う曲線の間を何枚に割るか", "Number of divisions between neighboring curves"}),
+         EnumParam("align", {"点の対応", "Point Matching"}, 0, {{"ねじれないように合わせる", "Avoid Twisting"}, {"描いた順のまま", "As Drawn"}}, {"曲線どうしの始まりと向きの合わせ方", "How the starts and directions of the curves are matched"}),
+         EnumParam("side", {"表", "Front Side"}, 0, {{"そのまま", "As Is"}, {"裏返す", "Flip"}}, {"面が裏向き（見えない・暗い）のときに裏返す", "Flip when the surface faces away (invisible or dark)"})},
+        false, {"並んだ曲線の間に、1 枚のなめらかな面を張る。屋根、うねる壁、塔の胴、橋の桁などの元。厚みは「厚みを付ける」で付ける。", "Stretches one smooth surface across the curves. For roofs, wavy walls, tower bodies and bridge girders. Add thickness with Thicken."}});
 
     defs.push_back(NodeDef{
-        "surface.sweep", "曲線に断面を通す", "曲面", {{"path", "通る曲線"}, {"profile", "断面の曲線"}}, {{"shapes", "曲面"}},
-        {EnumParam("shape", "断面", 0, {"円", "四角"}, "断面の曲線を繋がないときの形"),
-         FloatParam("width", "幅", 0.4f, 0.01f, 100.0f, "断面の横の大きさ（m）"), FloatParam("height", "高さ", 0.4f, 0.01f, 100.0f, "断面の縦の大きさ（m）"),
-         IntParam("sides", "円の角数", 10, 3, 48),
-         TextParam("scales", "太さの変化", "", "線に沿った倍率。「位置,倍率」を空白で区切る（位置は 0〜1）。空なら同じ太さ"),
-         FloatParam("twist", "ねじり", 0.0f, -3600.0f, 3600.0f, "始まりから終わりまでに断面を回す角度（度）"),
-         EnumParam("upright", "断面の向き", 0, {"上を保つ", "曲線に任せる"}, "曲線に任せると、真上へ向かう線や輪でもねじれにくい"),
-         EnumParam("caps", "両端", 0, {"ふさぐ", "開けておく"})},
-        false, "曲線に沿って断面を通す。何も繋がなければ管や角材になる。断面は「正面から」描いた曲線（右が外、上が上）を繋ぐ。鉄骨、手すり、アーチ、トラスに使う。"});
+        "surface.sweep", {"曲線に断面を通す", "Sweep Along Curve"}, NodeCategory::Surface, {{"path", {"通る曲線", "Path"}}, {"profile", {"断面の曲線", "Profile Curve"}}}, {{"shapes", {"曲面", "Surface"}}},
+        {EnumParam("shape", {"断面", "Profile"}, 0, {{"円", "Circle"}, {"四角", "Square"}}, {"断面の曲線を繋がないときの形", "Shape used when no profile curve is connected"}),
+         FloatParam("width", {"幅", "Width"}, 0.4f, 0.01f, 100.0f, {"断面の横の大きさ（m）", "Horizontal size of the profile (m)"}), FloatParam("height", {"高さ", "Height"}, 0.4f, 0.01f, 100.0f, {"断面の縦の大きさ（m）", "Vertical size of the profile (m)"}),
+         IntParam("sides", {"円の角数", "Circle Sides"}, 10, 3, 48),
+         TextParam("scales", {"太さの変化", "Thickness Change"}, "", {"線に沿った倍率。「位置,倍率」を空白で区切る（位置は 0〜1）。空なら同じ太さ", "Multiplier along the line: \"position,scale\" separated by spaces (position is 0-1). Constant when empty"}),
+         FloatParam("twist", {"ねじり", "Twist"}, 0.0f, -3600.0f, 3600.0f, {"始まりから終わりまでに断面を回す角度（度）", "Angle the profile turns from start to end (degrees)"}),
+         EnumParam("upright", {"断面の向き", "Profile Orientation"}, 0, {{"上を保つ", "Keep Upright"}, {"曲線に任せる", "Follow Curve"}}, {"曲線に任せると、真上へ向かう線や輪でもねじれにくい", "Follow Curve twists less on loops and on lines that go straight up"}),
+         EnumParam("caps", {"両端", "Ends"}, 0, {{"ふさぐ", "Capped"}, {"開けておく", "Open"}})},
+        false, {"曲線に沿って断面を通す。何も繋がなければ管や角材になる。断面は「正面から」描いた曲線（右が外、上が上）を繋ぐ。鉄骨、手すり、アーチ、トラスに使う。", "Sweeps a profile along a curve. With nothing connected it makes pipes or square bars. For the profile, connect a curve drawn from the Front (right is outward, up is up). For steel frames, handrails, arches and trusses."}});
 
     defs.push_back(NodeDef{
-        "surface.revolve", "回して面にする", "曲面", {{"curves", "曲線"}}, {{"shapes", "曲面"}},
-        {FloatParam("angle", "角度", 360.0f, 1.0f, 360.0f, "回す角度（度）"), FloatParam("start", "始まり", 0.0f, -360.0f, 360.0f, "始まりの向き（度）。0 が正面で、上から見て反時計回り"),
-         IntParam("segments", "分割数", 48, 3, 256), EnumParam("side", "表", 0, {"外", "内"})},
-        false, "正面か横から描いた曲線を、建物の中心の縦の軸のまわりに回す。ドーム、塔、すり鉢など。"});
+        "surface.revolve", {"回して面にする", "Revolve"}, NodeCategory::Surface, {{"curves", {"曲線", "Curve"}}}, {{"shapes", {"曲面", "Surface"}}},
+        {FloatParam("angle", {"角度", "Angle"}, 360.0f, 1.0f, 360.0f, {"回す角度（度）", "Angle to revolve (degrees)"}), FloatParam("start", {"始まり", "Start"}, 0.0f, -360.0f, 360.0f, {"始まりの向き（度）。0 が正面で、上から見て反時計回り", "Starting direction (degrees). 0 is the front, counterclockwise from above"}),
+         IntParam("segments", {"分割数", "Segments"}, 48, 3, 256), EnumParam("side", {"表", "Front Side"}, 0, {{"外", "Outside"}, {"内", "Inside"}})},
+        false, {"正面か横から描いた曲線を、建物の中心の縦の軸のまわりに回す。ドーム、塔、すり鉢など。", "Revolves a curve drawn from the Front or Side around the vertical axis at the building center. For domes, towers and bowls."}});
 
     defs.push_back(NodeDef{
-        "surface.panel", "面をパネルに割る", "曲面", {{"shapes", "曲面"}}, {{"panels", "パネル"}, {"sides", "側面"}, {"faces", "平らな面"}},
-        {EnumParam("pattern", "割り方", 0, {"四角", "三角", "菱形"}),
-         FloatParam("sizeU", "横の大きさ", 3.0f, 0.05f, 200.0f, "パネルの横の大きさの目安（m）"), FloatParam("sizeV", "縦の大きさ", 3.0f, 0.05f, 200.0f, "パネルの縦の大きさの目安（m）"),
-         IntParam("countU", "横の数", 0, 0, 500, "0 なら大きさから決める"), IntParam("countV", "縦の数", 0, 0, 500, "0 なら大きさから決める"),
-         FloatParam("gap", "目地", 0.05f, 0.0f, 10.0f, "隣のパネルとの隙間（m）"),
-         FloatParam("depth", "出入り", 0.0f, -10.0f, 10.0f, "面から出す距離（m）。マイナスで引っ込める")},
-        false, "曲面を、曲面に沿ったパネルに割る。続けて「割合で選ぶ」や「並びで選ぶ」で材料を変えられる。平らな面は、部品や箱を載せるための矩形。"});
+        "surface.panel", {"面をパネルに割る", "Panelize"}, NodeCategory::Surface, {{"shapes", {"曲面", "Surface"}}}, {{"panels", {"パネル", "Panel"}}, {"sides", {"側面", "Sides"}}, {"faces", {"平らな面", "Flat Faces"}}},
+        {EnumParam("pattern", {"割り方", "Pattern"}, 0, {{"四角", "Square"}, {"三角", "Triangle"}, {"菱形", "Diamond"}}),
+         FloatParam("sizeU", {"横の大きさ", "Size U"}, 3.0f, 0.05f, 200.0f, {"パネルの横の大きさの目安（m）", "Approximate horizontal size of a panel (m)"}), FloatParam("sizeV", {"縦の大きさ", "Size V"}, 3.0f, 0.05f, 200.0f, {"パネルの縦の大きさの目安（m）", "Approximate vertical size of a panel (m)"}),
+         IntParam("countU", {"横の数", "Count X"}, 0, 0, 500, {"0 なら大きさから決める", "0 decides it from the size"}), IntParam("countV", {"縦の数", "Count Y"}, 0, 0, 500, {"0 なら大きさから決める", "0 decides it from the size"}),
+         FloatParam("gap", {"目地", "Gap"}, 0.05f, 0.0f, 10.0f, {"隣のパネルとの隙間（m）", "Gap to the next panel (m)"}),
+         FloatParam("depth", {"出入り", "Offset"}, 0.0f, -10.0f, 10.0f, {"面から出す距離（m）。マイナスで引っ込める", "Distance out from the surface (m). Negative moves it in"})},
+        false, {"曲面を、曲面に沿ったパネルに割る。続けて「割合で選ぶ」や「並びで選ぶ」で材料を変えられる。平らな面は、部品や箱を載せるための矩形。", "Divides a surface into panels that follow it. Use Select by Ratio or Select by Order next to vary the materials. Flat Faces are rectangles for placing parts and boxes."}});
 
     defs.push_back(NodeDef{
-        "surface.lines", "面から線を取り出す", "曲面", {{"shapes", "曲面"}}, {{"curves", "曲線"}},
-        {EnumParam("direction", "向き", 0, {"縦", "横", "斜め（片方）", "斜め（両方）", "縁"}, "縦: 張った曲線から曲線へ渡る線。横: 張った曲線に沿う線"),
-         IntParam("count", "数", 12, 1, 500, "割る数。輪でない面では、両端の線も入るので 1 本多い"),
-         IntParam("rows", "斜めの段", 4, 1, 200, "斜めの線が下から上まで進む間の升の数。パネルの縦の数に合わせると、線が目地に重なる"),
-         FloatParam("lift", "面から離す", 0.0f, -20.0f, 20.0f, "表へ離す距離（m）。マイナスで裏へ")},
-        false, "曲面の上の線を曲線として取り出す。続けて「曲線に断面を通す」を繋ぐと、桟・垂木・斜め格子の骨組みになる。"});
+        "surface.lines", {"面から線を取り出す", "Extract Lines"}, NodeCategory::Surface, {{"shapes", {"曲面", "Surface"}}}, {{"curves", {"曲線", "Curve"}}},
+        {EnumParam("direction", {"向き", "Direction"}, 0, {{"縦", "Height on Face"}, {"横", "Horizontal"}, {"斜め（片方）", "Diagonal (One Way)"}, {"斜め（両方）", "Diagonal (Both Ways)"}, {"縁", "Edges"}}, {"縦: 張った曲線から曲線へ渡る線。横: 張った曲線に沿う線", "Vertical: lines that cross from curve to curve. Horizontal: lines along the skinned curves"}),
+         IntParam("count", {"数", "Count"}, 12, 1, 500, {"割る数。輪でない面では、両端の線も入るので 1 本多い", "Number of divisions. On surfaces that are not loops there is one more line, because both ends are included"}),
+         IntParam("rows", {"斜めの段", "Diagonal Rows"}, 4, 1, 200, {"斜めの線が下から上まで進む間の升の数。パネルの縦の数に合わせると、線が目地に重なる", "Number of cells a diagonal crosses from bottom to top. Match the panel Count V to put the lines on the gaps"}),
+         FloatParam("lift", {"面から離す", "Offset from Surface"}, 0.0f, -20.0f, 20.0f, {"表へ離す距離（m）。マイナスで裏へ", "Distance toward the front (m). Negative goes to the back"})},
+        false, {"曲面の上の線を曲線として取り出す。続けて「曲線に断面を通す」を繋ぐと、桟・垂木・斜め格子の骨組みになる。", "Extracts lines on a surface as curves. Connect Sweep Along Curve next to make mullions, rafters and diagonal frames."}});
 
     defs.push_back(NodeDef{
-        "surface.thicken", "厚みを付ける", "曲面", {{"shapes", "曲面"}}, {{"shapes", "すべて"}, {"top", "表"}, {"bottom", "裏"}, {"sides", "小口"}},
-        {FloatParam("thickness", "厚み", 0.3f, 0.001f, 20.0f, "（m）"), EnumParam("side", "付ける側", 0, {"裏へ", "表へ", "両側へ"})},
-        false, "曲面やパネルに厚みを付けて、裏と小口のある板にする。"});
+        "surface.thicken", {"厚みを付ける", "Thicken"}, NodeCategory::Surface, {{"shapes", {"曲面", "Surface"}}}, {{"shapes", {"すべて", "All"}}, {"top", {"表", "Front Side"}}, {"bottom", {"裏", "Back"}}, {"sides", {"小口", "Edge"}}},
+        {FloatParam("thickness", {"厚み", "Thickness"}, 0.3f, 0.001f, 20.0f, {"（m）", "(m)"}), EnumParam("side", {"付ける側", "Thicken Side"}, 0, {{"裏へ", "To Back"}, {"表へ", "To Front"}, {"両側へ", "Both Sides"}})},
+        false, {"曲面やパネルに厚みを付けて、裏と小口のある板にする。", "Gives surfaces and panels thickness, making slabs with a back and edges."}});
 }
 
 }  // namespace tg::building
