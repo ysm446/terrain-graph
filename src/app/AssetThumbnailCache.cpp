@@ -27,7 +27,7 @@ bool AssetThumbnailCache::Supports(const fs::path& path) {
     const auto ext = Extension(path);
     return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".tga" || ext == ".bmp" ||
            ext == ".exr" || ext == ".hdr" || ext == ".tgmat" || ext == ".tglayer" || ext == ".tgsky" ||
-           ext == ".tgmodel" || ext == ".fbx" || ext == ".tgvegetation" || ext == ".tgbuilding" || ext == ".tgscene" || ext == ".tgboundary";
+           ext == ".tgmodel" || ext == ".fbx" || ext == ".tgvegetation" || ext == ".tgbuilding" || ext == ".tgscene" || ext == ".tgboundary" || ext == ".sgraph";
 }
 void AssetThumbnailCache::BeginRequests() { m_requests.clear(); ++m_frame; }
 D3D12_GPU_DESCRIPTOR_HANDLE AssetThumbnailCache::Request(const fs::path& path) {
@@ -48,6 +48,10 @@ bool AssetThumbnailCache::Stale(const fs::path& path) const {
 }
 void AssetThumbnailCache::Refresh(const fs::path& path) {
     if (Stale(path)) m_refresh.insert(path);
+}
+void AssetThumbnailCache::MarkChanged(const fs::path& path) {
+    if (const auto found = m_entries.find(path); found != m_entries.end()) found->second.stale = true;
+    Refresh(path);
 }
 bool AssetThumbnailCache::HasPendingWork() const {
     if (!m_pendingModel.empty()) return true;
@@ -291,7 +295,8 @@ void AssetThumbnailCache::Process(rhi::Device& device, rhi::PipelineCache& pipel
     // 作り直しはアセットを丸ごと読み込むので 1 つ数秒かかり、フォルダを開くたびに画面が止まるため。
     // 作り直すのは、保存済みのものが無いときと、頼まれたとき（Refresh。アセットのクリック）だけ。
     const bool current = io::ThumbnailIsCurrent(m_diskRecord);
-    const bool refresh = m_refresh.erase(path) > 0;
+    // マテリアルグラフだけは、焼くのが速い（数十 ms）ので古ければ自動で作り直す。
+    const bool refresh = m_refresh.erase(path) > 0 || extension == ".sgraph";
     std::error_code imageError;
     if (current || (!refresh && fs::is_regular_file(m_diskRecord.image, imageError))) {
         if (BuildImage(device, m_diskRecord.image, thumbnail)) {
@@ -306,7 +311,7 @@ void AssetThumbnailCache::Process(rhi::Device& device, rhi::PipelineCache& pipel
         Store(device, path, std::move(thumbnail));
         return;
     }
-    if (extension != ".tgmat" && extension != ".tglayer" && extension != ".tgsky" && extension != ".tgmodel" && extension != ".fbx" && extension != ".tgvegetation" && extension != ".tgbuilding") {
+    if (extension != ".tgmat" && extension != ".tglayer" && extension != ".tgsky" && extension != ".tgmodel" && extension != ".fbx" && extension != ".tgvegetation" && extension != ".tgbuilding" && extension != ".sgraph") {
         if (!BuildImage(device, path, thumbnail)) device.DeferRelease(thumbnail);
         Store(device, path, std::move(thumbnail));
         return;
@@ -317,6 +322,12 @@ void AssetThumbnailCache::Process(rhi::Device& device, rhi::PipelineCache& pipel
         renderer::ModelAsset model;
         loaded = renderer::LoadModel(path, model);
         if (loaded) m_models.push_back(std::move(model));
+    } else if (extension == ".sgraph") {
+        // グラフだけを参照する仮のマテリアル。下の Sync がグラフを焼いてマップを割り当てる。
+        auto* material = m_materials.FindMutable(m_materials.Add(ToUtf8Display(path.filename())));
+        material->graphPath = path;
+        material->flatThumbnail = true;
+        loaded = true;
     } else {
         nlohmann::json header;
         compositor::PaintMaskStore unusedPaint;
@@ -328,6 +339,7 @@ void AssetThumbnailCache::Process(rhi::Device& device, rhi::PipelineCache& pipel
         else loaded = io::LoadSharedAsset(workspace, path, device, pipelines, refs);
     }
     if (loaded) m_materialGraphs.Sync(device, pipelines, m_materials, m_textures);
+    if (extension == ".sgraph" && !m_materialGraphs.Error(path).empty()) loaded = false;
     if (loaded && !m_models.empty()) {
         if (m_modelPreview.Prepare(device, m_models.front(), 0)) { m_pendingModel = path; return; }
     } else if (loaded && !m_materials.Entries().empty()) {

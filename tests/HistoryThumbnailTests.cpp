@@ -58,6 +58,14 @@ int main() {
     check(original.image == changed.image && !tg::io::ThumbnailIsCurrent(changed), "dependency change invalidates same cache slot");
     fs::remove(image, error);
     check(changed.stamp != tg::io::AssetThumbnailRecord(workspace, material).stamp, "missing dependency invalidates");
+    // マテリアルグラフは、グラフ自身と、参照する画像（相対パスの文字列）の変更で作り直す。
+    const auto graph = a / "graph.sgraph", graphImage = a / "graph.png";
+    std::ofstream(graphImage).put('a');
+    std::ofstream(graph) << R"({"nodes":[{"params":{"path":"graph.png"}}]})";
+    const auto graphRecord = tg::io::AssetThumbnailRecord(workspace, graph);
+    check(graphRecord.stamp == tg::io::AssetThumbnailRecord(workspace, graph).stamp, "material graph stamp is stable");
+    std::ofstream(graphImage, std::ios::app).put('b');
+    check(graphRecord.stamp != tg::io::AssetThumbnailRecord(workspace, graph).stamp, "material graph image invalidates");
     const auto scene = a / "scene.tgscene";
     nlohmann::json sceneDocument = {{"textures", nlohmann::json::array()}, {"materials", nlohmann::json::array()},
         {"models", nlohmann::json::array()}, {"skies", nlohmann::json::array()}};

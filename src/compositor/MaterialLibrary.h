@@ -125,6 +125,8 @@ struct MaterialAsset {
     // 一覧に出すサムネイル。マップかパラメータを変えたら作り直す。
     rhi::GpuTexture thumbnail;
     bool thumbnailDirty = true;
+    // 球ではなく、マップ全体を正面から見た平面に描く（マテリアルグラフのサムネイル）。
+    bool flatThumbnail = false;
 };
 
 // チャンネル指定をシェーダへ渡す形へ詰める。並びは TG_CHANNEL_SLOT_* と一致させること。

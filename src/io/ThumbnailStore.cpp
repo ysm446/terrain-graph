@@ -75,6 +75,7 @@ ThumbnailRecord AssetThumbnailRecord(ProjectWorkspace& workspace, const fs::path
                           : path.extension() == L".tgboundary" ? "thumbnail-boundary-v2"
                           // モデルは背景を透明にした（v2）。前の版の画像は「古いもの」として出る。
                           : path.extension() == L".tgmodel" || path.extension() == L".fbx" || path.extension() == L".tgvegetation" || path.extension() == L".tgbuilding" ? "thumbnail-model-v2"
+                          : path.extension() == L".sgraph" ? "thumbnail-material-graph-v1"
                                                                : "thumbnail-v1");
     std::unordered_set<std::string> visited;
     std::function<void(const fs::path&)> visit;
@@ -89,7 +90,7 @@ ThumbnailRecord AssetThumbnailRecord(ProjectWorkspace& workspace, const fs::path
         if (!error) stamp = Hash(std::to_string(size), stamp);
         const auto extension = file.extension().wstring();
         if (_wcsicmp(extension.c_str(), L".tgmat") && _wcsicmp(extension.c_str(), L".tglayer") && _wcsicmp(extension.c_str(), L".tgsky") && _wcsicmp(extension.c_str(), L".tgmodel") &&
-            _wcsicmp(extension.c_str(), L".tgboundary")) return;
+            _wcsicmp(extension.c_str(), L".tgboundary") && _wcsicmp(extension.c_str(), L".sgraph")) return;
         nlohmann::json document;
         if (!ProjectWorkspace::ReadJson(file, document)) return;
         const auto refs = [&](auto&& self, const nlohmann::json& value) -> void {

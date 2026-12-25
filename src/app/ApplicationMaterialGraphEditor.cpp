@@ -265,6 +265,7 @@ bool Application::SaveMaterialGraphEditor() {
     m.writeTime = WriteTime(m.path);
     m.changedOutside = false;
     m_assetRefresh = true;
+    m_assetThumbnails.MarkChanged(m.path);
     UpdateMaterialGraphDirty();
     TG_LOG_INFO(ui::Tr("マテリアルグラフを保存しました: %s", "Saved the material graph: %s"), ToUtf8Display(m.path.filename()).c_str());
     return true;

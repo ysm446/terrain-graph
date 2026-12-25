@@ -49,7 +49,7 @@ struct ThumbnailConstants {
     // ベースカラーの調整。**合成と同じ値を渡すこと**（違うとサムネイルと本番で色が変わる）。
     float colorAdjust[2];  // 色相（ラジアン）, 彩度
     float brightness;      // 明度（倍率）
-    float pad0;
+    float flatAspect;      // 0 より大きければ平面に描く。マップの幅 / 高さ
     LayerMaterialGpu layerMaterial;
 };
 
@@ -325,6 +325,16 @@ bool MaterialLibrary::BuildThumbnail(rhi::Device& device, rhi::PipelineCache& pi
     constants.colorAdjust[0] = asset.hueShiftDegrees * (3.14159265358979f / 180.0f);
     constants.colorAdjust[1] = asset.saturation;
     constants.brightness = asset.brightness;
+    if (asset.flatThumbnail) {
+        // グラフを焼いたマップはどれも同じ大きさ。1 枚も無ければ正方形。
+        constants.flatAspect = 1.0f;
+        for (const TextureId id : {asset.baseColor, asset.normal, asset.roughness.texture, asset.metallic.texture, asset.ambientOcclusion.texture}) {
+            const LibraryTexture* map = textures.Find(id);
+            if (map == nullptr || map->texture.height == 0) continue;
+            constants.flatAspect = static_cast<float>(map->texture.width) / static_cast<float>(map->texture.height);
+            break;
+        }
+    }
 
     rhi::GpuTexture& thumbnail = asset.thumbnail;
     // 定数を積めなかったときも、状態遷移だけは最後まで通して失敗を返す。

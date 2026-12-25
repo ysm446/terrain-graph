@@ -20,6 +20,8 @@ public:
     bool Stale(const std::filesystem::path& path) const;
     // 古いサムネイルを作り直すよう頼む（アセットをクリックしたとき）。古くなければ何もしない。
     void Refresh(const std::filesystem::path& path);
+    // 中身が変わったと分かっているアセット（エディタで保存した）のサムネイルを作り直すよう頼む。
+    void MarkChanged(const std::filesystem::path& path);
     // このフレームの Process で、保存・移動・削除を受けて項目を捨てるか（Invalidate の後）。
     bool Invalidated() const { return m_invalidate; }
     bool HasPendingWork() const;
