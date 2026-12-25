@@ -107,6 +107,11 @@ set(tg_sources
     src/app/ApplicationLayerPanel.cpp
     src/app/ApplicationLayerMaterial.cpp
     src/app/ApplicationMaterialPanel.cpp
+    src/app/ApplicationMaterialGraphEditor.cpp
+    src/app/MaterialGraphEditor.h
+    src/app/MaterialGraphHistory.h
+    src/app/GraphCanvas.cpp
+    src/app/GraphCanvas.h
     src/app/ApplicationModelPanel.cpp
     src/renderer/Impostor.cpp
     src/renderer/ModelAsset.cpp

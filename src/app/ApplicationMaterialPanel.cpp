@@ -57,6 +57,7 @@ void CopyMaterialValues(const compositor::MaterialAsset& source, compositor::Mat
 }  // namespace
 
 void Application::SyncMaterialGraphs() {
+    UpdateMaterialGraphEditor();
     if (m_materialGraphs.Sync(m_device, m_pipelineCache, m_materialLibrary, m_textureLibrary)) {
         m_graphStack.MarkDirty();
     }
@@ -165,6 +166,15 @@ bool Application::DrawMaterialProperties(compositor::MaterialAsset& asset) {
                                  "ファイルを書き換えると自動で焼き直す",
                                  "Bakes a material graph (.sgraph) into the maps. Image maps cannot be chosen while it is used. "
                                  "It is rebaked automatically when the file changes"));
+        if (hasGraph) {
+            if (ui::Button(ui::Tr("編集", "Edit"))) OpenMaterialGraphEditor(asset.graphPath);
+            ImGui::SetItemTooltip("%s", ui::Tr("マテリアルグラフエディタで開く", "Open in the Material Graph Editor"));
+        } else {
+            if (ui::Button(ui::Tr("作る", "Create"))) changed |= CreateGraphForMaterial(asset);
+            ImGui::SetItemTooltip("%s", ui::Tr("いまのマップと色からグラフを作り、マテリアルグラフエディタで開く",
+                                               "Create a graph from the current maps and color, and open it in the Material Graph Editor"));
+        }
+        ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
         if (ui::Button(ui::Tr("選ぶ...", "Choose..."))) changed |= ChooseMaterialGraph(asset);
         if (hasGraph) {
             ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);

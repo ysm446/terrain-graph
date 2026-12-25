@@ -99,6 +99,7 @@ void Application::RefreshSceneDirty() {
     RememberAssetStates();
     for (const auto& [path, state] : m_assetStates)
         if (m_savedAssetStates.at(path) != state) { dirty |= kDirtyShared; break; }
+    if (m_materialGraphEditor.dirty) dirty |= kDirtyMaterialGraph;
     if (dirty != m_sceneDirty) {
         m_sceneDirty = dirty;
         UpdateWindowTitle();
@@ -125,7 +126,7 @@ std::string Application::UnsavedItemNames() const {
     };
     // 旧形式のシーンは全部が 1 つのファイルなので、シーンとしてまとめる。
     if (!m_sceneComponents.is_array()) {
-        if (m_sceneDirty & ~kDirtyShared) add(ui::Tr("シーン", "Scene"));
+        if (m_sceneDirty & ~(kDirtyShared | kDirtyMaterialGraph)) add(ui::Tr("シーン", "Scene"));
     } else {
         if (m_sceneDirty & kDirtyScene) add(ui::Tr("シーン", "Scene"));
         if (m_sceneDirty & kDirtyTerrain) add(ui::Tr("地形グラフ", "Terrain Graph"));
@@ -133,6 +134,7 @@ std::string Application::UnsavedItemNames() const {
         if (m_sceneDirty & kDirtyAtmosphere) add(ui::Tr("大気散乱スカイ", "Atmospheric Sky"));
     }
     if (m_sceneDirty & kDirtyShared) add(ui::Tr("マテリアル・モデル・作業用IBL", "Materials / Models / Work IBL"));
+    if (m_sceneDirty & kDirtyMaterialGraph) add(ui::Tr("マテリアルグラフ", "Material Graph"));
     return names;
 }
 
@@ -175,6 +177,19 @@ void Application::HandleShortcuts() {
 
     if (!io.KeyCtrl || io.KeyAlt) {
         return;
+    }
+    // マテリアルグラフエディタに焦点があるときの保存と履歴は、そのグラフに効く（履歴はエディタごとに持つ）。
+    if (m_materialGraphEditor.focused && !m_materialGraphEditor.path.empty()) {
+        if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+            SaveMaterialGraphEditor();
+            return;
+        }
+        const bool undo = ImGui::IsKeyPressed(ImGuiKey_Z, false), redo = ImGui::IsKeyPressed(ImGuiKey_Y, false);
+        if (undo || redo) {
+            // 入力欄の編集中は、入力欄の中のアンドゥに任せる。
+            if (!io.WantTextInput) StepMaterialGraphHistory(redo || io.KeyShift ? 1 : -1);
+            return;
+        }
     }
     // 歩行モードでは Ctrl が高速移動なので、Ctrl + S（後ろへ高速移動）などをショートカットとして拾わない。
     if (WalkModeActive()) {
@@ -478,6 +493,7 @@ void Application::ResetProject() {
     m_documentDirty = false;
     m_pendingHistoryStep = 0;
     m_committed = CaptureDocument();
+    ResetMaterialGraphEditorForScene();
     MarkSceneSaved(~0u);
 }
 
@@ -594,6 +610,7 @@ void Application::ProcessPendingFileWork() {
             m_recentProjects.Add(m_workspace.Root(), path);
             m_projectPath = path;
             m_assetRefresh = true;
+            ResetMaterialGraphEditorForScene();
             m_selectedGraphNode = m_graph.FindNode(m_options.selectNode) ? m_options.selectNode : 0;
             m_pendingSelectGraphNode = m_selectedGraphNode;
             if (m_sceneComponents.is_array() && m_selectedGraphNode) {
@@ -664,8 +681,14 @@ void Application::ProcessPendingFileWork() {
             m_assetRefresh = true;
             m_recentProjects.Add(m_workspace.Root(), path);
             m_projectPath = path;
+            // 編集中のマテリアルグラフも一緒に書く。書けなければ、切り替えや終了はやめる。
+            const bool graphSaved = SaveMaterialGraphEditor();
             MarkSceneSaved(~0u);
             UpdateWindowTitle();
+            if (!graphSaved) {
+                m_saveThenSwitch = false;
+                m_deferredRoot.clear(); m_deferredScene.clear(); m_deferredNew = false; m_deferredExit = false;
+            }
             if (m_saveThenSwitch) { m_saveThenSwitch = false; ResumeSceneSwitch(); }
         } else {
             m_saveThenSwitch = false;

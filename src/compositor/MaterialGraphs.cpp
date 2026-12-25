@@ -69,7 +69,10 @@ void MaterialGraphs::Destroy(rhi::Device& device, TextureLibrary& textures) {
     for (const auto& [id, remaining] : m_retired) textures.RemoveGenerated(device, id);
     m_retired.clear();
     if (m_created) m_evaluator.Destroy();
-    m_created = false;
+    if (m_editCreated) m_editEvaluator.Destroy();
+    m_created = m_editCreated = false;
+    m_editing.clear();
+    m_editGraph = nullptr;
 }
 
 void MaterialGraphs::Retire(TextureId& id) {
@@ -79,7 +82,34 @@ void MaterialGraphs::Retire(TextureId& id) {
 
 void MaterialGraphs::Invalidate() {
     if (m_created) m_evaluator.InvalidateAll();
+    if (m_editCreated) m_editEvaluator.InvalidateAll();
     for (auto& [path, entry] : m_entries) entry.needsBake = entry.loaded;
+}
+
+void MaterialGraphs::SetEditing(const std::filesystem::path& path, const material::Graph* graph,
+                                uint64_t revision, bool settled) {
+    m_editGraph = graph;
+    m_editRevision = revision;
+    m_editSettled = settled;
+    if (path == m_editing) return;
+    // 編集を終えたグラフは、ファイルの中身へ戻す（保存していない変更は消える）。
+    if (const auto it = m_entries.find(m_editing); it != m_entries.end()) it->second.writeTime = {};
+    m_nextPoll = {};
+    m_editing = path;
+    m_editRead = false;
+    m_editUnreported = false;
+    // ノードの ID はグラフの中でだけ一意なので、前のグラフの結果は捨てる。
+    if (m_editCreated) {
+        m_editEvaluator.Clear();
+        m_editEvaluator.ReleasePool();
+    }
+}
+
+bool MaterialGraphs::AssignMaps(const std::filesystem::path& graphPath, MaterialAsset& asset) const {
+    const auto it = m_entries.find(graphPath);
+    if (it == m_entries.end() || !it->second.loaded) return false;
+    Assign(it->second, asset);
+    return true;
 }
 
 std::string MaterialGraphs::Error(const std::filesystem::path& graphPath) const {
@@ -122,6 +152,20 @@ void MaterialGraphs::Poll(const std::filesystem::path& path, Entry& entry) {
                      ToUtf8Display(path).c_str(), entry.error.c_str());
 }
 
+// 編集中のグラフを、ファイルの代わりに読む。
+void MaterialGraphs::ReadEditing(Entry& entry) {
+    if (m_editGraph == nullptr || (m_editRead && m_editBakedRevision == m_editRevision)) return;
+    // 編集を始めたときは、中身が同じでも全ノードの結果を作る。
+    entry.needsBake = !m_editRead || !entry.loaded || !entry.bakeError.empty() ||
+                      material::Hash(*m_editGraph) != material::Hash(entry.graph);
+    entry.graph = *m_editGraph;
+    entry.loaded = true;
+    entry.error = entry.graph.FindMaterialNode() != nullptr
+                      ? std::string() : ui::Tr("Material Output がありません", "No Material Output node");
+    m_editRead = true;
+    m_editBakedRevision = m_editRevision;
+}
+
 bool MaterialGraphs::Sync(rhi::Device& device, rhi::PipelineCache& pipelineCache,
                           MaterialLibrary& materials, TextureLibrary& textures) {
     std::erase_if(m_retired, [&](auto& retired) {
@@ -133,6 +177,7 @@ bool MaterialGraphs::Sync(rhi::Device& device, rhi::PipelineCache& pipelineCache
     std::set<std::filesystem::path> used;
     for (const MaterialAsset& asset : materials.Entries())
         if (!asset.graphPath.empty() && !asset.layerMaterial) used.insert(asset.graphPath);
+    if (!m_editing.empty()) used.insert(m_editing);
     std::erase_if(m_entries, [&](auto& item) {
         if (used.contains(item.first)) return false;
         for (TextureId* id : {&item.second.baseColor, &item.second.normal, &item.second.orm, &item.second.height})
@@ -149,7 +194,9 @@ bool MaterialGraphs::Sync(rhi::Device& device, rhi::PipelineCache& pipelineCache
     for (const auto& path : used) {
         const auto [it, inserted] = m_entries.try_emplace(path);
         Entry& entry = it->second;
-        if (inserted || poll) Poll(path, entry);
+        const bool editing = path == m_editing;
+        if (editing) ReadEditing(entry);
+        else if (inserted || poll) Poll(path, entry);
         // シーンを開き直すとライブラリごと空になる。無くなっていたら焼き直す。
         for (TextureId* id : {&entry.baseColor, &entry.normal, &entry.orm, &entry.height}) {
             if (*id != kNoTexture && textures.Find(*id) == nullptr) {
@@ -159,8 +206,13 @@ bool MaterialGraphs::Sync(rhi::Device& device, rhi::PipelineCache& pipelineCache
         }
         if (!entry.needsBake) continue;
         entry.needsBake = false;  // 失敗しても毎フレームはやり直さない
-        Bake(device, pipelineCache, textures, path, entry);
-        baked.insert(path);
+        Bake(device, pipelineCache, textures, path, entry, editing);
+        if (editing && !m_editSettled) m_editUnreported = true;
+        else baked.insert(path);
+    }
+    if (m_editUnreported && m_editSettled) {
+        m_editUnreported = false;
+        baked.insert(m_editing);
     }
 
     bool changed = false;
@@ -199,19 +251,33 @@ bool MaterialGraphs::Assign(const Entry& entry, MaterialAsset& asset) {
 }
 
 void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache, TextureLibrary& textures,
-                          const std::filesystem::path& path, Entry& entry) {
+                          const std::filesystem::path& path, Entry& entry, bool editing) {
     const std::string name = ToUtf8Display(path.filename());
-    entry.bakeError.clear();
+    const std::string previousError = std::exchange(entry.bakeError, {});
     const auto fail = [&](const std::string& reason) {
         entry.bakeError = reason;
-        TG_LOG_ERROR(ui::Tr("マテリアルグラフを焼けません: %s（%s）", "Cannot bake the material graph: %s (%s)"),
+        // 編集中は同じエラーのまま何度も焼くので、変わったときだけ記録する。
+        if (reason != previousError) TG_LOG_ERROR(ui::Tr("マテリアルグラフを焼けません: %s（%s）", "Cannot bake the material graph: %s (%s)"),
                      name.c_str(), reason.c_str());
     };
-    if (!m_created) {
+    material::Evaluator& evaluator = editing ? m_editEvaluator : m_evaluator;
+    if (bool& created = editing ? m_editCreated : m_created; !created) {
         if (pipelineCache.Compiler() == nullptr ||
-            !m_evaluator.Create(device, pipelineCache, *pipelineCache.Compiler()))
+            !evaluator.Create(device, pipelineCache, *pipelineCache.Compiler()))
             return fail("evaluator");
-        m_created = true;
+        created = true;
+    }
+    evaluator.SetBaseDirectory(path.parent_path());
+    material::EvaluateRequest request;
+    request.graph = &entry.graph;
+
+    // 編集中は出力ノードが無いこともある。ノードの結果だけ作り、焼いたマップは前のまま残す。
+    if (entry.graph.FindMaterialNode() == nullptr) {
+        device.WaitForGpu();
+        device.Upload().BeginFrame(0);
+        if (!device.ExecuteImmediate([&](ID3D12GraphicsCommandList* list) { evaluator.Evaluate(list, request); }))
+            fail("ExecuteImmediate");
+        return;
     }
 
     const material::Node& output = *entry.graph.FindMaterialNode();
@@ -272,11 +338,10 @@ void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache
     }
 
     // ノードの ID はグラフの中でだけ一意なので、別のグラフの結果が残っていないようにする。
-    m_evaluator.Clear();
-    m_evaluator.SetBaseDirectory(path.parent_path());
-    material::EvaluateRequest request;
-    request.graph = &entry.graph;
-    request.targets = {output.id};
+    if (!editing) {
+        evaluator.Clear();
+        request.targets = {output.id};
+    }
 
     const auto bake = [&](ID3D12GraphicsCommandList* list, const Target& target) {
         LibraryTexture* const destination = textures.FindMutable(target.id);
@@ -286,7 +351,7 @@ void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache
         constants.flags = target.flags;
         for (uint32_t i = 0; i < target.channels.size(); ++i) {
             const material::Link* link = entry.graph.InputLink(output.id, static_cast<int>(target.channels[i]));
-            material::NodeResult* result = link != nullptr ? m_evaluator.Result(link->fromNode) : nullptr;
+            material::NodeResult* result = link != nullptr ? evaluator.Result(link->fromNode) : nullptr;
             // 評価に失敗したノードの出力は書かれていないので、繋いでいないときの値で焼く。
             if (result == nullptr || !result->error.empty() ||
                 link->fromPin >= static_cast<int>(result->outputs.size()))
@@ -331,7 +396,7 @@ void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache
     device.WaitForGpu();
     device.Upload().BeginFrame(0);
     const bool executed = device.ExecuteImmediate([&](ID3D12GraphicsCommandList* list) {
-        m_evaluator.Evaluate(list, request);
+        evaluator.Evaluate(list, request);
         PIXBeginEvent(list, PIX_COLOR(96, 160, 96), "BakeMaterialGraph");
         list->SetComputeRootSignature(pipelineCache.GlobalRootSignature());
         for (const Target& target : targets) bake(list, target);
@@ -340,16 +405,17 @@ void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache
     device.DeferRelease(colorScratch);
     device.DeferRelease(heightScratch);
     if (executed) {
-        for (const uint64_t id : entry.graph.EvaluationOrder(request.targets)) {
-            const material::NodeResult* result = m_evaluator.Result(id);
+        for (const uint64_t id : entry.graph.EvaluationOrder({output.id})) {
+            const material::NodeResult* result = evaluator.Result(id);
             if (result == nullptr || result->error.empty()) continue;
             fail(std::string(entry.graph.FindNode(id)->def->label) + ": " + result->error);
         }
     }
-    // 途中の結果は大きい（1 枚あたり 1K で最大 8 MB）ので、持ち続けない。
-    m_evaluator.Clear();
-    m_evaluator.ReleasePool();
+    // 途中の結果は大きい（1 枚あたり 1K で最大 8 MB）ので、編集中のグラフのほかは持ち続けない。
+    if (!editing) evaluator.Clear();
+    if (!editing || m_editSettled) evaluator.ReleasePool();
     if (!executed) return fail("ExecuteImmediate");
+    if (editing) return;  // 編集のたびに記録しない
     const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
     TG_LOG_INFO(ui::Tr("マテリアルグラフを焼きました: %s（%u x %u、%.0f ms）", "Baked the material graph: %s (%u x %u, %.0f ms)"),
                 name.c_str(), size.width, size.height, ms);

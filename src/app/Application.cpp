@@ -233,6 +233,7 @@ void Application::Shutdown() {
     m_assetThumbnails.Destroy(m_device);
     DestroyChannelPreview();
     DestroyGraphEditor();
+    DestroyMaterialGraphEditor();
     DestroyReferenceViewer();
     for (auto& slot : m_cloudMasks) if (slot.evaluator.Resolution() != 0) slot.evaluator.Destroy(m_device);
     if (m_editorPreview) { m_editorPreview->evaluator.Destroy(m_device); m_editorPreview.reset(); }
@@ -793,6 +794,8 @@ int Application::Run() {
                                     m_renderer.Tonemap());
         }
 
+        RenderMaterialGraphPreview(commandList);
+
         // 天球プレビューの球。**適用中の環境キューブをそのまま引く。**
         if (m_skyPreviewVisible) {
             m_skySphere.Render(m_device, m_pipelineCache, commandList,
@@ -1124,6 +1127,8 @@ void Application::DrawUi() {
             // 開いていれば前へ出す（後ろへ回ったウィンドウを呼び戻す）。閉じるのはウィンドウの ×。
             if (ImGui::MenuItem(ui::Tr("グラフエディタ", "Graph Editor"), "Ctrl+G")) ShowGraphEditor();
             ImGui::MenuItem(ui::Tr("マテリアルプレビュー", "Material Preview"), nullptr, &m_showMaterialSphere);
+            if (ImGui::MenuItem(ui::Tr("マテリアルグラフエディタ", "Material Graph Editor")))
+                m_materialGraphEditor.show = m_materialGraphEditor.focus = true;
             ImGui::MenuItem(ui::Tr("モデルプレビュー", "Model Preview"), nullptr, &m_showModelPreview);
             ImGui::MenuItem(ui::Tr("テクスチャプレビュー", "Texture Preview"), nullptr, &m_showTexturePreview);
             ImGui::MenuItem(ui::Tr("境界マテリアル", "Boundary Material"), nullptr, &m_showBoundaryPreview);
@@ -1202,6 +1207,7 @@ void Application::DrawUi() {
     if (!HiddenWithAssetBand("###Character")) DrawCharacterPanel();
 
     DrawMaterialSphereWindow();
+    DrawMaterialGraphEditor();
     DrawModelPreviewWindow();
     DrawTexturePreviewWindow();
     DrawBoundaryPreviewWindow();

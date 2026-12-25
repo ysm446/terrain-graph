@@ -13,6 +13,7 @@
 #include "core/FrameLimiter.h"
 #include "core/Window.h"
 #include "graph/NodeGraph.h"
+#include "app/MaterialGraphEditor.h"
 #include "app/UndoHistory.h"
 #include "app/WalkGamepad.h"
 #include "app/RemoteServer.h"
@@ -513,6 +514,31 @@ private:
     void SyncMaterialGraphs();
     // ファイルを選ばせて、マテリアルグラフを割り当てる。
     bool ChooseMaterialGraph(compositor::MaterialAsset& asset);
+    // いまのマップと色からマテリアルグラフを作って割り当て、エディタで開く。
+    bool CreateGraphForMaterial(compositor::MaterialAsset& asset);
+
+    // --- マテリアルグラフエディタ（ApplicationMaterialGraphEditor.cpp）---
+    // 開く。別のグラフに未保存の変更があれば、先に確認を出す。
+    void OpenMaterialGraphEditor(const std::filesystem::path& path);
+    // ファイルを読んで編集中のグラフと入れ替える（未保存の変更は捨てる）。
+    bool LoadMaterialGraphEditor(const std::filesystem::path& path);
+    void CloseMaterialGraphEditor();
+    // 未保存の変更を書く。変更が無ければ何もせず true。
+    bool SaveMaterialGraphEditor();
+    void NewMaterialGraph(const std::filesystem::path& directory);
+    void ResetMaterialGraphEditorForScene();
+    void UpdateMaterialGraphDirty();
+    void CommitMaterialGraph(material::Graph&& changed, uint32_t editId);
+    void StepMaterialGraphHistory(int step);
+    void UpdateMaterialGraphEditor();
+    void DrawMaterialGraphEditor();
+    void DrawMaterialGraphConfirm();
+    void DrawMaterialGraphCanvas();
+    void DrawMaterialGraphPreview(const ImVec2& size);
+    void DrawMaterialGraphParams();
+    bool DrawMaterialGraphParamRow(const material::ParamDef& def, material::ParamValue& value);
+    void RenderMaterialGraphPreview(ID3D12GraphicsCommandList* commandList);
+    void DestroyMaterialGraphEditor();
     // マテリアルが参照しているテクスチャのどれかがリンク切れか。一覧の目印に使う。
     bool MaterialHasMissingTexture(const compositor::MaterialAsset& asset) const;
     // テクスチャプレビューの窓（拡大表示 + 詳細）。
@@ -1095,6 +1121,7 @@ private:
     compositor::TextureLibrary m_textureLibrary;
     compositor::MaterialLibrary m_materialLibrary;
     compositor::MaterialGraphs m_materialGraphs;
+    MaterialGraphEditorState m_materialGraphEditor;
     // モデルの編集データと、履歴に含めないGPUプレビュー。
     std::vector<renderer::ModelAsset> m_models;
     uint64_t m_nextModelId = 1;
@@ -1418,6 +1445,8 @@ private:
     static constexpr unsigned kDirtyAtmosphere = 4;
     static constexpr unsigned kDirtyScene = 8;
     static constexpr unsigned kDirtyShared = 16;
+    // マテリアルグラフエディタで編集中のグラフ（.sgraph）。シーンの保存でも一緒に書く。
+    static constexpr unsigned kDirtyMaterialGraph = 32;
     // 最後に保存 / 読み込みした内容の指紋。現在の内容と比べて未保存の印を出す。
     io::SceneFingerprint m_savedFingerprint;
     io::SceneFingerprint m_previewSavedFingerprint;

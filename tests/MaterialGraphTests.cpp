@@ -1,4 +1,5 @@
 // マテリアルグラフのモデル・保存形式・取り込み・参照を確かめる（評価は GPU が要るので含めない）。
+#include "app/MaterialGraphHistory.h"
 #include "io/AssetRelations.h"
 #include "io/MaterialGraphIo.h"
 #include "io/ProjectWorkspace.h"
@@ -97,6 +98,60 @@ int main() {
     check(std::ranges::find(graphRelations.referencers, material) != graphRelations.referencers.end(), "material refers to the graph");
     const auto imageRelations = io::InspectAssetRelations(workspace, (imported.parent_path() / fileText(loaded)).lexically_normal());
     check(std::ranges::find(imageRelations.referencers, imported) != imageRelations.referencers.end(), "graph refers to the image");
+
+    // --- 画像のマップからグラフを作る ---
+    {
+        using material::MaterialChannel;
+        const fs::path ord = root / L"Imported" / L"ord.png";
+        io::MaterialGraphSource source;
+        source.baseColor = root / L"Imported" / L"color.png";
+        source.alphaOpacity = true;
+        source.normal = root / L"Imported" / L"normal.png";
+        source.normalOpenGl = true;
+        source.ambientOcclusion = {ord, 0};
+        source.roughness = {ord, 1};
+        source.height = {ord, 2};
+        const material::Graph built = io::BuildMaterialGraph("wall", root / L"Materials", source);
+        const material::Node* out = built.FindMaterialNode();
+        const auto link = [&](MaterialChannel channel) { return built.InputLink(out->id, static_cast<int>(channel)); };
+        // 画像 3 枚 + 分割 1 つ + 出力。詰めた画像は 1 度だけ読む。
+        check(built.nodes.size() == 5, "packed image is read once");
+        check(link(MaterialChannel::Albedo) && link(MaterialChannel::Opacity) && link(MaterialChannel::Normal) && !link(MaterialChannel::Metalness), "only given maps are linked");
+        check(link(MaterialChannel::AO)->fromPin == 0 && link(MaterialChannel::Roughness)->fromPin == 1 && link(MaterialChannel::Displacement)->fromPin == 2, "channels map to split pins");
+        check(out->params[material::kMaterialParamNormalFormat].i == 1, "normal format");
+        material::Graph copy = built;
+        check(fileText(copy) == "../Imported/color.png", "image path is relative to the graph");
+
+        source = {};
+        source.color[0] = 0.25f;
+        const fs::path first = io::CreateMaterialGraph(workspace, root / L"Materials", "wall", source);
+        const fs::path second = io::CreateMaterialGraph(workspace, root / L"Materials", "wall", source);
+        material::Graph plain;
+        check(!first.empty() && !second.empty() && first != second, "existing graph is not overwritten");
+        check(material::LoadGraph(first, plain, error) && plain.nodes.size() == 2 && plain.nodes[1].params[0].f[0] == 0.25f, "color becomes a node");
+    }
+
+    // --- エディタの履歴 ---
+    {
+        material::Graph edited;
+        MaterialGraphHistory history;
+        const auto set = [&](uint32_t seed, uint32_t editId) { history.Push(edited, editId); edited.seed = seed; };
+        set(1, 7); set(2, 7); set(3, 7);  // 1 回のドラッグ
+        check(history.UndoCount() == 1, "one drag is one step");
+        history.EndEdit();
+        set(4, 7);
+        set(5, 0); set(6, 0);  // ボタンは押すたびに 1 段
+        check(history.UndoCount() == 4, "separate edits are separate steps");
+        edited.previewShape = 1;
+        check(history.Undo(edited) && edited.seed == 5 && edited.previewShape == 1, "undo keeps the preview shape");
+        check(history.Undo(edited) && history.Undo(edited) && edited.seed == 3, "undo before the second drag");
+        check(history.Undo(edited) && edited.seed == 0 && !history.Undo(edited), "undo to the start");
+        check(history.Redo(edited) && edited.seed == 3, "redo");
+        set(9, 0);
+        check(!history.CanRedo(), "a new edit drops redo");
+        for (uint32_t i = 0; i < 300; ++i) set(i, 0);
+        check(history.UndoCount() == MaterialGraphHistory::kMaxDepth, "depth is limited");
+    }
 
     std::cout << "Material graph failures: " << failures << '\n';
     return failures ? 1 : 0;

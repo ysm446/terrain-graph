@@ -17,6 +17,7 @@ void Application::RememberAssetStates(bool saved) {
 }
 
 bool Application::IsAssetDirty(const std::filesystem::path& path) const {
+    if (m_materialGraphEditor.dirty && path == m_materialGraphEditor.path) return true;
     if (const auto found = m_assetStates.find(path); found != m_assetStates.end()) {
         const auto saved = m_savedAssetStates.find(path);
         if (saved != m_savedAssetStates.end() && saved->second != found->second) return true;
@@ -39,6 +40,10 @@ void Application::RevertAsset(const std::filesystem::path& path) {
     // 編集中の作業用コピーを本体へ確定してから捨てる（戻した内容を上書きさせない）。
     CommitMaterialEdit();
     const auto name = ToUtf8Display(path.filename());
+    if (path == m_materialGraphEditor.path) {
+        if (LoadMaterialGraphEditor(path)) m_toasts.Push(ui::Tr("変更前に戻しました", "Reverted changes"), name);
+        return;
+    }
     // シーン本体は読み込みの経路をそのまま通す。捨てる確認はここで済ませてある。
     if (path == m_projectPath) {
         m_pendingProjectOpen = path;
@@ -101,7 +106,9 @@ void Application::ProcessSelectedAssetSave() {
     for (const auto& path : paths) {
         if (!m_workspace.Contains(path) || !IsAssetDirty(path)) continue;
         bool saved = false;
-        if (m_assetStates.contains(path)) {
+        if (path == m_materialGraphEditor.path) {
+            saved = SaveMaterialGraphEditor();
+        } else if (m_assetStates.contains(path)) {
             saved = io::SaveSharedAssets(m_workspace, refs, &path);
             if (saved) savedShared.push_back(path);
         } else {

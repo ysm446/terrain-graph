@@ -85,4 +85,82 @@ fs::path ImportMaterialGraph(ProjectWorkspace& workspace, const fs::path& picked
     return target;
 }
 
+std::string ImportGraphImage(ProjectWorkspace& workspace, const fs::path& graphPath, const fs::path& picked,
+                             std::string& error) {
+    const fs::path image = workspace.Import(picked, workspace.Root() / L"Imported");
+    if (image.empty()) {
+        error = ui::Tr("画像を写せません: ", "Cannot copy the image: ") + ToUtf8Display(picked);
+        return {};
+    }
+    return ToUtf8Portable(image.lexically_relative(graphPath.parent_path()));
+}
+
+material::Graph BuildMaterialGraph(const std::string& name, const fs::path& directory, const MaterialGraphSource& source) {
+    using material::MaterialChannel;
+    material::Graph graph;
+    graph.name = name;
+    graph.previewShape = 1;  // マテリアルプレビューの既定と同じ平面
+    const uint64_t output = graph.AddNode(material::kMaterialNodeType, 640.0f, 0.0f)->id;
+    float y = 0.0f;  // 左の列に上から置いていく
+    const auto connect = [&](uint64_t node, int pin, MaterialChannel channel) {
+        graph.AddLink(node, pin, output, static_cast<int>(channel));
+    };
+    const auto place = [&](const char* type) -> material::Node& {
+        material::Node& node = *graph.AddNode(type, 0.0f, y);
+        y += 240.0f;
+        return node;
+    };
+    // 同じ画像は 1 度だけ読む。1 枚にラフネスや AO が詰めてあれば、チャンネルに分けて使う。
+    struct Image { fs::path path; uint64_t node = 0, split = 0; float y = 0.0f; };
+    std::vector<Image> images;
+    const auto image = [&](const fs::path& path) -> Image& {
+        for (Image& item : images) if (item.path == path) return item;
+        const float top = y;
+        material::Node& node = place("io.image");
+        node.params[static_cast<size_t>(node.def->FindParam("file"))].text = ToUtf8Portable(path.lexically_relative(directory));
+        return images.emplace_back(Image{path, node.id, 0, top});
+    };
+    const auto connectChannel = [&](const MaterialGraphSource::Channel& map, MaterialChannel channel) {
+        if (map.image.empty()) return;
+        Image& item = image(map.image);
+        if (item.split == 0) {
+            item.split = graph.AddNode("color.channel_split", 320.0f, item.y)->id;
+            graph.AddLink(item.node, 0, item.split, 0);
+        }
+        connect(item.split, map.channel, channel);
+    };
+
+    if (!source.baseColor.empty()) {
+        const uint64_t node = image(source.baseColor).node;
+        connect(node, 0, MaterialChannel::Albedo);
+        if (source.alphaOpacity) connect(node, 1, MaterialChannel::Opacity);
+    } else {
+        material::Node& node = place("shape.uniform_color");
+        float* color = node.params[static_cast<size_t>(node.def->FindParam("color"))].f;
+        for (int i = 0; i < 3; ++i) color[i] = source.color[i];
+        connect(node.id, 0, MaterialChannel::Albedo);
+    }
+    if (!source.normal.empty()) {
+        connect(image(source.normal).node, 0, MaterialChannel::Normal);
+        graph.FindNode(output)->params[material::kMaterialParamNormalFormat].i = source.normalOpenGl ? 1 : 0;
+    }
+    connectChannel(source.roughness, MaterialChannel::Roughness);
+    connectChannel(source.metallic, MaterialChannel::Metalness);
+    connectChannel(source.ambientOcclusion, MaterialChannel::AO);
+    connectChannel(source.height, MaterialChannel::Displacement);
+    connectChannel(source.opacity, MaterialChannel::Opacity);
+    return graph;
+}
+
+fs::path CreateMaterialGraph(ProjectWorkspace& workspace, const fs::path& directory, const std::string& name,
+                             const MaterialGraphSource& source) {
+    std::error_code ec;
+    fs::create_directories(directory, ec);
+    if (ec) return {};
+    const fs::path path = workspace.UniquePath(directory, name, ".sgraph");
+    if (path.empty() || !material::SaveGraph(path, BuildMaterialGraph(ToUtf8Display(path.stem()), path.parent_path(), source)))
+        return {};
+    return path;
+}
+
 }  // namespace tg::io
