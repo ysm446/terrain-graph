@@ -4,6 +4,8 @@
 //   CsOrm:       R = AO、G = ラフネス、B = メタルネス
 //   CsHeight:    R16F のハイト
 //   CsMip / CsMipHeight: 1 つ上のミップを 2×2 で縮める
+//   CsFill:      抜けた画素（A が 0）を、まわりの覆いのある画素の色で埋める
+//   CsCoverage:  不透明度が 0.5 以上の画素を数える
 // 定数は src/compositor/MaterialGraphs.cpp の BakeConstants と並びを合わせること。
 
 cbuffer BakeConstants : register(b0)
@@ -22,6 +24,7 @@ SamplerState g_linearWrap : register(s2);
 static const uint kFlagNormalOpenGl = 1u;  // CsNormal: 入力の緑が画像の上を向く
 static const uint kFlagMipSrgb = 2u;       // CsMip: リニアで平均して sRGB で書く
 static const uint kFlagMipNormal = 4u;     // CsMip: 法線として平均し、長さを 1 に戻す
+static const uint kFlagMipCoverage = 8u;   // CsMip: 色を不透明度で重み付けして平均する
 
 float4 ReadInput(uint i, uint2 pixel, float4 fallback)
 {
@@ -106,17 +109,55 @@ void CsMip(uint3 id : SV_DispatchThreadID)
     source.GetDimensions(width, height);
     const uint2 last = uint2(width, height) - 1u;
     float4 sum = 0.0f;
+    float weights = 0.0f;
     for (uint i = 0; i < 4; ++i)
     {
         float4 texel = source.Load(int3(min(id.xy * 2u + uint2(i & 1u, i >> 1u), last), 0));
         if ((g_flags & kFlagMipNormal) != 0u) texel.rgb = texel.rgb * 2.0f - 1.0f;
         if ((g_flags & kFlagMipSrgb) != 0u) texel.rgb = SrgbToLinear(texel.rgb);
-        sum += texel * 0.25f;
+        // すべて抜けている所は、ただの平均になる（CsFill が埋める）。
+        const float weight = (g_flags & kFlagMipCoverage) != 0u ? texel.a + 1e-4f : 1.0f;
+        sum += float4(texel.rgb * weight, texel.a * 0.25f);
+        weights += weight;
     }
-    float3 value = sum.rgb;
+    float3 value = sum.rgb / weights;
     if ((g_flags & kFlagMipNormal) != 0u) value = value / max(length(value), 1e-4f) * 0.5f + 0.5f;
     if ((g_flags & kFlagMipSrgb) != 0u) value = LinearToSrgb(value);
     Write(id.xy, value, sum.a);
+}
+
+// 粗いミップから細かいミップへ順に呼ぶ。粗いミップは色を不透明度で重み付けして縮めてあるので、
+// 抜けた画素には「近くの覆いのある画素の平均色」が入る。縁の補間とミップで、抜けた所の色が混ざるのを防ぐ。
+[numthreads(8, 8, 1)]
+void CsFill(uint3 id : SV_DispatchThreadID)
+{
+    if (!Inside(id.xy)) return;
+    RWTexture2D<unorm float4> output = ResourceDescriptorHeap[g_output];
+    const float4 own = output[id.xy];
+    if (own.a > 0.0f) return;
+    Texture2D<float4> coarse = ResourceDescriptorHeap[g_inputs[0]];
+    const float2 uv = (float2(id.xy) + 0.5f) / float2(g_width, g_height);
+    output[id.xy] = float4(coarse.SampleLevel(g_linearWrap, uv, 0.0f).rgb, 0.0f);
+}
+
+groupshared uint gs_covered;
+
+[numthreads(8, 8, 1)]
+void CsCoverage(uint3 id : SV_DispatchThreadID, uint index : SV_GroupIndex)
+{
+    if (index == 0) gs_covered = 0;
+    GroupMemoryBarrierWithGroupSync();
+    if (Inside(id.xy))
+    {
+        Texture2D<float4> source = ResourceDescriptorHeap[g_inputs[0]];
+        if (source.Load(int3(id.xy, 0)).a >= 0.5f) InterlockedAdd(gs_covered, 1u);
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (index == 0)
+    {
+        RWStructuredBuffer<uint> count = ResourceDescriptorHeap[g_output];
+        InterlockedAdd(count[0], gs_covered);
+    }
 }
 
 [numthreads(8, 8, 1)]

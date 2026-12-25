@@ -10,6 +10,7 @@
 #include <pix3.h>
 
 #include <algorithm>
+#include <cstring>
 #include <initializer_list>
 #include <set>
 
@@ -28,6 +29,7 @@ constexpr uint32_t kRetireSyncs = 240;
 constexpr uint32_t kFlagNormalOpenGl = 1u;
 constexpr uint32_t kFlagMipSrgb = 2u;
 constexpr uint32_t kFlagMipNormal = 4u;
+constexpr uint32_t kFlagMipCoverage = 8u;
 
 // shaders/MaterialGraphBake.hlsl の BakeConstants と一致させる。
 struct BakeConstants {
@@ -110,6 +112,11 @@ bool MaterialGraphs::AssignMaps(const std::filesystem::path& graphPath, Material
     if (it == m_entries.end() || !it->second.loaded) return false;
     Assign(it->second, asset);
     return true;
+}
+
+float MaterialGraphs::OpacityCoverage(const std::filesystem::path& graphPath) const {
+    const auto it = m_entries.find(graphPath);
+    return it != m_entries.end() ? it->second.coverage : -1.0f;
 }
 
 std::string MaterialGraphs::Error(const std::filesystem::path& graphPath) const {
@@ -287,6 +294,7 @@ void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache
     entry.hasAo = linked(MaterialChannel::AO);
     entry.hasRoughness = linked(MaterialChannel::Roughness);
     entry.hasMetallic = linked(MaterialChannel::Metalness);
+    const bool cutout = linked(MaterialChannel::Opacity);
 
     // 大きさが同じテクスチャは中身だけ差し替える（SRV の番号が変わらない）。
     const material::TextureSize size = material::GraphSize(entry.graph);
@@ -314,7 +322,8 @@ void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache
     };
     const bool openGl = output.params[material::kMaterialParamNormalFormat].i == 1;
     Target targets[] = {
-        {entry.baseColor, L"CsBaseColor", {MaterialChannel::Albedo, MaterialChannel::Opacity}, 0, kFlagMipSrgb},
+        {entry.baseColor, L"CsBaseColor", {MaterialChannel::Albedo, MaterialChannel::Opacity}, 0,
+         kFlagMipSrgb | (cutout ? kFlagMipCoverage : 0u)},
         {entry.normal, L"CsNormal", {MaterialChannel::Normal}, openGl ? kFlagNormalOpenGl : 0u, kFlagMipNormal},
         {entry.orm, L"CsOrm", {MaterialChannel::AO, MaterialChannel::Roughness, MaterialChannel::Metalness}, 0, 0},
         {entry.height, L"CsHeight", {MaterialChannel::Displacement}, 0, 0},
@@ -325,15 +334,25 @@ void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache
     }
     ID3D12PipelineState* const mipPipeline = pipelineCache.GetCompute(kBakeShader, L"CsMip");
     ID3D12PipelineState* const mipHeightPipeline = pipelineCache.GetCompute(kBakeShader, L"CsMipHeight");
-    if (mipPipeline == nullptr || mipHeightPipeline == nullptr) return fail("MaterialGraphBake.hlsl");
+    ID3D12PipelineState* const fillPipeline = pipelineCache.GetCompute(kBakeShader, L"CsFill");
+    ID3D12PipelineState* const coveragePipeline = pipelineCache.GetCompute(kBakeShader, L"CsCoverage");
+    if (mipPipeline == nullptr || mipHeightPipeline == nullptr || fillPipeline == nullptr || coveragePipeline == nullptr) return fail("MaterialGraphBake.hlsl");
 
     rhi::GpuTexture colorScratch, heightScratch;
+    rhi::GpuBuffer coverageCount, coverageReadback;
+    const auto release = [&] {
+        device.DeferRelease(colorScratch);
+        device.DeferRelease(heightScratch);
+        device.DeferRelease(coverageCount);
+        device.DeferRelease(coverageReadback);
+    };
     const uint32_t mipLevels = TextureLibrary::MipCount(size.width, size.height);
     if (!CreateScratch(device, size, mipLevels, DXGI_FORMAT_R8G8B8A8_TYPELESS, colorScratch) ||
         (entry.height != kNoTexture &&
-         !CreateScratch(device, size, mipLevels, DXGI_FORMAT_R16_FLOAT, heightScratch))) {
-        device.DeferRelease(colorScratch);
-        device.DeferRelease(heightScratch);
+         !CreateScratch(device, size, mipLevels, DXGI_FORMAT_R16_FLOAT, heightScratch)) ||
+        (cutout && (!device.Allocator().CreateStructuredBuffer(1, sizeof(uint32_t), L"MaterialGraphCoverage", coverageCount, true) ||
+                    !device.Allocator().CreateReadbackBuffer(sizeof(uint32_t), L"MaterialGraphCoverageReadback", coverageReadback)))) {
+        release();
         return fail(ui::Tr("テクスチャを確保できません", "Cannot allocate textures"));
     }
 
@@ -383,6 +402,33 @@ void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache
         rhi::TransitionMip(list, scratch, scratch.mipLevels - 1, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kReadState);
         scratch.state = kReadState;
 
+        if (cutout && target.id == entry.baseColor) {
+            // 粗いほうから順に、抜けた画素を 1 つ粗いミップの色で埋める。
+            list->SetPipelineState(fillPipeline);
+            for (uint32_t mip = scratch.mipLevels - 1; mip-- > 0;) {
+                rhi::TransitionMip(list, scratch, mip, kReadState, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                constants.inputs[0] = scratch.MipSrvIndex(mip + 1);
+                dispatch(mip);
+                rhi::TransitionMip(list, scratch, mip, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, kReadState);
+            }
+            const auto zero = device.Upload().Allocate(sizeof(uint32_t), 256);
+            if (zero.IsValid()) {
+                std::memset(zero.cpu, 0, sizeof(uint32_t));
+                rhi::TransitionIfNeeded(list, coverageCount, D3D12_RESOURCE_STATE_COPY_DEST);
+                list->CopyBufferRegion(coverageCount.resource.Get(), 0, zero.resource, zero.offset, sizeof(uint32_t));
+                rhi::TransitionIfNeeded(list, coverageCount, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+                list->SetPipelineState(coveragePipeline);
+                constants.inputs[0] = scratch.MipSrvIndex(0);
+                constants.output = coverageCount.uav.index;
+                constants.width = scratch.width;
+                constants.height = scratch.height;
+                list->SetComputeRoot32BitConstants(0, sizeof(constants) / sizeof(uint32_t), &constants, 0);
+                list->Dispatch(rhi::DispatchCount(constants.width), rhi::DispatchCount(constants.height), 1);
+                rhi::TransitionIfNeeded(list, coverageCount, D3D12_RESOURCE_STATE_COPY_SOURCE);
+                list->CopyBufferRegion(coverageReadback.resource.Get(), 0, coverageCount.resource.Get(), 0, sizeof(uint32_t));
+            }
+        }
+
         rhi::TransitionIfNeeded(list, scratch, D3D12_RESOURCE_STATE_COPY_SOURCE);
         rhi::TransitionIfNeeded(list, destination->texture, D3D12_RESOURCE_STATE_COPY_DEST);
         list->CopyResource(destination->texture.resource.Get(), scratch.resource.Get());
@@ -402,8 +448,17 @@ void MaterialGraphs::Bake(rhi::Device& device, rhi::PipelineCache& pipelineCache
         for (const Target& target : targets) bake(list, target);
         PIXEndEvent(list);
     });
-    device.DeferRelease(colorScratch);
-    device.DeferRelease(heightScratch);
+    // ExecuteImmediate は GPU の完了まで待つので、数えた結果をここで読める。
+    entry.coverage = -1.0f;
+    if (void* mapped = nullptr; executed && cutout) {
+        const D3D12_RANGE range{0, sizeof(uint32_t)}, written{0, 0};
+        if (TG_CHECK_HR(coverageReadback.resource->Map(0, &range, &mapped))) {
+            entry.coverage = static_cast<float>(*static_cast<const uint32_t*>(mapped)) /
+                             (static_cast<float>(size.width) * static_cast<float>(size.height));
+            coverageReadback.resource->Unmap(0, &written);
+        }
+    }
+    release();
     if (executed) {
         for (const uint64_t id : entry.graph.EvaluationOrder({output.id})) {
             const material::NodeResult* result = evaluator.Result(id);

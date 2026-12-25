@@ -77,7 +77,9 @@ const char* Label(const char* japanese) {
         {"葉", "Leaf"}, {"葉の大きさ", "Leaf Size"}, {"葉の数", "Leaves"}, {"葉の開き", "Leaf Angle"}, {"葉柄", "Petiole"},
         {"葉脈", "Veins"}, {"葉脈の数", "Vein Count"}, {"葉脈の深さ", "Vein Depth"}, {"裂片の数", "Lobes"},
         {"角の丸み", "Corner Radius"}, {"角度", "Angle"}, {"距離", "Distance"}, {"輝度のばらつき", "Luminance Jitter"},
-        {"辺の数", "Sides"}, {"重なり", "Overlap"}, {"重なりを避ける", "Avoid Overlap"}, {"長さ", "Length"},
+        {"辺の数", "Sides"}, {"重なり", "Overlap"}, {"重なりを避ける", "Avoid Overlap"},
+        {"針葉の数", "Needles"}, {"針葉の長さ", "Needle Length"}, {"先の針葉の長さ", "Tip Needle Length"},
+        {"針葉の太さ", "Needle Thickness"}, {"針葉の開き", "Needle Angle"}, {"平たさ", "Flatness"}, {"長さ", "Length"},
         {"間引き", "Thinning"}, {"高さ", "Height"}, {"高さ A", "Height A"}, {"高さ B", "Height B"},
     };
     const auto it = kEnglish.find(japanese);
@@ -1075,10 +1077,12 @@ void Application::DrawMaterialGraphParams() {
     ui::SectionHeader(ui::Tr("グラフ", "Graph"),
                       ui::Tr("背景を右クリック: ノードを足す\nピンをドラッグ: 繋ぐ（空白に落とすとノードを足して繋ぐ）\n"
                              "出力ピンをクリック: その出力をプレビューに出す\n中ドラッグ: 移動 / ホイール: 拡大縮小 / A: 全体を表示\n"
-                             "Delete: 消す / Ctrl+C・V・D: コピー・貼り付け・複製\nCtrl+Z・Y: 元に戻す・やり直す / Ctrl+S: 保存",
+                             "Delete: 消す / Ctrl+C・V・D: コピー・貼り付け・複製\nCtrl+Z・Y: 元に戻す・やり直す / Ctrl+S: 保存\n"
+                             "覆い率: 不透明度が 0.5 以上の画素の割合。葉のカードは 20〜30% が目安",
                              "Right-click the background: add a node\nDrag a pin: connect (drop on empty space to add and connect a node)\n"
                              "Click an output pin: show that output in the preview\nMiddle drag: pan / Wheel: zoom / A: show all\n"
-                             "Delete: remove / Ctrl+C, V, D: copy, paste, duplicate\nCtrl+Z, Y: undo, redo / Ctrl+S: save"));
+                             "Delete: remove / Ctrl+C, V, D: copy, paste, duplicate\nCtrl+Z, Y: undo, redo / Ctrl+S: save\n"
+                             "Coverage: share of pixels with opacity 0.5 or more. Aim for 20-30% on leaf cards"));
     if (const std::string error = m_materialGraphs.Error(m.path); !error.empty()) errorText(error);
     if (m.changedOutside) {
         ImGui::PushStyleColor(ImGuiCol_Text, ui::WarnColor());
@@ -1091,6 +1095,8 @@ void Application::DrawMaterialGraphParams() {
         const auto users = std::count_if(m_materialLibrary.Entries().begin(), m_materialLibrary.Entries().end(),
                                          [&](const compositor::MaterialAsset& asset) { return asset.graphPath == m.path; });
         ui::PropertyValue(ui::Tr("使用中", "Used by"), ui::Tr("%d 個のマテリアル", "%d material(s)"), static_cast<int>(users));
+        if (const float coverage = m_materialGraphs.OpacityCoverage(m.path); coverage >= 0.0f)
+            ui::PropertyValue(ui::Tr("覆い率", "Coverage"), "%.1f %%", coverage * 100.0f);
         ui::PropertyLabelEmpty("##saveButtons");
         ImGui::BeginDisabled(!m.dirty);
         if (ui::Button(ui::Tr("保存", "Save"))) SaveMaterialGraphEditor();

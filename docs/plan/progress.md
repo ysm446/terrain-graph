@@ -1,7 +1,24 @@
 # progress — 進捗と注意点
 
 作成日時: 2026-08-31 05:46
-更新日時: 2026-12-25 23:00
+更新日時: 2026-12-25 23:55
+
+## 葉のテクスチャ（段階 3。2026-12-25 23:55）
+
+「はい、段階 3 に進めてください」。仕様は [material-graph.md](../design/material-graph.md) の「葉のカードを作る」。
+
+- `material/pattern_needles.hlsl` と `Needles` ノード: 針葉の付いた小枝 1 本。
+- `MaterialGraphBake.hlsl` / `MaterialGraphs`: 抜けた画素の色埋め、不透明度で重み付けしたミップ、覆い率の計測。
+- 透ける光: `MaterialAsset::translucency` / `translucencyColor`、`ModelPreview.hlsl`、`ImpostorBake.hlsl`（色むらの画像の G）。
+- ドイツトウヒの針葉と樹皮のグラフを `data/MaterialGraphs/Fichte_Needles.sgraph`・`Fichte_Bark.sgraph` に置いた。既存の `Fichte` のマテリアルは PNG のまま。
+
+検証: Debug / Release ビルド警告なし。CTest 7 本成功。デバッグレイヤーの警告なし。検証用のルート（`build/leaf-root`）で次を確かめた。
+
+- ドイツトウヒの樹皮と針葉をグラフに替え、PNG 版と並べて見た目が近いこと。覆い率は 19.3%（PNG は 19.5%）。
+- 逆光で、透ける光を入れた木だけが透けること。メッシュ、インポスター、ブナ（イチョウの葉のグラフ）で確認。保存と読み直しも確認。
+- 透ける光が 0 の既存シーンは変わらないこと（ユリア峠・ルンゲルン湖を直前のコミットと比べ、差は撮り直しの揺れの範囲内）。
+
+**注意点**: ドイツトウヒの LOD0 は、近くで見ると芯の大きな三角形が葉の外に見える（PNG 版でも同じで、元のモデルの問題）。段階 4 で芯を作り直すときに直す。
 
 ## マテリアルグラフエディタ（段階 2。2026-12-25 23:00）
 

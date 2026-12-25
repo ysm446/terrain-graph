@@ -377,6 +377,11 @@ json WriteMaterialBody(const compositor::MaterialAsset& asset, const TextureWrit
     node["maskThreshold"] = asset.maskThreshold;
     node["opacity"] = asset.opacityValue;
     node["twoSided"] = asset.twoSided;
+    // 透ける光も既定（透けない）なら書かない。
+    if (asset.translucency > 0.0f) {
+        node["translucency"] = asset.translucency;
+        node["translucencyColor"] = WriteFloat3(asset.translucencyColor);
+    }
     // 色むらは既定（何もしない）なら書かない。
     if (const auto& variation = asset.colorVariation; !variation.IsIdentity() || variation.jitter != 0.0f) {
         node["colorVariation"] = {
@@ -438,6 +443,8 @@ void ReadMaterialBody(const json& node, compositor::MaterialAsset& asset,
     }
     asset.opacityValue = std::clamp(ReadFloat(node, "opacity", defaults.opacityValue), 0.0f, 1.0f);
     asset.twoSided = ReadBool(node, "twoSided", defaults.twoSided);
+    asset.translucency = std::clamp(ReadFloat(node, "translucency", defaults.translucency), 0.0f, compositor::kMaxTranslucency);
+    asset.translucencyColor = ReadFloat3(node, "translucencyColor", defaults.translucencyColor);
     asset.colorVariation = defaults.colorVariation;
     if (const json* variation = FindMember(node, "colorVariation"); variation && variation->is_object()) {
         auto& target = asset.colorVariation;

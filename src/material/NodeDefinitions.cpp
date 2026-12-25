@@ -414,6 +414,36 @@ std::vector<NodeDef> BuildDefs() {
                       "樹木グラフの「葉のカード」に貼る絵に使う。左右と上にはみ出した葉は切れる。";
         defs.push_back(def);
     }
+    {
+        NodeDef def;
+        def.type = "pattern.needles";
+        def.label = "Needles";
+        def.category = NodeCategory::Pattern;
+        def.shader = L"material/pattern_needles.hlsl";
+        def.outputs = {{"Out", "高さ", PinType::Gray}, {"Random", "乱数", PinType::Gray}, {"Stem", "枝", PinType::Gray},
+                       {"Cover", "形", PinType::Gray}};
+        def.params = {
+            Int("needles", "針葉の数", 640, 1, 2000, "主軸に付ける針葉の数。側枝には、同じ密度で長さに合わせた数が付く。"),
+            Float("needleLength", "針葉の長さ", 0.105f, 0.005f, 0.5f, "画像の短い辺に対する長さ。"),
+            Float("tipLength", "先の針葉の長さ", 0.75f, 0.1f, 1.5f, "付け根の針葉に対する割合。"),
+            Float("needleWidth", "針葉の太さ", 0.011f, 0.001f, 0.05f, "付け根の太さ。先は半分になる。"),
+            Float("needleAngle", "針葉の開き", 0.12f, 0.0f, 0.25f, "枝から針葉が開く角度。1 で 1 回転（0.25 で真横）。"),
+            Float("flatness", "平たさ", 0.0f, 0.0f, 1.0f, "0 で枝の全周に付く（トウヒ）。1 で左右に寝て、平たく並ぶ（モミ）。"),
+            Float("span", "枝の長さ", 0.93f, 0.05f, 1.0f, "主軸の長さ（1 で画像の上の端まで）。"),
+            Float("bend", "曲がり", 0.05f, -1.0f, 1.0f, "主軸を左右へ曲げる。"),
+            Int("sideTwigs", "側枝の数", 7, 0, 16, "主軸から左右交互に出す枝の数。"),
+            Float("sideLength", "側枝の長さ", 0.31f, 0.05f, 1.0f, "主軸の長さに対する割合。先のほうほど短くなる。"),
+            Float("sideAngle", "側枝の開き", 0.12f, 0.0f, 0.3f, "1 で 1 回転（0.25 で真横）。"),
+            Float("thickness", "枝の太さ", 0.013f, 0.0f, 0.1f, "付け根の太さ。先へ細くなる。"),
+            Float("jitter", "ばらつき", 0.7f, 0.0f, 1.0f, "針葉と側枝の、位置・角度・長さのばらつき。"),
+            Float("luminanceRandom", "輝度のばらつき", 0.5f, 0.0f, 1.0f, "針葉ごとの高さの違い。重なる順が決まる。"),
+        };
+        def.usesSeed = true;
+        def.tooltip = "針葉の付いた小枝 1 本。枝の付け根が下の端の中央、先が上。画像の全体に 1 本を描くので、"
+                      "縦長の葉のカードにはグラフの高さを幅の 2 倍などにする。不透明度には「形」を繋ぐ。"
+                      "左右と上にはみ出した針葉は切れる。";
+        defs.push_back(def);
+    }
 
     // --- 調整 ---------------------------------------------------------------
     {

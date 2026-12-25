@@ -43,6 +43,8 @@ struct ColorVariation {
 // レイヤーはマテリアルを 1 つ参照する（Quixel Mixer と同じ形）。
 // マップを個別に差し替えるのではなく、マテリアルを差し替えることで見た目を変える。
 // マスクだけはレイヤー固有なので、ここには入れない。
+inline constexpr float kMaxTranslucency = 2.0f;
+
 struct MaterialAsset {
     MaterialAssetId id = kNoMaterialAsset;
     std::filesystem::path assetPath;
@@ -114,6 +116,9 @@ struct MaterialAsset {
     float AlphaCutoff() const { return blendMode == BlendMode::Opaque ? 0.0f : maskThreshold; }
     // 裏面も描く（モデル用）。裏から見たときは法線を反転して陰影を付ける。
     bool twoSided = false;
+    // 透ける光（モデル用）。裏から当たった光に「ベースカラー × 色 × 強さ」を掛けて表へ出す。0 で透けない。
+    float translucency = 0.0f;  // 0〜kMaxTranslucency
+    DirectX::XMFLOAT3 translucencyColor{1.0f, 1.0f, 1.0f};  // リニア
     // 配置の点の色むらへの応え方（モデル用）。葉のマテリアルに設定し、幹は既定のままにする。
     ColorVariation colorVariation;
 

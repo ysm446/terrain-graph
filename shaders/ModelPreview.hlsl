@@ -45,6 +45,9 @@ struct ModelConstants
     // opacityIndex: 不透明度のマップ（切り抜き用）。無効ならベースカラーのアルファを使う。
     uint pointAttributes; float variationJitter; uint opacityIndex, opacityChannel;
     float4 variationLow, variationHigh;
+    // 透ける光。裏から当たった光が、拡散して表へ抜ける割合（拡散色に掛ける）。0 なら透けない。w は未使用。
+    // インポスターでは、焼いた重み（impostorVariation の g）で受ける画素を絞る。
+    float4 translucency;
 };
 
 ConstantBuffer<ModelConstants> g_model : register(b1);
@@ -171,7 +174,7 @@ PixelInput VsMain(VertexInput input, uint instance : SV_InstanceID) {
 
 // 陰影（ビューポートと同じ式）。メッシュとインポスターで共有する。position はワールド、normal は陰影に使う向き。
 float4 ShadeModel(float3 position, float3 normal, float3 viewDirection, float3 baseColor,
-                  float roughness, float metallic, float ambientOcclusion) {
+                  float roughness, float metallic, float ambientOcclusion, float3 translucency) {
     float3 diffuseColor;
     float3 f0;
     SplitBaseColor(baseColor, metallic, diffuseColor, f0);
@@ -179,17 +182,23 @@ float4 ShadeModel(float3 position, float3 normal, float3 viewDirection, float3 b
 
     const float3 lightDirection = normalize(g_model.lightDirection);
     // 直射光にはシャドウマップと雲影の両方を掛ける（地形の MeshPbr と同じ）。
-    float visibility = SceneShadowVisibility(position,dot(normal,lightDirection));
+    const float nDotL = dot(normal, lightDirection);
+    const bool translucent = any(translucency > 0.0f);
+    // 透ける面では、裏から当たった光も影の判定に使う（下駄は面と光の角度だけで決める）。
+    float visibility = SceneShadowVisibility(position, translucent ? abs(nDotL) : nDotL);
     if (g_model.sceneMode != 0 && g_model.atmosphericMode != 0)
         visibility *= CloudShadow(position, g_model.atmosphere, g_model.cloudNoiseIndex);
     float3 radiance = ShadeDirectionalLight(normal, viewDirection, lightDirection,
                                             g_model.lightColor, g_model.lightIlluminance,
                                             diffuseColor, f0, clampedRoughness) * visibility;
+    if (translucent && nDotL < 0.0f)
+        radiance += diffuseColor * translucency * DiffuseLambert() * g_model.lightColor *
+                    (g_model.lightIlluminance * -nDotL * visibility);
 
     if (g_model.variationHigh.w > 0.0f)
     {
         // 向きによらない環境光。映り込みは付けない（地形の MeshPbr の uniformAmbient と同じ）。
-        radiance += diffuseColor * g_model.variationHigh.w * ambientOcclusion;
+        radiance += diffuseColor * (1.0f + translucency) * g_model.variationHigh.w * ambientOcclusion;
     }
     else if (g_model.irradianceIndex != kInvalidTextureIndex)
     {
@@ -201,6 +210,12 @@ float4 ShadeModel(float3 position, float3 normal, float3 viewDirection, float3 b
         radiance += ShadeIblSplitSum(normal, viewDirection, diffuseColor, f0, clampedRoughness, irradiance,
                                      g_model.prefilteredIndex, g_model.brdfLutIndex, g_model.prefilteredMipCount) *
                     g_model.iblIntensity * ambientOcclusion;
+        // 裏の側から来る環境光。
+        if (translucent)
+            radiance += diffuseColor * translucency * SampleAmbientIrradiance(
+                g_model.irradianceIndex, blendAmbient ? g_model.clearIrradianceIndex : kInvalidTextureIndex, -normal,
+                position.y, g_model.ambientLow, g_model.ambientHigh, g_model.ambientOcclusion) *
+                g_model.iblIntensity * ambientOcclusion;
     }
 
     if (g_model.sceneMode != 0) return float4(radiance,1);
@@ -291,7 +306,8 @@ float4 PsMain(PixelInput input, bool frontFace:SV_IsFrontFace):SV_TARGET {
     // 閉じたメッシュの裏面は奥で隠れるので影響しない。
     if (!frontFace) normal = reflect(normal, faceNormal);
 
-    return ShadeModel(input.position, normal, viewDirection, baseColor, roughness, metallic, ambientOcclusion);
+    return ShadeModel(input.position, normal, viewDirection, baseColor, roughness, metallic, ambientOcclusion,
+                      g_model.translucency.rgb);
 }
 
 
@@ -349,6 +365,7 @@ ImpostorInput VsImpostor(uint vertex : SV_VertexID, uint instance : SV_InstanceI
 struct ImpostorHit {
     float coverage, roughness;
     float variationWeight;  // 色むらを受ける割合（葉 1、幹 0）
+    float translucencyWeight;  // 透ける光を受ける割合（葉 1、幹 0）
     float3 color;    // リニア
     float3 normal;   // モデル空間
     float3 surface;  // 焼いた深度から戻した表面の位置（モデル空間）
@@ -385,7 +402,7 @@ ImpostorHit SampleImpostor(float3 eye, float3 ray, float3 toViewer) {
     const float lod = MapLod(g_model.impostorColor, ddx(atlasUv[0]), ddy(atlasUv[0]));
 
     ImpostorHit result;
-    result.coverage = 0; result.roughness = 0; result.variationWeight = 0;
+    result.coverage = 0; result.roughness = 0; result.variationWeight = 0; result.translucencyWeight = 0;
     result.color = 0; result.normal = 0; result.surface = 0;
     float2 normalSum = 0;
     [unroll] for (uint k = 0; k < 3; ++k) {
@@ -397,8 +414,11 @@ ImpostorHit SampleImpostor(float3 eye, float3 ray, float3 toViewer) {
         normalSum += n.xy * weight;
         result.roughness += n.w * weight;
         // 重みのアトラスが無い（作り直す前の）インポスターは、全画素が受ける。
-        result.variationWeight += (g_model.impostorVariation != kInvalidTextureIndex
-            ? variationMap.SampleLevel(g_samplerLinearClamp, atlasUv[k], lod).r : 1) * weight;
+        // 透ける光の重みは後から足したので、作り直す前のものは 0（透けない）になる。
+        const float2 weights = g_model.impostorVariation != kInvalidTextureIndex
+            ? variationMap.SampleLevel(g_samplerLinearClamp, atlasUv[k], lod).rg : float2(1, 0);
+        result.variationWeight += weights.x * weight;
+        result.translucencyWeight += weights.y * weight;
         // 深度は「中心を通る平面から、撮った向きへどれだけ手前か」（ImpostorBake.hlsl）。
         result.surface += (hit[k] + direction[k] * (n.z - 0.5f) * 2 * radius) * weight;
         result.coverage += weight;
@@ -407,6 +427,7 @@ ImpostorHit SampleImpostor(float3 eye, float3 ray, float3 toViewer) {
     result.color *= inverse;
     result.roughness *= inverse;
     result.variationWeight *= inverse;
+    result.translucencyWeight *= inverse;
     result.surface *= inverse;
     result.normal = DecodeImpostorNormal(normalSum * inverse * 2 - 1);
     // メッシュのアルファ抜きと同じく、遠くで痩せないようミップ段に応じて持ち上げる。
@@ -440,7 +461,7 @@ float4 PsImpostor(ImpostorInput input):SV_TARGET {
     const float3 baseColor = g_model.lodView != 0 ? g_model.baseColorTint
         : lerp(hit.color, ApplyColorVariation(hit.color, input.variation), hit.variationWeight);
     return ShadeModel(surface, normal, normalize(g_model.cameraPosition - input.position), baseColor,
-                      hit.roughness, 0, 1);
+                      hit.roughness, 0, 1, g_model.translucency.rgb * hit.translucencyWeight);
 }
 
 // 影パス。光の向きの平行な視線で引き、焼いた深度から戻した表面の深度を書く

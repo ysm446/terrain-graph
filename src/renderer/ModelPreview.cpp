@@ -50,8 +50,9 @@ struct ModelConstants {
     // 色相（ラジアン）, 彩度, 明度, 未使用。variationLow[3] だけは点の「大きさ」の属性で縮める割合、
     // variationHigh[3] は一様な環境光（正なら環境マップの代わりに使う）。
     float variationLow[4], variationHigh[4];
+    float translucency[4];  // 裏から当たった光が表へ抜ける割合（リニア）。w は未使用
 };
-static_assert(sizeof(ModelConstants) == 1120);
+static_assert(sizeof(ModelConstants) == 1136);
 
 // インポスターに掛ける色むらの応え方。焼き込み（Impostor.cpp）が重みを 1 にするのと同じ
 // 「色むらを持つマテリアル」のうち、LOD0 で先に現れるもの。無ければ何もしない設定。
@@ -63,6 +64,24 @@ compositor::ColorVariation ImpostorColorVariation(const ModelAsset& model,
             if (material && !material->colorVariation.IsIdentity()) return material->colorVariation;
         }
     return {};
+}
+
+// インポスターの透ける光。色むらと同じく、LOD0 で先に現れる透けるマテリアルの設定を使う。
+const compositor::MaterialAsset* ImpostorTranslucentMaterial(const ModelAsset& model,
+                                                             const compositor::MaterialLibrary& materials) {
+    if (model.geometry && !model.geometry->lods.empty())
+        for (const auto& part : model.geometry->lods[0].parts) {
+            const auto* material = part.slot < model.materials.size() ? materials.Find(model.materials[part.slot]) : nullptr;
+            if (material && material->translucency > 0.0f) return material;
+        }
+    return nullptr;
+}
+
+void FillTranslucency(ModelConstants& constants, const compositor::MaterialAsset* asset) {
+    if (asset == nullptr) return;
+    constants.translucency[0] = asset->translucencyColor.x * asset->translucency;
+    constants.translucency[1] = asset->translucencyColor.y * asset->translucency;
+    constants.translucency[2] = asset->translucencyColor.z * asset->translucency;
 }
 
 // 色むらの設定を定数へ写す。点の属性が無い描画（モデルのプレビュー）では中立になる。
@@ -525,6 +544,7 @@ uint32_t ModelPreview::Render(rhi::Device& device, rhi::PipelineCache& pipelineC
     // 色むらを持っていたマテリアルの先頭）。マテリアル表を引くので描画ごとに求めず 1 回にする。
     const compositor::ColorVariation impostorVariation =
         impostor ? ImpostorColorVariation(model, materials) : compositor::ColorVariation{};
+    const compositor::MaterialAsset* impostorTranslucent = impostor ? ImpostorTranslucentMaterial(model, materials) : nullptr;
     // segment / argument はインスタンス描画のときだけ使う。fade は切り替え中の区画。
     // インポスター段の 1 回の描画（配置のときだけ）。影パスでは光源へ向けた板で深度だけを書く。
     const auto drawImpostor = [&](size_t i, bool fade, size_t segment, size_t argument) {
@@ -558,6 +578,7 @@ uint32_t ModelPreview::Render(rhi::Device& device, rhi::PipelineCache& pipelineC
         constants.impostorVariation = impostor->variation.IsValid() ? impostor->variation.SrvIndex()
                                                                     : compositor::kInvalidTextureIndex;
         // 受ける画素は重みのアトラスで絞る。
+        FillTranslucency(constants, impostorTranslucent);
         FillColorVariation(constants, impostorVariation, draw.attributes);
         std::memcpy(cb.cpu, &constants, sizeof(constants));
         commandList->SetGraphicsRootConstantBufferView(1, cb.gpuAddress);
@@ -609,6 +630,7 @@ uint32_t ModelPreview::Render(rhi::Device& device, rhi::PipelineCache& pipelineC
         constants.alphaCutoff = cutout ? asset.AlphaCutoff() : 0.0f;
         constants.opacityIndex = opacityIndex;
         constants.opacityChannel = static_cast<uint32_t>(asset.opacity.channel);
+        FillTranslucency(constants, &asset);
         if (instances) {
             const auto& draw = *instances;
             // 株をモデルへ振り分ける重みの範囲は、インポスター段には渡さない（従来どおり 0 のまま）。
@@ -647,6 +669,9 @@ uint32_t ModelPreview::Render(rhi::Device& device, rhi::PipelineCache& pipelineC
         if (pipeline && cb.IsValid()) {
             ModelConstants constants = sceneConstants;
             FillImpostor(constants, *impostor);
+            constants.impostorVariation = impostor->variation.IsValid() ? impostor->variation.SrvIndex()
+                                                                        : compositor::kInvalidTextureIndex;
+            FillTranslucency(constants, impostorTranslucent);
             std::memcpy(cb.cpu, &constants, sizeof(constants));
             commandList->SetPipelineState(pipeline);
             commandList->SetGraphicsRootConstantBufferView(1, cb.gpuAddress);

@@ -34,8 +34,9 @@ struct BakeConstants {
     uint32_t frame[2]; uint32_t frames; uint32_t fullSphere;
     uint32_t flipNormalGreen; float variationWeight;
     uint32_t opacityIndex, opacityChannel;  // 不透明度のマップ（無効ならベースカラーのアルファ）
+    float translucencyWeight; float padding[3];
 };
-static_assert(sizeof(BakeConstants) == 96);
+static_assert(sizeof(BakeConstants) == 112);
 struct DilateConstants {
     uint32_t colorIn, normalIn, colorOut, normalOut;
     uint32_t width, height, tileSize, variationIn;
@@ -346,6 +347,7 @@ bool ImpostorLibrary::Bake(rhi::Device& device, rhi::PipelineCache& cache, const
             constants.flipNormalGreen = asset.flipNormalGreen ? 1u : 0u;
             // 色むらを持つマテリアルの画素だけが、描画のときに色むらを受ける。
             constants.variationWeight = asset.colorVariation.IsIdentity() ? 0.0f : 1.0f;
+            constants.translucencyWeight = asset.translucency > 0.0f ? 1.0f : 0.0f;
             for (uint32_t j = 0; j < frames; ++j)
                 for (uint32_t i = 0; i < frames; ++i) {
                     constants.frame[0] = i;

@@ -41,6 +41,9 @@ public:
     // 焼いたマップを asset へ割り当てる（プレビュー用）。まだ焼いていなければ false。
     bool AssignMaps(const std::filesystem::path& graphPath, MaterialAsset& asset) const;
 
+    // 焼いた不透明度が 0.5 以上の画素の割合（0〜1）。不透明度を繋いでいなければ負。
+    float OpacityCoverage(const std::filesystem::path& graphPath) const;
+
     // グラフを読めない・評価できない理由。問題が無いか、まだ焼いていなければ空。
     std::string Error(const std::filesystem::path& graphPath) const;
 
@@ -57,6 +60,7 @@ private:
         TextureId orm = kNoTexture;
         TextureId height = kNoTexture;
         // ORM のうち、グラフに繋いであるもの。繋いでいなければマテリアルの値を使う。
+        float coverage = -1.0f;  // 不透明度が 0.5 以上の画素の割合。繋いでいなければ負
         bool hasAo = false, hasRoughness = false, hasMetallic = false;
     };
 

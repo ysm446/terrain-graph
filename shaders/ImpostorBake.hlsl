@@ -4,7 +4,8 @@
 // 出力は 3 枚（どれも RGBA8 UNORM）:
 //   色     : rgb = ベースカラー（sRGB で符号化）、a = 覆い（アルファ抜き込みで 0 / 1）
 //   法線   : rg = モデル空間の法線（8 面体）、b = 深度（手前ほど大きい）、a = ラフネス
-//   色むら : r = 色むらを受ける割合（色むらを持つマテリアルで 1）、gba は予約（0）。
+//   色むら : r = 色むらを受ける割合（色むらを持つマテリアルで 1）、
+//            g = 透ける光を受ける割合（透けるマテリアルで 1）、ba は予約（0）。
 //            色むらそのものは焼かず、描画で株ごとに掛ける（ModelPreview.hlsl の PsImpostor）
 // 焼いた後、抜けた画素へ近くの色を広げる（CsDilate）。ミップで縁が黒ずまないように。
 #include "CompositeCommon.hlsli"
@@ -19,6 +20,7 @@ struct BakeConstants {
     // 撮るマスの番号。方向と画面の向きは ImpostorCommon.hlsli から求める（描画と同じ式）。
     uint2 frame; uint frames; uint fullSphere;
     uint flipNormalGreen; float variationWeight; uint opacityIndex, opacityChannel;
+    float translucencyWeight; float3 padding;
 };
 ConstantBuffer<BakeConstants> g_bake : register(b1);
 
@@ -93,7 +95,7 @@ BakeOutput PsBake(BakeInput input, bool frontFace:SV_IsFrontFace) {
     output.color = float4(LinearToSrgb(saturate(baseColor)), 1);
     const float depth = saturate(0.5f + dot(input.position - g_bake.center, BakeDirection()) / (2 * g_bake.radius));
     output.normalDepth = float4(EncodeImpostorNormal(normal) * 0.5f + 0.5f, depth, saturate(roughness));
-    output.variation = float4(g_bake.variationWeight, 0, 0, 0);
+    output.variation = float4(g_bake.variationWeight, g_bake.translucencyWeight, 0, 0);
     return output;
 }
 

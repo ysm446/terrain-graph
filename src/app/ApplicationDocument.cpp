@@ -76,6 +76,8 @@ DocumentSnapshot Application::CaptureDocument() const {
         material.opacity = asset.opacity;
         material.opacityValue = asset.opacityValue;
         material.twoSided = asset.twoSided;
+        material.translucency = asset.translucency;
+        material.translucencyColor = asset.translucencyColor;
         material.colorVariation = asset.colorVariation;
         material.roughnessValue = asset.roughnessValue;
         material.metallicValue = asset.metallicValue;
@@ -168,6 +170,8 @@ void Application::ApplyDocument(const DocumentSnapshot& snapshot) {
         asset.opacity.texture = ValidTexture(asset.opacity.texture);
         asset.opacityValue = material.opacityValue;
         asset.twoSided = material.twoSided;
+        asset.translucency = material.translucency;
+        asset.translucencyColor = material.translucencyColor;
         asset.colorVariation = material.colorVariation;
         asset.roughnessValue = material.roughnessValue;
         asset.metallicValue = material.metallicValue;

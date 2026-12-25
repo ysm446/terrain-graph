@@ -49,6 +49,8 @@ struct MaterialSnapshot {
     compositor::MapSlot opacity;
     float opacityValue = 1.0f;
     bool twoSided = false;
+    float translucency = 0.0f;
+    DirectX::XMFLOAT3 translucencyColor{1.0f, 1.0f, 1.0f};
     compositor::ColorVariation colorVariation;
     float roughnessValue = 0.5f;
     float metallicValue = 0.0f;

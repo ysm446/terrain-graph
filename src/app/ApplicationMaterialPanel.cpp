@@ -52,6 +52,8 @@ void CopyMaterialValues(const compositor::MaterialAsset& source, compositor::Mat
     target.opacity = source.opacity;
     target.opacityValue = source.opacityValue;
     target.twoSided = source.twoSided;
+    target.translucency = source.translucency;
+    target.translucencyColor = source.translucencyColor;
     target.colorVariation = source.colorVariation;
 }
 }  // namespace
@@ -281,6 +283,14 @@ bool Application::DrawMaterialProperties(compositor::MaterialAsset& asset) {
         changed |= ui::PropertyBool(
             ui::Tr("両面", "Two-Sided"), &asset.twoSided, kDefaultAsset.twoSided,
             ui::Tr("裏面も描く。裏から見たときは法線を反転して陰影を付ける。葉のカードなど厚みの無い面に使う", "Also draws back faces, flipping the normal for shading when seen from behind. For thin surfaces like leaf cards"));
+        changed |= ui::PropertyFloat(
+            ui::Tr("透ける光", "Translucency"), &asset.translucency, 0.0f, compositor::kMaxTranslucency, kDefaultAsset.translucency,
+            ui::Tr("裏から当たった光を表へ抜けさせる強さ。葉や紙などの薄い面に使う。0 で透けない。インポスターは作り直すと反映される",
+                   "How much light hitting the back passes through to the front. For thin surfaces like leaves. 0 is opaque. Impostors pick it up when rebuilt"), "%.2f");
+        if (asset.translucency > 0.0f) {
+            changed |= ui::PropertyColorLinear(ui::Tr("透ける色", "Translucent Color"), &asset.translucencyColor.x, &kDefaultAsset.translucencyColor.x,
+                                               ui::Tr("抜けた光に掛ける色（ベースカラーにも掛かる）", "Tint of the light passing through (multiplied with the base color)"));
+        }
         ui::EndPropertyTable();
     }
 
