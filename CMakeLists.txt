@@ -214,6 +214,13 @@ set(tg_sources
     src/material/GraphJson.cpp
     src/material/GraphJson.h
     src/material/NodeDefinitions.cpp
+    src/vegetation/CrownField.cpp
+    src/vegetation/CrownField.h
+    src/vegetation/Evaluator.cpp
+    src/vegetation/Evaluator.h
+    src/vegetation/Graph.cpp
+    src/vegetation/Graph.h
+    src/vegetation/GraphJson.cpp
     src/io/ProjectIo.cpp
     src/io/ProjectIo.h
     src/io/RecentFiles.cpp
@@ -426,10 +433,24 @@ set_target_properties(terrain_graph PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:terrain_graph>"
 )
 
-add_executable(model_import_tests tests/ModelImportTests.cpp src/renderer/ModelAsset.cpp)
-target_include_directories(model_import_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(model_import_tests PRIVATE tg_common_options ufbx::ufbx)
+# モデルの読み込み（FBX と植生グラフ）。GPU も UI も使わない。
+add_library(terrain_graph_test_model STATIC
+    src/renderer/ModelAsset.cpp
+    src/vegetation/CrownField.cpp
+    src/vegetation/Evaluator.cpp
+    src/vegetation/Graph.cpp
+    src/vegetation/GraphJson.cpp
+)
+target_include_directories(terrain_graph_test_model PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(terrain_graph_test_model PUBLIC tg_common_options ufbx::ufbx nlohmann_json::nlohmann_json)
+
+add_executable(model_import_tests tests/ModelImportTests.cpp)
+target_link_libraries(model_import_tests PRIVATE terrain_graph_test_model)
 add_test(NAME model-import COMMAND model_import_tests)
+
+add_executable(vegetation_tests tests/VegetationTests.cpp)
+target_link_libraries(vegetation_tests PRIVATE terrain_graph_test_model)
+add_test(NAME vegetation COMMAND vegetation_tests)
 
 # ファイル入出力のテストで共通の実装は一度だけコンパイルする。
 add_library(terrain_graph_test_io STATIC

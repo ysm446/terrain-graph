@@ -280,6 +280,13 @@ compositor::NoiseParams ReadNoise(const json& node, const char* key,
 void WriteModelLodScreenSizes(const renderer::ModelAsset& asset, json& node) {
     if (!asset.lodScreenSizes.empty()) node["lodScreenSizes"] = asset.lodScreenSizes;
 }
+// 植生グラフから作るときの株の番号。FBX では書かない。形状を読む前に呼ぶ（LoadModel が使う）。
+void WriteModelVariant(const renderer::ModelAsset& asset, json& node) {
+    if (renderer::IsVegetationSource(asset.path)) node["variant"] = asset.sourceVariant;
+}
+void ReadModelVariant(const json& node, renderer::ModelAsset& asset) {
+    asset.sourceVariant = std::clamp(ReadInt(node, "variant", 1), 1, vegetation::kMaxVariants);
+}
 // インポスター。画像のパスの書き方は file に任せる（文書では相対パス、.tgmodel では参照）。
 // 既定の設定で焼いていなければ書かない。
 using ImpostorFileWriter = std::function<json(const fs::path&)>;
@@ -3780,6 +3787,7 @@ bool SaveProject(const std::filesystem::path& path, rhi::Device& device,
             models.push_back({{"id", asset.id}, {"name", asset.name},
                               {"path", RelativePathString(asset.path, baseDir)},
                               {"materials", slots}});
+            WriteModelVariant(asset, models.back());
             WriteModelLodScreenSizes(asset, models.back());
             WriteModelImpostor(asset, models.back(), [&](const fs::path& path) { return json(RelativePathString(path, baseDir)); });
             if (workspace) { models.back()["_assetPath"] = ToUtf8Portable(asset.assetPath); models.back()["uid"] = asset.assetUid; }
@@ -4010,6 +4018,7 @@ bool LoadProject(const std::filesystem::path& path, rhi::Device& device,
                 asset.assetPath = FromUtf8(ReadString(node, "_assetPath"));
                 asset.assetUid = ReadString(node, "uid");
                 asset.path = baseDir / FromUtf8(ReadString(node, "path"));
+                ReadModelVariant(node, asset);
                 if (!renderer::LoadModel(asset.path, asset)) {
                     TG_LOG_WARN(ui::Tr("モデルの読み込みに失敗: %s", "Failed to load the model: %s"), asset.error.c_str());
                 }
@@ -4301,6 +4310,7 @@ bool SaveSharedAssets(ProjectWorkspace& workspace, const ProjectRefs& refs, cons
         }
         json body = {{"name", asset.name}, {"uid", asset.assetUid},
                      {"source", source(asset.path)}, {"materials", slots}};
+        WriteModelVariant(asset, body);
         WriteModelLodScreenSizes(asset, body);
         // 画像が消えていても保存は止めない（参照を落とし、読むときは焼いていない扱い）。
         WriteModelImpostor(asset, body, [&](const fs::path& path) {
@@ -4403,7 +4413,9 @@ bool LoadSharedAsset(ProjectWorkspace& workspace, const fs::path& path,
             // ID を保ったまま名前・参照元・素材の割り当てをファイルの内容へ戻す。
             loaded->name = ReadString(node, "name");
             const auto source = FromUtf8(ReadString(node, "path"));
-            if (!loaded->geometry || loaded->path != source) { loaded->path = source; renderer::LoadModel(source, *loaded); }
+            const int previousVariant = loaded->sourceVariant;
+            ReadModelVariant(node, *loaded);
+            if (!loaded->geometry || loaded->path != source || loaded->sourceVariant != previousVariant) { loaded->path = source; renderer::LoadModel(source, *loaded); }
             loaded->materials.resize(std::max(loaded->materials.size(), node["materials"].size()), compositor::kNoMaterialAsset);
             ReadModelLodScreenSizes(node, *loaded);
             ReadModelImpostor(node, *loaded, [&](const json& value) { return ImpostorPathFromString(value, {}); });
@@ -4419,6 +4431,7 @@ bool LoadSharedAsset(ProjectWorkspace& workspace, const fs::path& path,
         for (const auto& a : *refs.models) asset.id = std::max(asset.id, a.id + 1);
         asset.assetUid = uid; asset.assetPath = FromUtf8(ReadString(node, "_assetPath"));
         asset.name = ReadString(node, "name"); asset.path = FromUtf8(ReadString(node, "path"));
+        ReadModelVariant(node, asset);
         renderer::LoadModel(asset.path, asset);
         asset.materials.resize(std::max(asset.materials.size(), node["materials"].size()));
         ReadModelLodScreenSizes(node, asset);
@@ -4631,6 +4644,7 @@ std::map<fs::path, size_t> FingerprintAssets(const ProjectRefs& refs) {
     if (refs.models) for (const auto& asset : *refs.models) {
         // LOD の画面サイズとインポスターも保存する中身なので含める（焼いただけで未保存にならなかった）。
         json body = {{"source", ToUtf8Portable(asset.path)}, {"materials", asset.materials}, {"name", asset.name}};
+        WriteModelVariant(asset, body);
         WriteModelLodScreenSizes(asset, body);
         WriteModelImpostor(asset, body, [](const fs::path& path) { return json(ToUtf8Portable(path)); });
         add(asset.assetPath, body);

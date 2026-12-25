@@ -619,7 +619,7 @@ void Application::RefreshAssetBrowser() {
         const auto& entry = *it;
         if (entry.is_symlink(error) || entry.path().filename().wstring().starts_with(L".")) continue;
         const auto ext = Extension(entry.path());
-        if (!entry.is_directory(error) && !IsImage(ext) && ext != ".fbx" && ext != ".hdr" &&
+        if (!entry.is_directory(error) && !IsImage(ext) && ext != ".fbx" && ext != ".tgvegetation" && ext != ".hdr" &&
             ext != ".tgmat" && ext != ".tglayer" && ext != ".tgsky" && ext != ".tgmodel" &&
             ext != ".tgterrain" && ext != ".tgcloud" && ext != ".tgatmosphere" && ext != ".tgboundary" && ext != ".tgscene" && ext != ".sgraph" && ext != ".tgproj" && ext != ".mmproj") continue;
         m_assetEntries.push_back(entry);
@@ -1243,7 +1243,7 @@ void Application::DrawAssetBrowser() {
                                   ext == ".tgterrain" ? ui::AssetIcon::Terrain : ui::AssetIcon::Cloud;
                 ui::DrawAssetIcon(icon, tileMin, tileMax);
             } else if (!handle) {
-                const char* type = ext == ".tgterrain" ? ui::Tr("地形グラフ", "Terrain Graph") : ext == ".tgatmosphere" ? ui::Tr("大気散乱", "Atmosphere") : ext == ".tgcloud" ? ui::Tr("雲グラフ", "Cloud Graph") : ext == ".tgscene" ? ui::Tr("シーン", "Scene") : ext == ".tglayer" ? ui::Tr("レイヤーマテリアル", "Layered Material") : ext == ".tgmat" ? ui::Tr("マテリアル", "Material") : ext == ".tgboundary" ? ui::Tr("境界マテリアル", "Boundary Material") : ext == ".sgraph" ? ui::Tr("マテリアルグラフ", "Material Graph") :
+                const char* type = ext == ".tgterrain" ? ui::Tr("地形グラフ", "Terrain Graph") : ext == ".tgatmosphere" ? ui::Tr("大気散乱", "Atmosphere") : ext == ".tgcloud" ? ui::Tr("雲グラフ", "Cloud Graph") : ext == ".tgscene" ? ui::Tr("シーン", "Scene") : ext == ".tglayer" ? ui::Tr("レイヤーマテリアル", "Layered Material") : ext == ".tgmat" ? ui::Tr("マテリアル", "Material") : ext == ".tgboundary" ? ui::Tr("境界マテリアル", "Boundary Material") : ext == ".sgraph" ? ui::Tr("マテリアルグラフ", "Material Graph") : ext == ".tgvegetation" ? ui::Tr("植生グラフ", "Vegetation Graph") :
                     ext == ".tgsky" ? ui::Tr("作業用IBL", "Work IBL") : ext == ".tgmodel" || ext == ".fbx" ? ui::Tr("モデル", "Model") : IsImage(ext) ? ui::Tr("画像", "Image") : ui::Tr("ファイル", "File");
                 const auto min = tileMin, max = tileMax;
                 const auto text = ImGui::CalcTextSize(type);
@@ -1448,7 +1448,7 @@ void Application::DrawAssetBrowser() {
                 m_showSkyPreview = true; m_pendingAssetsSave = true; m_renderer.AtmosphericMode() = false;
             }
             if (ImGui::MenuItem(ui::Tr("ファイルを読み込む…", "Import Files…"))) {
-                const auto paths = ShowOpenFilesDialog(ui::Tr(L"アセットを読み込む", L"Import Assets"), {{ui::Tr(L"画像 / モデル / マテリアル", L"Images / Models / Materials"), L"*.png;*.jpg;*.jpeg;*.tga;*.bmp;*.exr;*.hdr;*.fbx;*.tgmat;*.tglayer"}});
+                const auto paths = ShowOpenFilesDialog(ui::Tr(L"アセットを読み込む", L"Import Assets"), {{ui::Tr(L"画像 / モデル / マテリアル", L"Images / Models / Materials"), L"*.png;*.jpg;*.jpeg;*.tga;*.bmp;*.exr;*.hdr;*.fbx;*.tgvegetation;*.tgmat;*.tglayer"}});
                 HandleDroppedFiles(paths);
             }
             ImGui::EndPopup();

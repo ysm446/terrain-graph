@@ -392,7 +392,15 @@ void Application::ProcessModelWork() {
     for (const auto& inputPath : m_pendingModels) {
         const auto path = m_workspace.Import(inputPath, m_assetDirectory);
         if (path.empty()) continue;
-        if (std::any_of(m_models.begin(), m_models.end(), [&](const auto& a) { return a.path == path; })) continue;
+        if (const auto loaded = std::find_if(m_models.begin(), m_models.end(), [&](const auto& a) { return a.path == path; }); loaded != m_models.end()) {
+            m_selectedModel = loaded->id;
+            m_showModelPreview = true;
+            continue;
+        }
+        if (renderer::IsVegetationSource(path)) {
+            ImportVegetationModels(path);
+            continue;
+        }
         renderer::ModelAsset asset;
         asset.id = m_nextModelId++;
         asset.name = ToUtf8Display(path.stem());
@@ -411,6 +419,8 @@ void Application::ProcessModelWork() {
             TG_LOG_ERROR(ui::Tr("モデルの読み込みに失敗: %s", "Could not load the model: %s"), asset.error.c_str());
     }
     m_pendingModels.clear();
+    ProcessModelSource();
+    SyncVegetationModels();
     if (m_options.previewModel >= 0 && m_options.previewModel < static_cast<int>(m_models.size())) {
         m_selectedModel = m_models[m_options.previewModel].id;
         m_modelLod = m_options.previewModelLod;
@@ -434,6 +444,72 @@ void Application::ProcessModelWork() {
         preview->Prepare(m_device, asset, asset.id == m_selectedModel ? m_modelLod : 0);
     }
     ProcessImpostorWork();
+}
+void Application::ImportVegetationModels(const std::filesystem::path& path) {
+    vegetation::Graph graph;
+    std::string error;
+    if (!vegetation::LoadGraph(path, graph, error)) {
+        TG_LOG_ERROR(ui::Tr("植生グラフの読み込みに失敗: %s", "Could not load the vegetation graph: %s"), error.c_str());
+        return;
+    }
+    for (int variant = 1; variant <= graph.variants; ++variant) {
+        renderer::ModelAsset asset;
+        asset.sourceVariant = variant;
+        if (!renderer::LoadModel(path, asset)) {
+            TG_LOG_ERROR(ui::Tr("植生グラフからモデルを作れません: %s", "Could not build a model from the vegetation graph: %s"), asset.error.c_str());
+            return;
+        }
+        asset.id = m_nextModelId++;
+        asset.name = ToUtf8Display(path.stem()) + "_Var" + std::to_string(variant);
+        asset.assetPath = m_workspace.UniquePath(m_assetDirectory, asset.name, ".tgmodel");
+        if (variant == 1) m_selectedModel = asset.id;
+        m_models.push_back(std::move(asset));
+    }
+    m_modelLod = 0;
+    m_showModelPreview = true;
+    m_pendingAssetsSave = true;
+    m_assetRefresh = true;
+    MarkDocumentChanged(false);
+    TG_LOG_INFO(ui::Tr("植生グラフから %d 本のモデルを作りました: %s", "Built %d models from the vegetation graph: %s"), graph.variants, ToUtf8Display(path).c_str());
+}
+void Application::ProcessModelSource() {
+    const auto request = std::exchange(m_pendingModelSource, {});
+    const auto asset = std::find_if(m_models.begin(), m_models.end(), [&](const auto& a) { return a.id == request.model; });
+    if (request.path.empty() || asset == m_models.end()) return;
+    const auto path = m_workspace.Import(request.path, m_assetDirectory);
+    if (path.empty()) return;
+    renderer::ModelAsset replaced = *asset;
+    if (!renderer::LoadModel(path, replaced)) {
+        TG_LOG_ERROR(ui::Tr("モデルの読み込みに失敗: %s", "Could not load the model: %s"), replaced.error.c_str());
+        return;
+    }
+    *asset = std::move(replaced);
+    m_modelLod = 0;
+    m_renderedModelThumbnails.erase(asset->id);
+    m_assetRefresh = true;
+    MarkDocumentChanged();
+}
+void Application::SyncVegetationModels() {
+    // 変種の変更とアンドゥは、時刻を消すか古い時刻を戻すので、ファイルの更新と同じ判定で拾える。
+    const auto now = std::chrono::steady_clock::now();
+    const bool poll = now >= m_nextVegetationPoll;
+    if (poll) m_nextVegetationPoll = now + std::chrono::milliseconds(500);
+    for (auto& asset : m_models) {
+        if (!renderer::IsVegetationSource(asset.path)) continue;
+        const bool requested = asset.sourceTime == std::filesystem::file_time_type{};
+        if (!requested && !poll) continue;
+        std::error_code error;
+        const auto time = std::filesystem::last_write_time(asset.path, error);
+        if (error || (!requested && time == asset.sourceTime)) continue;
+        if (renderer::LoadModel(asset.path, asset)) {
+            m_renderedModelThumbnails.erase(asset.id);
+            m_graphStack.MarkDirty();
+        } else {
+            // 失敗しても時刻は進むので、書き直すまで同じエラーを繰り返さない。
+            TG_LOG_ERROR(ui::Tr("%s を植生グラフから作り直せません: %s", "Could not rebuild %s from the vegetation graph: %s"),
+                         asset.name.c_str(), asset.error.c_str());
+        }
+    }
 }
 bool Application::BakeRequestedImpostors() {
     std::vector<uint64_t> targets;
@@ -646,7 +722,16 @@ void Application::DrawModelPreviewWindow() {
                 RequestAssetRename(asset.assetPath, name);
             }
         }
-        DrawAssetPathRow(ui::Tr("ファイル", "File"), asset.path, m_pendingAssetReveal);
+        const bool vegetationSource = renderer::IsVegetationSource(asset.path);
+        DrawAssetPathRow(vegetationSource ? ui::Tr("植生グラフ", "Vegetation Graph") : ui::Tr("ファイル", "File"), asset.path, m_pendingAssetReveal);
+        if (vegetationSource &&
+            ui::PropertyInt(ui::Tr("変種", "Variant"), &asset.sourceVariant, 1, vegetation::kMaxVariants, 1,
+                            ui::Tr("同じグラフから作る株の番号。番号ごとに形が違う。形を変えたらインポスターも作り直す",
+                                   "Number of the plant built from the graph. Each number has a different shape. "
+                                   "Rebake the impostor after changing the shape"))) {
+            asset.sourceTime = {};  // 次のフレームの前に作り直す
+            changed = true;
+        }
         if (asset.geometry) {
             const auto& geo = *asset.geometry;
             ui::PropertyValue(ui::Tr("寸法 X / Y / Z", "Size X / Y / Z"), "%.4f / %.4f / %.4f m",
@@ -654,12 +739,22 @@ void Application::DrawModelPreviewWindow() {
                               geo.maximum.z - geo.minimum.z);
             m_modelLod = std::clamp(m_modelLod, 0, int(geo.lods.size()) - 1);
             ui::PropertyInt(ui::Tr("表示LOD", "Display LOD"), &m_modelLod, 0, int(geo.lods.size()) - 1, 0,
-                            ui::Tr("0が最も詳細です。FBXに含まれるLODから選びます",
-                                   "0 is the most detailed. Picks from the LODs in the FBX"));
+                            ui::Tr("0が最も詳細です。モデルに含まれるLODから選びます",
+                                   "0 is the most detailed. Picks from the LODs in the model"));
             ui::PropertyValue(ui::Tr("三角形数", "Triangles"), "%u", geo.lods[m_modelLod].triangles);
         }
         ui::EndPropertyTable();
     }
+    if (ui::Button(ui::Tr("形の元を選ぶ...", "Choose Source..."), ui::kWideButtonWidth)) {
+        const auto picked = ShowOpenFileDialog(ui::Tr(L"モデルの形の元を選ぶ", L"Choose Model Source"),
+                                               {{ui::Tr(L"FBX / 植生グラフ", L"FBX / Vegetation Graph"), L"*.fbx;*.tgvegetation"}});
+        if (!picked.empty()) m_pendingModelSource = {asset.id, picked};
+    }
+    ImGui::SameLine();
+    ui::HelpMarker(ui::Tr("モデルの ID を保ったまま、形だけを別の FBX か植生グラフに替えます。シーンの配置とマテリアルの割り当ては変わりません。"
+                          "スロットの並び（幹・葉・芯）が同じものを選び、替えた後はインポスターを作り直します",
+                          "Replaces only the shape with another FBX or vegetation graph and keeps the model ID, so placements and material "
+                          "assignments stay. Pick one with the same slot order (bark, leaves, core) and rebake the impostor afterwards"));
     if (!asset.error.empty()) ui::HintText("%s", asset.error.c_str());
     // インポスターを焼いてあれば、メッシュの段の後ろにインポスターの段を足す。
     if (asset.geometry && (asset.geometry->lods.size() > 1 || asset.impostor.baked)) {

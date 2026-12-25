@@ -7,6 +7,7 @@
 #include "renderer/PreviewRenderer.h"
 #include "renderer/SkyLibrary.h"
 #include "renderer/ModelAsset.h"
+#include "vegetation/Graph.h"
 #include "io/ProjectWorkspace.h"
 #include "rhi/Device.h"
 #include "rhi/PipelineCache.h"

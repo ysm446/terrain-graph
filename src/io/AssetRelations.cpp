@@ -112,7 +112,7 @@ AssetKind KindOfAsset(const fs::path& path) {
     if (ext == L".tglayer") return AssetKind::LayerMaterial;
     if (ext == L".tgsky") return AssetKind::Sky;
     if (ext == L".sgraph") return AssetKind::MaterialGraph;
-    if (ext == L".tgmodel" || ext == L".fbx") return AssetKind::Model;
+    if (ext == L".tgmodel" || ext == L".fbx" || ext == L".tgvegetation") return AssetKind::Model;
     return AssetKind::Other;
 }
 AssetRelations InspectAssetRelations(ProjectWorkspace& workspace, const fs::path& target) {

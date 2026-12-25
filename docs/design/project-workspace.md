@@ -1,7 +1,7 @@
 # プロジェクトルートと共有アセット
 
 作成日時: 2026-09-13 20:32
-更新日時: 2026-10-05 20:16
+更新日時: 2026-12-26 00:28
 
 ## レイヤーマテリアル（.tglayer）
 
@@ -38,7 +38,7 @@
 | --- | --- | --- |
 | `.tgmat` | `terrain-graph.material-asset` | 名前、PBRパラメータ、画像のID参照 |
 | `.tgsky` | `terrain-graph.sky-asset` | 名前、大気散乱、HDRIのID参照、環境光倍率 |
-| `.tgmodel` | `terrain-graph.model-asset` | 名前、FBXのID参照、マテリアルスロットのID参照 |
+| `.tgmodel` | `terrain-graph.model-asset` | 名前、形の元（FBXか植生グラフ `.tgvegetation`）のID参照、株の番号（植生グラフのときの `variant`）、マテリアルスロットのID参照 |
 | 元ファイル名`.meta` | `terrain-graph.source` | 元画像・FBXの固定ID |
 
 すべてUTF-8 JSON、版1。マテリアル・天球・モデル設定は編集内容の原本であり、再生成可能なキャッシュではない。フォルダ分類は強制しない。旧シーンから初めて分離するときだけ`Materials/`、`Skies/`、`Models/`を使う。

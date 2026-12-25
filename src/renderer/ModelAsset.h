@@ -43,7 +43,12 @@ struct ModelAsset {
     std::filesystem::path assetPath;
     std::string assetUid;
     std::string name;
+    // 形の元のファイル。FBX か植生グラフ（.tgvegetation）。
     std::filesystem::path path;
+    // 植生グラフのときの株の番号（1 から）。同じグラフから形違いの株を作る。
+    int sourceVariant = 1;
+    // geometry を作ったときの植生グラフの更新時刻。変わっていたら作り直す。
+    std::filesystem::file_time_type sourceTime{};
     std::shared_ptr<const ModelGeometry> geometry;
     std::vector<compositor::MaterialAssetId> materials;
     // LOD の切り替えの画面サイズ。画面の高さに対する、モデルの最大寸法（等倍のとき）の割合。
@@ -53,6 +58,9 @@ struct ModelAsset {
     ModelImpostor impostor;
     std::string error;
 };
+// 形の元が植生グラフか。
+bool IsVegetationSource(const std::filesystem::path& path);
+// 形の元を読む。植生グラフは asset.sourceVariant の株を作る。失敗したら geometry は変えず、error に理由を入れる。
 bool LoadModel(const std::filesystem::path& path, ModelAsset& asset);
 // 既定の画面サイズと、旧形式（切り替え距離）からの換算に使う縦の画角。カメラの既定と同じ 45°。
 inline constexpr float kLodReferenceFovY = 0.7853981634f;

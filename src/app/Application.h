@@ -295,6 +295,11 @@ private:
     void SyncOutputDisplay();
     void DrawModelPreviewWindow();
     void ProcessModelWork();
+    // 植生グラフから作ったモデルを、変種かファイルが変わっていれば作り直す。
+    void SyncVegetationModels();
+    void ProcessModelSource();
+    // 植生グラフの変種の数だけモデルを作る。
+    void ImportVegetationModels(const std::filesystem::path& path);
     void PrepareModelScatters();
     // Model Place の配置の点を組んで上げる（PrepareModelScatters から呼ぶ。フレームの外）。
     // 使う配置用メッシュのキーを meshKeys へ足す。
@@ -1134,6 +1139,13 @@ private:
     bool m_showModelPreview = false;
     bool m_modelPreviewVisible = false;
     std::vector<std::filesystem::path> m_pendingModels;
+    // モデルの形の元を差し替える要求（ファイルを選んだとき）。フレームの外で読む。
+    struct ModelSourceRequest {
+        uint64_t model = 0;
+        std::filesystem::path path;
+    };
+    ModelSourceRequest m_pendingModelSource;
+    std::chrono::steady_clock::time_point m_nextVegetationPoll{};
     std::unordered_map<uint64_t, std::unique_ptr<renderer::ModelPreview>> m_modelPreviews;
     std::unordered_set<uint64_t> m_renderedModelThumbnails;
     // 天球アセット。マテリアルと並ぶアセットだが、**アンドゥの対象には入れない。**

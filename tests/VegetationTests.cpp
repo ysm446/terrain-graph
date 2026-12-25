@@ -1,0 +1,223 @@
+#include "renderer/ModelAsset.h"
+#include "vegetation/CrownField.h"
+#include "vegetation/Evaluator.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <string>
+
+// 植生グラフのテスト。引数を付けると、テストの代わりに次のことをする。
+//   --write-default <path>      既定のグラフ（ドイツトウヒ）を書く
+//   --stats <path> [変種]...    モデル（FBX / .tgvegetation）の寸法と、段・スロットごとの内訳を出す
+namespace {
+namespace fs = std::filesystem;
+using namespace tg;
+using renderer::MeshData;
+using vegetation::Graph;
+using vegetation::LodMesh;
+using vegetation::Slot;
+
+int g_failures = 0;
+void Check(bool condition, const char* what) {
+    if (condition) return;
+    ++g_failures;
+    std::cerr << "FAILED: " << what << "\n";
+}
+
+const MeshData& Part(const LodMesh& lod, Slot slot) { return lod.slots[static_cast<size_t>(slot)]; }
+size_t Triangles(const LodMesh& lod) {
+    size_t count = 0;
+    for (const auto& mesh : lod.slots) count += mesh.indices.size() / 3;
+    return count;
+}
+struct Bounds {
+    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+    void Add(const MeshData& mesh) {
+        for (const auto& v : mesh.vertices)
+            for (int k = 0; k < 3; ++k) {
+                lo[k] = std::min(lo[k], (&v.position.x)[k]);
+                hi[k] = std::max(hi[k], (&v.position.x)[k]);
+            }
+    }
+};
+bool Same(const MeshData& a, const MeshData& b) {
+    return a.vertices.size() == b.vertices.size() && a.indices == b.indices &&
+           (a.vertices.empty() || std::memcmp(a.vertices.data(), b.vertices.data(), a.vertices.size() * sizeof(a.vertices[0])) == 0);
+}
+
+// 芯の頂点のうち、葉の広がり（高さ 0.5 m・向き 30° ごとに、幹からの距離の最大）の外にある割合。
+float CoreOutside(const MeshData& leaves, const MeshData& core) {
+    const auto bin = [](const renderer::MeshVertex& v) {
+        const int height = static_cast<int>(std::floor(v.position.y / 0.5f));
+        const int angle = static_cast<int>((std::atan2(v.position.z, v.position.x) + 3.14159265f) / 0.5236f) % 12;
+        return std::pair{height, angle};
+    };
+    std::map<std::pair<int, int>, float> reach;
+    for (const auto& v : leaves.vertices) reach[bin(v)] = std::max(reach[bin(v)], std::hypot(v.position.x, v.position.z));
+    size_t outside = 0;
+    for (const auto& v : core.vertices) outside += std::hypot(v.position.x, v.position.z) > reach[bin(v)];
+    return core.vertices.empty() ? 0.0f : static_cast<float>(outside) / static_cast<float>(core.vertices.size());
+}
+float DownwardShare(const MeshData& mesh) {
+    size_t count = 0;
+    for (const auto& v : mesh.vertices) count += v.normal.y < 0.0f;
+    return mesh.vertices.empty() ? 0.0f : static_cast<float>(count) / static_cast<float>(mesh.vertices.size());
+}
+
+int PrintStats(const fs::path& path, int variant) {
+    renderer::ModelAsset asset;
+    asset.sourceVariant = variant;
+    const auto begin = std::chrono::steady_clock::now();
+    if (!renderer::LoadModel(path, asset)) {
+        std::cerr << asset.error << "\n";
+        return 1;
+    }
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - begin).count();
+    const auto& g = *asset.geometry;
+    printf("%s #%d  %.2f x %.2f x %.2f m  (y %.2f..)  %lld ms\n", path.filename().string().c_str(), variant, g.maximum.x - g.minimum.x,
+           g.maximum.y - g.minimum.y, g.maximum.z - g.minimum.z, g.minimum.y, static_cast<long long>(ms));
+    for (size_t lod = 0; lod < g.lods.size(); ++lod) {
+        printf("  LOD%zu %6u tris:", lod, g.lods[lod].triangles);
+        const MeshData* leaves = nullptr;
+        for (const auto& part : g.lods[lod].parts) {
+            printf("  %s %zu", g.slots[part.slot].c_str(), part.mesh.indices.size() / 3);
+            if (part.slot == 1) { leaves = &part.mesh; printf(" (down %.1f%%)", DownwardShare(part.mesh) * 100.0f); }
+            if (part.slot == 2 && leaves) printf(" (outside %.1f%%)", CoreOutside(*leaves, part.mesh) * 100.0f);
+        }
+        printf("\n");
+    }
+    return 0;
+}
+
+void TestCrownField() {
+    // 半径 1 の球 1 つ。
+    const vegetation::CrownField field({{{0.0f, 5.0f, 0.0f}, 1.0f}}, 1.0f, 0.0f, 0.1f);
+    Check(std::abs(field.Depth({0.0f, 5.0f, 0.0f}) - 1.0f) < 0.15f, "深さは球の中心で半径に近い");
+    Check(field.Depth({0.0f, 6.5f, 0.0f}) < -0.3f, "外側は負");
+    Check(field.Normal({0.6f, 5.0f, 0.0f}).x > 0.95f, "横の法線は外を向く");
+    Check(field.Normal({0.0f, 4.4f, 0.0f}).y < -0.95f, "下の法線は下を向く");
+    const MeshData core = field.Extract(0.3f, 400);
+    Check(!core.indices.empty() && core.indices.size() / 3 <= 400, "三角形の上限を守る");
+    for (const auto& v : core.vertices) Check(std::abs(std::hypot(v.position.x, v.position.y - 5.0f, v.position.z) - 0.7f) < 0.15f, "芯は inset だけ内側");
+    // 閉じた面なら、どの辺も向きを変えて 2 回ずつ使われる（穴も裏返りも無い）。
+    std::map<std::pair<uint32_t, uint32_t>, int> edges;
+    for (size_t i = 0; i < core.indices.size(); i += 3)
+        for (size_t k = 0; k < 3; ++k) ++edges[{core.indices[i + k], core.indices[i + (k + 1) % 3]}];
+    bool closed = true;
+    for (const auto& [edge, count] : edges) closed = closed && count == 1 && edges.contains({edge.second, edge.first});
+    Check(closed, "芯は閉じた面");
+    Check(field.Extract(2.0f, 400).indices.empty(), "深さが足りなければ芯は空");
+}
+
+void TestGraph() {
+    const Graph graph = vegetation::MakeDefaultGraph();
+    Graph restored;
+    std::string error;
+    Check(vegetation::FromJson(vegetation::ToJson(graph), restored, error), "既定のグラフを読み直せる");
+    Check(vegetation::ToJson(restored) == vegetation::ToJson(graph), "往復で変わらない");
+
+    Graph cyclic = graph;
+    const auto branch = std::find_if(cyclic.nodes.begin(), cyclic.nodes.end(), [](const auto& n) { return std::string_view(n.def->type) == "stem.branch"; });
+    Check(cyclic.AddLink(cyclic.nodes[2].id, 0, branch->id, 0) == 0, "循環するリンクは張れない");
+    Check(cyclic.AddLink(branch->id, 0, cyclic.nodes.back().id, 0) == 0, "型の違うリンクは張れない");
+
+    const auto rejects = [&](const std::string& from, const std::string& to) {
+        std::string text = vegetation::ToJson(graph);
+        const auto at = text.find(from);
+        if (at == std::string::npos) return false;
+        text.replace(at, from.size(), to);
+        Graph out;
+        std::string reason;
+        return !vegetation::FromJson(text, out, reason) && !reason.empty() && out.nodes.empty();
+    };
+    Check(rejects("stem.trunk", "stem.unknown"), "知らないノードは失敗にする");
+    Check(rejects("\"whorl\"", "\"spiral\""), "知らない選択肢は失敗にする");
+    Check(rejects("\"taper\"", "\"tapper\""), "知らないパラメータは失敗にする");
+    Check(rejects("vegetation-graph", "other"), "別の形式は失敗にする");
+}
+
+void TestSpruce() {
+    const Graph graph = vegetation::MakeDefaultGraph();
+    std::string error;
+    std::vector<LodMesh> previous;
+    for (int variant = 1; variant <= 2; ++variant) {
+        std::vector<LodMesh> lods, again;
+        Check(vegetation::Evaluate(graph, variant, lods, error) && lods.size() == 3, "LOD が 3 段できる");
+        if (lods.size() != 3) return;
+        Check(vegetation::Evaluate(graph, variant, again, error), "2 回目も評価できる");
+        for (size_t lod = 0; lod < 3; ++lod)
+            for (size_t slot = 0; slot < vegetation::kSlotCount; ++slot) {
+                Check(Same(lods[lod].slots[slot], again[lod].slots[slot]), "同じ変種は同じ形になる");
+                Check(!lods[lod].slots[slot].indices.empty(), "どの段にも幹・葉・芯がある");
+            }
+        Bounds all;
+        for (const auto& mesh : lods[0].slots) all.Add(mesh);
+        const float height = all.hi[1], width = std::max(all.hi[0] - all.lo[0], all.hi[2] - all.lo[2]);
+        Check(height > 15.5f && height < 25.0f, "高さは 16〜24 m");
+        Check(width > height * 0.2f && width < height * 0.45f, "細い円錐");
+        Check(all.lo[1] > -0.2f, "地面より下へ潜らない");
+        Check(Triangles(lods[0]) < 45000 && Triangles(lods[1]) < Triangles(lods[0]) / 2 && Triangles(lods[2]) < Triangles(lods[1]) / 2, "三角形は段ごとに半分以下");
+        const float down = DownwardShare(Part(lods[0], Slot::Leaves));
+        Check(down > 0.03f && down < 0.3f, "樹冠の下面だけ法線が下を向く");
+        const int limits[3] = {2400, 1100, 500};
+        Bounds trunk[3];
+        for (size_t lod = 0; lod < 3; ++lod) {
+            Check(Part(lods[lod], Slot::Core).indices.size() / 3 <= static_cast<size_t>(limits[lod]), "芯の三角形の上限");
+            Check(CoreOutside(Part(lods[lod], Slot::Leaves), Part(lods[lod], Slot::Core)) < 0.01f, "芯が葉の外へ出ない");
+            trunk[lod].Add(Part(lods[lod], Slot::Bark));
+            for (const auto& mesh : lods[lod].slots) {
+                bool valid = true;
+                for (const auto& v : mesh.vertices) {
+                    const float n = std::hypot(v.normal.x, v.normal.y, v.normal.z), t = std::hypot(v.tangent.x, v.tangent.y, v.tangent.z);
+                    valid = valid && std::abs(n - 1.0f) < 1e-3f && std::abs(t - 1.0f) < 1e-3f && std::abs(v.tangent.w) == 1.0f;
+                }
+                for (const uint32_t i : mesh.indices) valid = valid && i < mesh.vertices.size();
+                Check(valid, "法線・接線は長さ 1、番号は範囲内");
+            }
+        }
+        Check(std::abs(trunk[0].hi[1] - trunk[2].hi[1]) < 0.05f, "骨格は段で一致する");
+        if (!previous.empty()) Check(!Same(previous[0].slots[0], lods[0].slots[0]), "変種で形が変わる");
+        previous = std::move(lods);
+    }
+}
+
+void TestLoadModel() {
+    const fs::path path = fs::temp_directory_path() / L"terrain_graph_vegetation_test.tgvegetation";
+    std::ofstream(path, std::ios::binary) << vegetation::ToJson(vegetation::MakeDefaultGraph());
+    renderer::ModelAsset asset;
+    asset.sourceVariant = 2;
+    Check(renderer::LoadModel(path, asset), "植生グラフをモデルとして読める");
+    Check(asset.geometry && asset.geometry->slots == std::vector<std::string>{"Bark", "Leaves", "Core"} && asset.materials.size() == 3, "スロットは幹・葉・芯");
+    // 書き間違えたグラフでは、前の形を残す。
+    const auto before = asset.geometry;
+    std::ofstream(path, std::ios::binary) << "{}";
+    Check(!renderer::LoadModel(path, asset) && asset.geometry == before && !asset.error.empty(), "読めないときは前の形を残す");
+    std::error_code ec;
+    fs::remove(path, ec);
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    if (argc == 3 && std::string_view(argv[1]) == "--write-default") {
+        std::ofstream out(argv[2], std::ios::binary);
+        out << vegetation::ToJson(vegetation::MakeDefaultGraph());
+        return out ? 0 : 1;
+    }
+    if (argc >= 3 && std::string_view(argv[1]) == "--stats") {
+        int result = 0;
+        if (argc == 3) return PrintStats(argv[2], 1);
+        for (int i = 3; i < argc; ++i) result |= PrintStats(argv[2], std::atoi(argv[i]));
+        return result;
+    }
+    TestCrownField();
+    TestGraph();
+    TestSpruce();
+    TestLoadModel();
+    if (g_failures == 0) std::cout << "vegetation tests passed\n";
+    return g_failures == 0 ? 0 : 1;
+}
