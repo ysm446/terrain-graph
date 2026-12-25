@@ -1,0 +1,140 @@
+{
+ "format": "surface-graph",
+ "version": 1,
+ "name": "JapaneseHolly_Bark",
+ "width": 512,
+ "height": 512,
+ "seed": 0,
+ "preview": {
+  "shape": "plane"
+ },
+ "nodes": [
+  {
+   "id": 1,
+   "type": "noise.perlin",
+   "pos": [
+    0,
+    0
+   ],
+   "params": {
+    "scale": 8,
+    "scaleY": 24,
+    "octaves": 4,
+    "gain": 0.5
+   },
+   "seedOffset": 0
+  },
+  {
+   "id": 2,
+   "type": "color.gradient_map",
+   "pos": [
+    260,
+    0
+   ],
+   "params": {
+    "gradient": [
+     {
+      "pos": 0.3,
+      "color": [
+       0.155,
+       0.147,
+       0.127,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.5,
+      "color": [
+       0.19,
+       0.18,
+       0.155,
+       1.0
+      ]
+     },
+     {
+      "pos": 0.7,
+      "color": [
+       0.225,
+       0.213,
+       0.185,
+       1.0
+      ]
+     }
+    ]
+   },
+   "seedOffset": 1
+  },
+  {
+   "id": 3,
+   "type": "derive.normal",
+   "pos": [
+    260,
+    312.0
+   ],
+   "params": {
+    "intensity": 0.006
+   },
+   "seedOffset": 2
+  },
+  {
+   "id": 4,
+   "type": "shape.uniform_color",
+   "pos": [
+    260,
+    624.0
+   ],
+   "params": {
+    "color": [
+     0.8,
+     0.8,
+     0.8,
+     1.0
+    ]
+   },
+   "seedOffset": 3
+  },
+  {
+   "id": 5,
+   "type": "io.material",
+   "pos": [
+    520,
+    156.0
+   ],
+   "params": {},
+   "seedOffset": 4
+  }
+ ],
+ "links": [
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 2,
+   "toPin": "In"
+  },
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 3,
+   "toPin": "In"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "Albedo"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "Normal"
+  },
+  {
+   "from": 4,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "Roughness"
+  }
+ ],
+ "exposedParams": []
+}

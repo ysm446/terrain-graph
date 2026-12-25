@@ -1,7 +1,19 @@
 # progress — 進捗と注意点
 
 作成日時: 2026-08-31 05:46
-更新日時: 2026-12-26 02:34
+更新日時: 2026-12-26 02:40
+
+## イヌツゲを植生グラフで作る（段階 5。2026-12-26 02:40）
+
+比較と作り方は [vegetation-graph.md](../design/vegetation-graph.md)。
+
+- 新しいノードは足していない。Blender 版の「だ円の殻に葉を貼る」作り方はやめ、株立ちの幹に細かい枝を密に付けた。
+- `assets/vegetation/JapaneseHolly.*`、`data/Models/Vegetation/JapaneseHolly/`、`data/MaterialGraphs/JapaneseHolly_*.sgraph`。**既存の `Inutsuge` と、それを使う西伊豆のシーンは変えていない。**
+
+検証: Debug / Release をビルドし、CTest 8 本が合格。Release で Blender 版と並べて LOD0〜2・インポスター・逆光・近景を撮影。Debug で `data/` のグラフをエディタで開き、警告・エラーが無いことを確認。
+**未確認**: 西伊豆のシーンで差し替えたときの群落の見た目（参考写真との見比べ）と負荷。
+
+次: ハイマツ。
 
 ## ミヤマハンノキを植生グラフで作る（段階 5。2026-12-26 02:34）
 
