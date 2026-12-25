@@ -82,7 +82,13 @@ int PrintStats(const fs::path& path, int variant) {
     printf("%s #%d  %.2f x %.2f x %.2f m  (y %.2f..)  %lld ms\n", path.filename().string().c_str(), variant, g.maximum.x - g.minimum.x,
            g.maximum.y - g.minimum.y, g.maximum.z - g.minimum.z, g.minimum.y, static_cast<long long>(ms));
     for (size_t lod = 0; lod < g.lods.size(); ++lod) {
-        printf("  LOD%zu %6u tris:", lod, g.lods[lod].triangles);
+        // 形のハッシュ（FNV-1a）。数が同じでも、形が変われば違う値になる。
+        uint32_t hash = 2166136261u;
+        for (const auto& part : g.lods[lod].parts)
+            for (const auto& v : part.mesh.vertices)
+                for (const float value : {v.position.x, v.position.y, v.position.z, v.normal.x, v.normal.y, v.normal.z})
+                    hash = (hash ^ static_cast<uint32_t>(std::lround(value * 1000.0f))) * 16777619u;
+        printf("  LOD%zu %08x %6u tris:", lod, hash, g.lods[lod].triangles);
         const MeshData* leaves = nullptr;
         for (const auto& part : g.lods[lod].parts) {
             printf("  %s %zu", g.slots[part.slot].c_str(), part.mesh.indices.size() / 3);
@@ -353,6 +359,68 @@ void TestSpiral() {
     Check(*low > *high * 0.6f, "らせんの枝は、全部の向きへ広がる");
 }
 
+// 茂み: 短い軸だけのグラフで、面の高さ、段ごとの間引き、地面まで埋めた芯を確かめる。
+void TestPatch() {
+    Graph graph;
+    const uint64_t patch = graph.AddNode("stem.patch", 0, 0)->id, cards = graph.AddNode("leaf.cards", 0, 0)->id;
+    const uint64_t normals = graph.AddNode("leaf.crown_normals", 0, 0)->id, core = graph.AddNode("mesh.core", 0, 0)->id;
+    const uint64_t output = graph.AddNode(vegetation::kOutputNodeType, 0, 0)->id;
+    graph.FindNode(patch)->Set("radius", 2, 2).Set("height", 0.8f, 0.8f).Set("bumps", 0);
+    graph.FindNode(cards)->Set("length", 0.14f).Set("width", 0.07f).Set("spacing", 5).Set("start", 1).Set("tipCards", 1).Set("lodKeep", 1, 0.5f, 0.2f).Set("lodCards", 2, 2, 2);
+    graph.FindNode(normals)->Set("radius", 2.4f).Set("cell", 0.05f).Set("fill", 1);
+    graph.FindNode(core)->Set("radius", 2.4f).Set("cell", 0.05f).Set("inset", 0.25f, 0.25f, 0.25f).Set("fill", 1);
+    Check(graph.AddLink(patch, 0, cards, 0) && graph.AddLink(cards, 0, normals, 0) && graph.AddLink(cards, 0, core, 0) &&
+              graph.AddLink(normals, 0, output, 1) && graph.AddLink(core, 0, output, 0), "茂みのグラフを組める");
+    std::vector<LodMesh> lods;
+    std::string error;
+    Check(vegetation::Evaluate(graph, 1, lods, error) && lods.size() == 3, "茂みを評価できる");
+    if (lods.size() != 3) return;
+    Bounds leaves, inner;
+    leaves.Add(Part(lods[0], Slot::Leaves));
+    inner.Add(Part(lods[0], Slot::Core));
+    Check(leaves.hi[1] > 0.8f && leaves.hi[1] < 1.0f, "葉は面のすぐ上まで");
+    Check(leaves.hi[0] - leaves.lo[0] > 3.2f && leaves.hi[0] - leaves.lo[0] < 5.2f, "広がりは半径のとおり");
+    Check(inner.lo[1] < 0.0f && inner.lo[1] > -0.15f && inner.hi[1] < 0.8f, "芯は地面の少し下から、面の下まで詰まっている");
+    Check(DownwardShare(Part(lods[0], Slot::Leaves)) < 0.01f, "下を埋めると、法線が下を向かない");
+    const auto count = [&](size_t lod) { return static_cast<float>(Part(lods[lod], Slot::Leaves).indices.size()); };
+    Check(std::abs(count(1) / count(0) - 0.5f) < 0.08f && std::abs(count(2) / count(0) - 0.2f) < 0.06f, "使う軸の割合だけ葉が減る");
+    // 上から見た格子のどこにも、葉の届かない所が無い（縁を除く）。
+    bool covered[12][12] = {};
+    for (const auto& v : Part(lods[0], Slot::Leaves).vertices) {
+        const int x = static_cast<int>(std::floor((v.position.x + 1.2f) / 0.2f)), z = static_cast<int>(std::floor((v.position.z + 1.2f) / 0.2f));
+        if (x >= 0 && z >= 0 && x < 12 && z < 12) covered[x][z] = true;
+    }
+    bool all = true;
+    for (const auto& line : covered) for (const bool cell : line) all = all && cell;
+    Check(all, "面を隙間なく埋める");
+    // 横の向きを散らすと、葉の向きが四方へ均等になる（散らさないと、輪郭に沿って並ぶ）。
+    const auto alongOutline = [&](float turn) {
+        graph.FindNode(cards)->Set("start", 0.1f).Set("spacing", 5).Set("tipCards", 0).Set("forward", 0).Set("side", 1, 1).Set("lift", 0, 0).Set("lodCards", 1, 1, 1).Set("sideTurn", turn);
+        graph.FindNode(patch)->Set("step", 0.02f).Set("lean", 30).Set("leanEdge", 30).Set("leanJitter", 0);
+        std::vector<LodMesh> result;
+        Check(vegetation::Evaluate(graph, 1, result, error) && !result.empty(), "寝かせた葉を評価できる");
+        float sum = 0.0f;
+        if (result.empty()) return sum;
+        const auto& v = Part(result[0], Slot::Leaves).vertices;
+        for (size_t i = 0; i + 3 < v.size(); i += 4) {
+            const float x = v[i + 3].position.x - v[i].position.x, z = v[i + 3].position.z - v[i].position.z;
+            sum += std::abs(x * v[i].position.z - z * v[i].position.x) / std::max(std::hypot(x, z) * std::hypot(v[i].position.x, v[i].position.z), 1e-6f);
+        }
+        return sum * 4.0f / static_cast<float>(v.size());
+    };
+    Check(alongOutline(0) > 0.9f && std::abs(alongOutline(180) - 0.64f) < 0.08f, "横の向きを全周へ散らせる");
+    // 軸を地面から伸ばすと、筒が地面まで届く。
+    const uint64_t tube = graph.AddNode("mesh.tube", 0, 0)->id;
+    graph.FindNode(patch)->Set("length", 0);
+    graph.AddLink(patch, 0, tube, 0);
+    graph.AddLink(tube, 0, output, 0);
+    Check(vegetation::Evaluate(graph, 1, lods, error) && !lods.empty(), "地面から伸ばせる");
+    if (lods.empty()) return;
+    Bounds culms;
+    culms.Add(Part(lods[0], Slot::Bark));
+    Check(std::abs(culms.lo[1]) < 0.02f && culms.hi[1] > 0.7f, "軸は地面から面まで");
+}
+
 void TestBundled() {
     int count = 0;
     std::error_code ec;
@@ -384,7 +452,7 @@ void TestBundled() {
             }
         }
     }
-    Check(count >= 13, "同梱の樹種が見つかる");
+    Check(count >= 14, "同梱の樹種が見つかる");
 }
 
 void TestLoadModel() {
@@ -423,6 +491,7 @@ int main(int argc, char** argv) {
     TestFork();
     TestClump();
     TestSpiral();
+    TestPatch();
     TestBundled();
     TestLoadModel();
     if (g_failures == 0) std::cout << "vegetation tests passed\n";

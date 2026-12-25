@@ -12,6 +12,8 @@ using namespace DirectX;
 namespace {
 // 値の付け方しだいで格子が際限なく増えるので、超えるときは目を粗くする。
 constexpr double kMaxCells = 6.0e6;
+// 下を埋めるときに、地面より下まで続ける深さ（m）。斜面で芯の裾が浮かないように。
+constexpr float kFillBelowGround = 0.1f;
 
 // 3 回の箱型のぼかしで、標準偏差 sigma（マス）のガウスに近づける。1 本の線に掛ける。
 void BlurLine(float* line, size_t stride, int count, int radius, std::vector<float>& scratch) {
@@ -29,7 +31,7 @@ void BlurLine(float* line, size_t stride, int count, int radius, std::vector<flo
 }
 }  // namespace
 
-CrownField::CrownField(const std::vector<Shoot>& shoots, float radiusScale, float smooth, float cell) : m_cell(cell) {
+CrownField::CrownField(const std::vector<Shoot>& shoots, float radiusScale, float smooth, float cell, bool fillBelow) : m_cell(cell) {
     XMFLOAT3 lo{FLT_MAX, FLT_MAX, FLT_MAX}, hi{-FLT_MAX, -FLT_MAX, -FLT_MAX};
     float largest = 0.0f;
     for (const Shoot& shoot : shoots) {
@@ -38,13 +40,15 @@ CrownField::CrownField(const std::vector<Shoot>& shoots, float radiusScale, floa
         largest = std::max(largest, shoot.radius * radiusScale);
     }
     if (shoots.empty()) return;
+    if (fillBelow) lo.y = std::min(lo.y, 0.0f);
     const float margin = largest + smooth * 2.0f;
     const double volume = double(hi.x - lo.x + margin * 2) * double(hi.y - lo.y + margin * 2) * double(hi.z - lo.z + margin * 2);
     m_cell = std::max(m_cell, static_cast<float>(std::cbrt(volume / kMaxCells)));
     const float pad = margin + m_cell * 3.0f;
     m_origin = {lo.x - pad, lo.y - pad, lo.z - pad};
-    const float extent[3] = {hi.x - lo.x, hi.y - lo.y, hi.z - lo.z};
-    for (int axis = 0; axis < 3; ++axis) m_size[axis] = static_cast<int>(std::ceil((extent[axis] + pad * 2.0f) / m_cell)) + 1;
+    if (fillBelow) m_origin.y = -kFillBelowGround;
+    const float extent[3] = {hi.x + pad - m_origin.x, hi.y + pad - m_origin.y, hi.z + pad - m_origin.z};
+    for (int axis = 0; axis < 3; ++axis) m_size[axis] = static_cast<int>(std::ceil(extent[axis] / m_cell)) + 1;
     const size_t total = static_cast<size_t>(m_size[0]) * static_cast<size_t>(m_size[1]) * static_cast<size_t>(m_size[2]);
 
     // 塊の内側か。
@@ -52,7 +56,7 @@ CrownField::CrownField(const std::vector<Shoot>& shoots, float radiusScale, floa
     for (const Shoot& shoot : shoots) {
         const float r = shoot.radius * radiusScale / m_cell;
         const float cx = (shoot.center.x - m_origin.x) / m_cell, cy = (shoot.center.y - m_origin.y) / m_cell, cz = (shoot.center.z - m_origin.z) / m_cell;
-        for (int y = static_cast<int>(std::ceil(cy - r)); y <= static_cast<int>(cy + r); ++y)
+        for (int y = std::max(static_cast<int>(std::ceil(cy - r)), 0); y <= static_cast<int>(cy + r); ++y)
             for (int z = static_cast<int>(std::ceil(cz - r)); z <= static_cast<int>(cz + r); ++z) {
                 const float dy = float(y) - cy, dz = float(z) - cz, rest = r * r - dy * dy - dz * dz;
                 if (rest < 0.0f) continue;
@@ -61,6 +65,9 @@ CrownField::CrownField(const std::vector<Shoot>& shoots, float radiusScale, floa
                 if (x1 >= x0) std::fill_n(solid.begin() + static_cast<ptrdiff_t>(Index(x0, y, z)), x1 - x0 + 1, uint8_t{1});
             }
     }
+
+    for (int y = m_size[1] - 2; fillBelow && y >= 0; --y)
+        for (size_t i = Index(0, y, 0), end = Index(0, y + 1, 0); i < end; ++i) solid[i] |= solid[i + (end - Index(0, y, 0))];
 
     // 表面までの距離（面取り距離変換）。内側は外までの、外側は内までの距離を、1 つの配列に書く。
     m_depth.assign(total, FLT_MAX);

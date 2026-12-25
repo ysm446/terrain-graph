@@ -15,10 +15,11 @@ struct Shoot {
 };
 
 // 房の球を溶け合わせた塊の、表面からの深さの場（内側が正、m）。
+// fillBelow では、房から地面（y = 0）の少し下までを塊に含める。芯の底は開いたまま、地面に隠れる。
 // 法線は深さの減る向き（＝最寄りの表面の外向き）、芯は深さ inset の等値面として取り出す。
 class CrownField {
 public:
-    CrownField(const std::vector<Shoot>& shoots, float radiusScale, float smooth, float cell);
+    CrownField(const std::vector<Shoot>& shoots, float radiusScale, float smooth, float cell, bool fillBelow = false);
 
     float Depth(const DirectX::XMFLOAT3& point) const;
     // 外向き。樹冠の芯では向きが定まらないので、上へなだらかに寄せる。

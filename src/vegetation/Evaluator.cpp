@@ -185,6 +185,59 @@ void EvaluateTrunk(const Context& c, Value& out) {
     }
 }
 
+// 六角の格子を乱した点から、ドームの面まで軸を立てる。
+void EvaluatePatch(const Context& c, Value& out) {
+    Random shape = c.RandomFor(c.ChildId(0, 0));
+    const float radius = c.Draw("radius", shape), height = c.Draw("height", shape), lobes = c.F("lobes");
+    struct Wave { float amount, phase; };
+    Wave outline[3];
+    constexpr float kLobeCounts[3] = {2.0f, 3.0f, 5.0f}, kLobeShares[3] = {1.0f, 0.875f, 0.5f};
+    float reach = 1.0f;
+    for (int i = 0; i < 3; ++i) {
+        outline[i] = {lobes * kLobeShares[i] * shape.Between(0.75f, 1.25f), shape.Unit() * 2.0f * kPi};
+        reach += outline[i].amount;
+    }
+    struct Bump { float frequency, x, z; };
+    Bump bumps[4];
+    for (Bump& bump : bumps) bump = {2.0f * kPi / c.F("bumpSize") * shape.Between(0.75f, 1.3f), shape.Unit() * 2.0f * kPi, shape.Unit() * 2.0f * kPi};
+
+    // 広がりに対して間隔が細かすぎるときは、上限に収まるまで間隔を広げる。
+    const float extent = radius * reach, spacing = std::max(c.F("spacing"), 2.0f * extent / std::sqrt(static_cast<float>(kMaxStems)));
+    const int rows = static_cast<int>(std::ceil(extent / (spacing * 0.866f))), columns = static_cast<int>(std::ceil(extent / spacing)) + 1;
+    for (int row = -rows; row <= rows; ++row)
+        for (int column = -columns; column <= columns; ++column) {
+            Stem stem;
+            stem.id = c.ChildId(0, (row + rows) * (columns * 2 + 1) + column + columns + 1);
+            Random random = c.RandomFor(stem.id);
+            const float scatter = c.F("jitter") * spacing;
+            const float x = (static_cast<float>(column) + (row % 2 != 0 ? 0.5f : 0.0f)) * spacing + random.Signed() * scatter;
+            const float z = static_cast<float>(row) * spacing * 0.866f + random.Signed() * scatter;
+            const float angle = std::atan2(z, x);
+            float edge = 1.0f;
+            for (int i = 0; i < 3; ++i) edge += outline[i].amount * std::sin(kLobeCounts[i] * angle + outline[i].phase);
+            const float u = std::hypot(x, z) / std::max(radius * edge, 1.0e-3f);
+            if (u >= 1.0f || out.stems.size() >= kMaxStems) continue;
+            float lump = 0.0f;
+            for (const Bump& bump : bumps) lump += std::sin(x * bump.frequency + bump.x) * std::sin(z * bump.frequency * 0.83f + bump.z) * 0.25f;
+            const float dome = Lerp(c.F("edge"), 1.0f, std::pow(1.0f - u * u, c.F("round")));
+            const float top = std::max(height * dome * (1.0f + c.F("bumps") * lump) * (1.0f + random.Signed() * c.F("heightJitter")), 0.01f);
+
+            const float lean = std::tan(Lerp(c.F("lean"), c.F("leanEdge"), u) * kDegrees), turn = random.Unit() * 2.0f * kPi;
+            const float stray = std::tan(random.Unit() * c.F("leanJitter") * kDegrees);
+            const Vec3 axis = Normalize(Vec3{std::cos(angle) * lean + std::cos(turn) * stray, 1.0f, std::sin(angle) * lean + std::sin(turn) * stray});
+            const float length = c.F("length") > 0.0f ? c.F("length") : std::max(top / axis.y, 0.02f);
+            const Vec3 start = Vec3{x, top, z} - axis * length;
+            const int count = std::clamp(static_cast<int>(length / c.F("step")), 2, kMaxSegments);
+            for (int i = 0; i <= count; ++i) {
+                const float at = length * static_cast<float>(i) / static_cast<float>(count);
+                stem.points.push_back(start + axis * at);
+                stem.along.push_back(at);
+            }
+            SetRadii(stem, c.F("thickness"), c.F("taper"), 0.0f);
+            out.stems.push_back(std::move(stem));
+        }
+}
+
 void EvaluateFork(const Context& c, const Value& in, Value& out) {
     for (const Stem& source : in.stems) {
         Random random = c.RandomFor(c.ChildId(source.id, 0));
@@ -352,6 +405,9 @@ void EvaluateCards(const Context& c, const Value& in, Value& out) {
         if (planes <= 0) continue;
         for (const Stem& stem : in.stems) {
             if (stem.broken) continue;
+            // 使う軸は別の乱数の列で決める。粗い段で残る軸は、細かい段でも必ず使う。
+            const float keep = c.P("lodKeep")[level];
+            if (keep < 1.0f && c.RandomFor(c.ChildId(stem.id, 1)).Unit() >= keep) continue;
             Random random = c.RandomFor(c.ChildId(stem.id, 0));
             const float tipStart = c.F("sizeTipStart");
             const float crownSize = Lerp(1.0f, c.F("sizeTip"), std::clamp((stem.crown - tipStart) / (1.0f - tipStart), 0.0f, 1.0f));
@@ -364,7 +420,11 @@ void EvaluateCards(const Context& c, const Value& in, Value& out) {
                 if (lod == 0) out.cards.shoots.push_back({ToFloat3(root + axis * (length * 0.5f)), length * 0.5f});
                 const float roll = random.Signed() * 0.35f;
                 for (int k = 0; k < planes && cards.size() < kMaxCards; ++k) {
-                    const float angle = roll + (k == 0 ? 0.0f : random.Sign() * c.Draw("cross", random) * kDegrees);
+                    float angle = roll;
+                    if (k > 0) {
+                        const float turn = c.Draw("cross", random);
+                        angle += random.Sign() * turn * kDegrees;
+                    }
                     const Vec3 across = Normalize(horizontal * std::cos(angle) + Cross(axis, horizontal) * std::sin(angle));
                     Vec3 face = Cross(across, axis);
                     if (face.y < 0.0f) face = face * -1.0f;
@@ -377,7 +437,16 @@ void EvaluateCards(const Context& c, const Value& in, Value& out) {
             for (float at = std::max(stem.LocalAt(c.F("start")), 0.0f); at < end && cards.size() < kMaxCards;
                  at += c.F("spacing") * c.P("lodSpacing")[level] * random.Between(0.8f, 1.3f)) {
                 const StemSample sample = SampleStem(stem, at);
-                spray(sample.position, sample.tangent * c.F("forward") + Sideways(sample.tangent) * (random.Sign() * c.Draw("side", random)) + kUp * c.Draw("lift", random));
+                Vec3 side = Sideways(sample.tangent);
+                if (c.F("sideTurn") > 0.0f) {
+                    const float turn = random.Signed() * c.F("sideTurn") * kDegrees;
+                    side = side * std::cos(turn) + Cross(sample.tangent, side) * std::sin(turn);
+                }
+                // 乱数は 1 文に 1 回だけ引く。1 つの式の中で 2 回引くと、順番がコンパイラしだいになり、形が変わる。
+                const float lift = c.Draw("lift", random);
+                const float sign = random.Sign();
+                const float sideways = c.Draw("side", random);
+                spray(sample.position, sample.tangent * c.F("forward") + side * (sign * sideways) + kUp * lift);
             }
             if (stem.cut) continue;
             const Vec3 tangent = Normalize(stem.points.back() - stem.points[stem.points.size() - 2]);
@@ -391,7 +460,7 @@ void EvaluateCards(const Context& c, const Value& in, Value& out) {
 }
 
 void EvaluateCrownNormals(const Context& c, Value& in, Value& out) {
-    const CrownField field(in.cards.shoots, c.F("radius"), c.F("smooth"), c.F("cell"));
+    const CrownField field(in.cards.shoots, c.F("radius"), c.F("smooth"), c.F("cell"), c.I("fill") == 1);
     const float weight = c.F("weight"), bias = c.F("upBias");
     for (auto& cards : in.cards.lods)
         for (Card& card : cards)
@@ -403,7 +472,7 @@ void EvaluateCrownNormals(const Context& c, Value& in, Value& out) {
 }
 
 void EvaluateCore(const Context& c, const Value& in, Value& out) {
-    const CrownField field(in.cards.shoots, c.F("radius"), c.F("smooth"), c.F("cell"));
+    const CrownField field(in.cards.shoots, c.F("radius"), c.F("smooth"), c.F("cell"), c.I("fill") == 1);
     for (int lod = 0; lod < kMaxLods; ++lod)
         out.meshes[static_cast<size_t>(lod)].slots[static_cast<size_t>(Slot::Core)] = field.Extract(c.P("inset")[static_cast<size_t>(lod)], c.I("triangles", lod));
 }
@@ -441,6 +510,7 @@ private:
         const Context context{node, HashCombine(m_seed, static_cast<uint64_t>(static_cast<int64_t>(node.seedOffset)))};
         const std::string_view type = node.def->type;
         if (type == "stem.trunk") EvaluateTrunk(context, out);
+        else if (type == "stem.patch") EvaluatePatch(context, out);
         else if (type == "stem.fork") EvaluateFork(context, in, out);
         else if (type == "stem.branch") EvaluateBranch(context, in, out);
         else if (type == "mesh.tube") EvaluateTube(context, in, out);
