@@ -77,8 +77,17 @@ struct Stem {
     float crown = 0.0f;        // 樹冠の中の高さ（下 0 〜 上 1）。1 次の枝で決まり、小枝は親から継ぐ
     int level = 0;             // 幹が 0
     bool broken = false;       // 折れた枝。小枝も葉も付かない
+    // 分かれた軸は、分かれる前の 1 本の from〜to を受け持つ。付く位置や枝の長さは、分かれる前の長さ（whole）で決める。
+    bool cut = false;          // 先を切った軸。先端に葉を付けない
+    float whole = 0.0f;        // 分かれる前の長さ。0 なら分かれていない
+    float from = 0.0f, to = 1.0f;
+    float branchScale = 1.0f;
 
     float Length() const { return along.empty() ? 0.0f : along.back(); }
+    float Whole() const { return whole > 0.0f ? whole : Length(); }
+    // この軸の上の長さと、分かれる前の軸での割合の行き来。
+    float LocalAt(float share) const { return whole > 0.0f ? (share - from) / (to - from) * Length() : Length() * share; }
+    float WholeAt(float at) const { return whole > 0.0f ? (from + (to - from) * at / Length()) * whole : at; }
 };
 struct StemSample {
     Vec3 position, tangent;
@@ -150,19 +159,67 @@ void EvaluateTrunk(const Context& c, Value& out) {
     out.stems.push_back(std::move(stem));
 }
 
+void EvaluateFork(const Context& c, const Value& in, Value& out) {
+    for (const Stem& source : in.stems) {
+        Random random = c.RandomFor(c.ChildId(source.id, 0));
+        if (source.broken || source.cut || random.Unit() >= c.F("chance")) {
+            out.stems.push_back(source);
+            continue;
+        }
+        const float full = source.Length(), split = full * c.Draw("at", random);
+        const StemSample at = SampleStem(source, split);
+        const float share = source.from + (source.to - source.from) * split / full;
+        Stem lower = source;
+        const auto keep = static_cast<size_t>(std::lower_bound(source.along.begin(), source.along.end(), split - 1.0e-4f) - source.along.begin());
+        lower.points.resize(keep);
+        lower.radii.resize(keep);
+        lower.along.resize(keep);
+        lower.points.push_back(at.position);
+        lower.radii.push_back(at.radius);
+        lower.along.push_back(split);
+        lower.whole = source.Whole();
+        lower.to = share;
+        lower.cut = true;
+        out.stems.push_back(std::move(lower));
+
+        const int count = static_cast<int>(std::lround(random.Between(c.P("count")[0] - 0.499f, c.P("count")[1] + 0.499f)));
+        const float turn = random.Unit() * 2.0f * kPi;
+        for (int k = 0; k < count && out.stems.size() < kMaxStems; ++k) {
+            Stem stem;
+            stem.id = c.ChildId(source.id, k + 1);
+            stem.level = source.level;
+            stem.crown = source.crown;
+            stem.whole = source.Whole();
+            stem.from = share;
+            stem.to = source.to;
+            stem.branchScale = source.branchScale * c.F("branchScale");
+            Random own = c.RandomFor(stem.id);
+            const float yaw = turn + 2.0f * kPi * static_cast<float>(k) / static_cast<float>(count) + own.Signed() * 0.3f;
+            const float angle = c.Draw("angle", own) * kDegrees, length = (full - split) * c.Draw("length", own);
+            Grow(stem, at.position, yaw, length, c.F("step"), c.F("wander"), 0.0f, own,
+                 [&](float t) { return kPi * 0.5f - angle * (1.0f - c.F("rise") * std::min(1.0f, t * 1.6f)); });
+            SetRadii(stem, at.radius * c.Draw("radius", own), c.F("taper"), c.F("radiusMin"));
+            out.stems.push_back(std::move(stem));
+        }
+    }
+}
+
 void EvaluateBranch(const Context& c, const Value& in, Value& out) {
     const bool alternate = c.I("arrangement") == 1, meters = c.I("lengthUnit") == 1, relative = c.I("pitchFrom") == 1;
     for (const Stem& parent : in.stems) {
         if (parent.broken) continue;
         Random layout = c.RandomFor(parent.id);
-        const float full = parent.Length();
+        const float full = parent.Whole();
         const float start = full * c.Draw("start", layout), end = full * c.F("end");
+        // 分かれた軸では、受け持つ範囲にだけ付ける。分かれ目のすぐ上は空ける。
+        const float first = parent.from > 0.0f ? std::max(parent.LocalAt(start / full), 0.5f * c.P("spacing")[0]) : start;
+        const float last = parent.whole > 0.0f ? std::min(parent.LocalAt(c.F("end")), parent.Length()) : end;
         const float baseLength = c.Draw("length", layout) * (meters ? 1.0f : full);
         const float shorten = c.F("shortParent") > 0.0f ? std::min(1.0f, full / c.F("shortParent")) : 1.0f;
         float turn = layout.Unit() * 2.0f * kPi, side = layout.Sign();
         int index = 0;
-        for (float at = start; at < end && out.stems.size() < kMaxStems;) {
-            const float s = (at - start) / std::max(end - start, 1.0e-5f);
+        for (float at = first; at < last && out.stems.size() < kMaxStems;) {
+            const float s = (parent.WholeAt(at) - start) / std::max(end - start, 1.0e-5f);
             const StemSample base = SampleStem(parent, at);
             const int count = alternate ? 1 : static_cast<int>(std::lround(layout.Between(c.P("count")[0] - 0.499f, c.P("count")[1] + 0.499f)));
             turn += layout.Between(0.3f, 0.9f);
@@ -179,7 +236,8 @@ void EvaluateBranch(const Context& c, const Value& in, Value& out) {
                 // 長さは親ごとに引いた値を元にするが、m 指定では枝ごとに引き直す（小枝の長短）。
                 const float range = c.F("lengthBaseRange");
                 const float shade = range > 0.0f ? Lerp(c.F("lengthBase"), 1.0f, std::min(s / range, 1.0f)) : 1.0f;
-                const float length = (meters ? c.Draw("length", random) : baseLength) * Lerp(1.0f, c.F("lengthTip"), s) * shade * shorten *
+                const float along = c.F("lengthCurve") == 1.0f ? s : std::pow(std::max(s, 0.0f), c.F("lengthCurve"));
+                const float length = (meters ? c.Draw("length", random) : baseLength) * Lerp(1.0f, c.F("lengthTip"), along) * shade * shorten * parent.branchScale *
                                          (1.0f + random.Signed() * c.F("lengthJitter")) + c.F("lengthMin");
                 const float pitch = (relative ? parentPitch : 0.0f) +
                                     (Lerp(c.F("pitch"), c.F("pitchTip"), stem.crown) + random.Signed() * c.F("pitchJitter")) * kDegrees;
@@ -290,11 +348,12 @@ void EvaluateCards(const Context& c, const Value& in, Value& out) {
             };
             // 最後の節は枝先の房に任せる。
             const float end = stem.along[stem.along.size() - 2];
-            for (float at = stem.Length() * c.F("start"); at < end && cards.size() < kMaxCards;
+            for (float at = std::max(stem.LocalAt(c.F("start")), 0.0f); at < end && cards.size() < kMaxCards;
                  at += c.F("spacing") * c.P("lodSpacing")[level] * random.Between(0.8f, 1.3f)) {
                 const StemSample sample = SampleStem(stem, at);
                 spray(sample.position, sample.tangent * c.F("forward") + Sideways(sample.tangent) * (random.Sign() * c.Draw("side", random)) + kUp * c.Draw("lift", random));
             }
+            if (stem.cut) continue;
             const Vec3 tangent = Normalize(stem.points.back() - stem.points[stem.points.size() - 2]);
             const Vec3 across = Perpendicular(tangent), over = Cross(tangent, across);
             for (int k = 0; k < c.I("tipCards"); ++k) {
@@ -356,6 +415,7 @@ private:
         const Context context{node, HashCombine(m_seed, static_cast<uint64_t>(static_cast<int64_t>(node.seedOffset)))};
         const std::string_view type = node.def->type;
         if (type == "stem.trunk") EvaluateTrunk(context, out);
+        else if (type == "stem.fork") EvaluateFork(context, in, out);
         else if (type == "stem.branch") EvaluateBranch(context, in, out);
         else if (type == "mesh.tube") EvaluateTube(context, in, out);
         else if (type == "leaf.cards") EvaluateCards(context, in, out);

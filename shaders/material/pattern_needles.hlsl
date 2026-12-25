@@ -1,7 +1,8 @@
 // pattern.needles: 針葉の付いた小枝 1 本。出力 0 は高さ、出力 1 は針葉ごとの乱数、出力 2 は枝の見えている所、出力 3 は形。
 // params: int needles; float needleLength; float tipLength; float needleWidth; float needleAngle; float flatness;
 //         float span; float bend; int sideTwigs; float sideLength; float sideAngle; float thickness; float jitter;
-//         float luminanceRandom; int subTwigs; float subLength; float subAngle; int tufts
+//         float luminanceRandom; int subTwigs; float subLength; float subAngle; int tufts;
+//         float needleStart
 // Twig と違い、単位タイルではなく画像の全体に 1 本を描く（1:2 の画像なら縦長の小枝になる）。
 #include "material/sg_common.hlsli"
 
@@ -67,6 +68,7 @@ void AddNeedle(Axis axis, int i, int count, int groups, uint index, float2 p, in
         squash = 1.0 - 0.55 * r.y;             // 房は枝を横切る円盤なので、枝の向きには潰れて見える
         random = lerp(r.z, g.z, 0.3);          // 色は房ごとに揃える
     }
+    t = lerp(needleStart, 1.0, t);             // 付け根の側を空ける
     const float2 ahead = DirectionAt(axis, t);
     const float size = needleLength * lerp(1.0, tipLength, t) * (1.0 - 0.4 * jitter * g.x);
     const float2 base = PointAt(axis, t);
@@ -116,13 +118,15 @@ void AddAxis(Axis axis, uint index, float mainSize, float2 p, inout Hit hit) {
     }
 
     // 針葉の数は枝の長さに比例させ、長さあたりの密度を揃える。
-    const int count = max(int(round(float(needles) * axis.size / max(mainSize, 1e-4))), 1);
-    const float pitch = axis.size / float(count);
-    const int groups = (tufts > 0) ? max(int(round(float(tufts) * axis.size / max(mainSize, 1e-4))), 1) : 0;
+    const float bearing = axis.size * (1.0 - needleStart);
+    const int count = max(int(round(float(needles) * bearing / max(mainSize, 1e-4))), 1);
+    const float pitch = bearing / float(count);
+    const int groups = (tufts > 0) ? max(int(round(float(tufts) * bearing / max(mainSize, 1e-4))), 1) : 0;
     const int extra = (groups > 0) ? count / groups + 1 : 1;  // 房へ寄せたぶん、本来の位置からずれる
     // 曲がりと、軸の先より外の画素のぶんだけ広めに取る。
-    const int first = max(int(floor((t * axis.size - reach * 1.2) / pitch)) - extra, 0);
-    const int last = min(int(ceil((t * axis.size + reach * 1.2) / pitch)) + extra, count - 1);
+    const float at = (t - needleStart) * axis.size;
+    const int first = max(int(floor((at - reach * 1.2) / pitch)) - extra, 0);
+    const int last = min(int(ceil((at + reach * 1.2) / pitch)) + extra, count - 1);
     for (int i = first; i <= last; ++i) AddNeedle(axis, i, count, groups, index, p, hit);
 }
 

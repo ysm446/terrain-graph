@@ -251,6 +251,43 @@ void TestBroken() {
     }
 }
 
+void TestFork() {
+    Graph graph = vegetation::MakeDefaultGraph();
+    std::vector<LodMesh> plain, passed, forked;
+    std::string error;
+    Check(vegetation::Evaluate(graph, 1, plain, error), "分かれのないグラフを評価できる");
+    // 幹の出力をすべて「分かれ」へ通す。
+    const auto trunk = std::find_if(graph.nodes.begin(), graph.nodes.end(), [](const auto& n) { return std::string_view(n.def->type) == "stem.trunk"; })->id;
+    const uint64_t fork = graph.AddNode("stem.fork", 0, 0)->id;
+    for (auto& link : graph.links)
+        if (link.fromNode == trunk) link.fromNode = fork;
+    Check(graph.AddLink(trunk, 0, fork, 0) != 0, "幹を分かれに繋げる");
+    graph.FindNode(fork)->Set("chance", 0);
+    Check(vegetation::Evaluate(graph, 1, passed, error), "割合 0 で評価できる");
+    graph.FindNode(fork)->Set("chance", 1).Set("count", 3, 3);
+    Check(vegetation::Evaluate(graph, 1, forked, error), "分かれた木を評価できる");
+    if (plain.empty() || passed.empty() || forked.empty()) return;
+    const auto same = [](const renderer::MeshData& a, const renderer::MeshData& b) {
+        return a.indices == b.indices && std::equal(a.vertices.begin(), a.vertices.end(), b.vertices.begin(), b.vertices.end(), [](const auto& p, const auto& q) {
+            return p.position.x == q.position.x && p.position.y == q.position.y && p.position.z == q.position.z;
+        });
+    };
+    for (size_t slot = 0; slot < 3; ++slot) Check(same(plain[0].slots[slot], passed[0].slots[slot]), "分かれない軸はそのまま通る");
+    const auto extent = [](const renderer::MeshData& mesh) {
+        float top = 0.0f, side = 0.0f;
+        for (const auto& v : mesh.vertices) {
+            top = std::max(top, v.position.y);
+            side = std::max(side, std::hypot(v.position.x, v.position.z));
+        }
+        return std::pair{top, side};
+    };
+    const auto [top, side] = extent(plain[0].slots[1]);
+    const auto [forkTop, forkSide] = extent(forked[0].slots[1]);
+    Check(std::abs(forkTop - top) < top * 0.12f, "分かれても高さはほぼ変わらない");
+    Check(forkSide < side * 1.25f, "分かれた頂の枝は、元の樹冠の輪郭に収まる");
+    Check(!same(plain[0].slots[0], forked[0].slots[0]), "分かれると幹が変わる");
+}
+
 void TestBundled() {
     int count = 0;
     std::error_code ec;
@@ -282,7 +319,7 @@ void TestBundled() {
             }
         }
     }
-    Check(count >= 7, "同梱の樹種が見つかる");
+    Check(count >= 8, "同梱の樹種が見つかる");
 }
 
 void TestLoadModel() {
@@ -318,6 +355,7 @@ int main(int argc, char** argv) {
     TestEditing();
     TestSpruce();
     TestBroken();
+    TestFork();
     TestBundled();
     TestLoadModel();
     if (g_failures == 0) std::cout << "vegetation tests passed\n";
