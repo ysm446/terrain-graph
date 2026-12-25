@@ -1,0 +1,568 @@
+{
+ "format": "terrain-graph.vegetation-graph",
+ "version": 1,
+ "name": "DwarfPine",
+ "seed": 11,
+ "variants": 3,
+ "nodes": [
+  {
+   "id": 1,
+   "type": "stem.trunk",
+   "pos": [
+    0.0,
+    0.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "height": [
+     1.2,
+     2.1
+    ],
+    "radius": [
+     0.022,
+     0.029
+    ],
+    "taper": 0.78,
+    "radiusMin": 0.006,
+    "lean": [
+     56,
+     74
+    ],
+    "wander": 0.35,
+    "step": 0.12,
+    "sink": 0.04,
+    "baseLean": [
+     84,
+     89
+    ],
+    "baseBend": [
+     0.9,
+     1.0
+    ],
+    "stems": [
+     8,
+     11
+    ],
+    "spread": 0.05,
+    "stemFan": 1.0,
+    "stemYaw": 20,
+    "stemScale": 1.0
+   }
+  },
+  {
+   "id": 2,
+   "type": "stem.branch",
+   "name": "大枝",
+   "pos": [
+    260.0,
+    260.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "arrangement": "alternate",
+    "count": [
+     4,
+     6
+    ],
+    "start": [
+     0.2,
+     0.24
+    ],
+    "end": 0.97,
+    "spacing": [
+     0.09,
+     0.16
+    ],
+    "spacingTip": 1.0,
+    "lengthUnit": "meter",
+    "length": [
+     0.25,
+     0.65
+    ],
+    "lengthJitter": 0,
+    "lengthBase": 1.0,
+    "lengthBaseRange": 0,
+    "lengthTip": 0.55,
+    "lengthCurve": 1,
+    "lengthMin": 0,
+    "shortParent": 0.0,
+    "broken": 0.0,
+    "yaw": [
+     35,
+     70
+    ],
+    "yawJitter": 17.0,
+    "pitchFrom": "parent",
+    "pitch": 27,
+    "pitchTip": 27,
+    "pitchJitter": 12,
+    "curl": [
+     20,
+     30
+    ],
+    "curlTip": 1,
+    "wander": 0.4,
+    "step": 0.09,
+    "ground": 0.02,
+    "radius": 0.5,
+    "radiusTip": 1.0,
+    "radiusMin": 0.004,
+    "taper": 0.7
+   }
+  },
+  {
+   "id": 3,
+   "type": "stem.branch",
+   "name": "小枝",
+   "pos": [
+    520.0,
+    520.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "arrangement": "alternate",
+    "count": [
+     4,
+     6
+    ],
+    "start": [
+     0.3,
+     0.36
+    ],
+    "end": 0.95,
+    "spacing": [
+     0.14,
+     0.25
+    ],
+    "spacingTip": 1.0,
+    "lengthUnit": "meter",
+    "length": [
+     0.1,
+     0.25
+    ],
+    "lengthJitter": 0.0,
+    "lengthBase": 1.0,
+    "lengthBaseRange": 0.2,
+    "lengthTip": 1.0,
+    "lengthCurve": 1.0,
+    "lengthMin": 0.0,
+    "shortParent": 0.35,
+    "broken": 0.0,
+    "yaw": [
+     35,
+     70
+    ],
+    "yawJitter": 17.0,
+    "pitchFrom": "parent",
+    "pitch": 27,
+    "pitchTip": 27,
+    "pitchJitter": 12,
+    "curl": [
+     20,
+     30
+    ],
+    "curlTip": 1,
+    "wander": 0.4,
+    "step": 0.07,
+    "ground": 0.02,
+    "radius": 0.5,
+    "radiusTip": 1.0,
+    "radiusMin": 0.003,
+    "taper": 0.7
+   }
+  },
+  {
+   "id": 4,
+   "type": "mesh.tube",
+   "name": "幹の樹皮",
+   "pos": [
+    780.0,
+    0.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "sides": [
+     6,
+     4,
+     3
+    ],
+    "stride": [
+     1,
+     3,
+     6
+    ],
+    "barkTile": 0.6
+   }
+  },
+  {
+   "id": 5,
+   "type": "mesh.tube",
+   "name": "大枝の樹皮",
+   "pos": [
+    780.0,
+    260.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "sides": [
+     4,
+     3,
+     0
+    ],
+    "stride": [
+     1,
+     3,
+     8
+    ],
+    "barkTile": 0.4
+   }
+  },
+  {
+   "id": 6,
+   "type": "mesh.tube",
+   "name": "小枝の樹皮",
+   "pos": [
+    780.0,
+    520.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "sides": [
+     0,
+     0,
+     0
+    ],
+    "stride": [
+     2,
+     2,
+     4
+    ],
+    "barkTile": 0.4
+   }
+  },
+  {
+   "id": 7,
+   "type": "leaf.cards",
+   "name": "梢の葉",
+   "pos": [
+    780.0,
+    130.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "length": 0.17,
+    "width": 0.085,
+    "size": [
+     0.85,
+     1.15
+    ],
+    "sizeTip": 1.0,
+    "sizeTipStart": 0.375,
+    "start": 0.4,
+    "spacing": 0.045,
+    "tipCards": 4,
+    "tipSpread": 0.7,
+    "forward": 0.6,
+    "side": [
+     0.4,
+     0.8
+    ],
+    "lift": [
+     0.7,
+     1.2
+    ],
+    "cross": [
+     55,
+     65
+    ],
+    "lodCards": [
+     3,
+     2,
+     1
+    ],
+    "lodSpacing": [
+     1,
+     2.0,
+     3.4
+    ],
+    "lodScale": [
+     1,
+     1.4,
+     2.0
+    ]
+   }
+  },
+  {
+   "id": 8,
+   "type": "leaf.cards",
+   "name": "大枝の葉",
+   "pos": [
+    780.0,
+    390.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "length": 0.17,
+    "width": 0.085,
+    "size": [
+     0.85,
+     1.15
+    ],
+    "sizeTip": 1.0,
+    "sizeTipStart": 0.375,
+    "start": 0.2,
+    "spacing": 0.04,
+    "tipCards": 3,
+    "tipSpread": 0.7,
+    "forward": 0.6,
+    "side": [
+     0.4,
+     0.8
+    ],
+    "lift": [
+     0.7,
+     1.2
+    ],
+    "cross": [
+     55,
+     65
+    ],
+    "lodCards": [
+     3,
+     2,
+     1
+    ],
+    "lodSpacing": [
+     1,
+     2.4,
+     3.2
+    ],
+    "lodScale": [
+     1,
+     1.5,
+     2.3
+    ]
+   }
+  },
+  {
+   "id": 9,
+   "type": "leaf.cards",
+   "name": "小枝の葉",
+   "pos": [
+    780.0,
+    650.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "length": 0.17,
+    "width": 0.085,
+    "size": [
+     0.85,
+     1.15
+    ],
+    "sizeTip": 1.0,
+    "sizeTipStart": 0.375,
+    "start": 0.15,
+    "spacing": 0.045,
+    "tipCards": 2,
+    "tipSpread": 0.7,
+    "forward": 0.6,
+    "side": [
+     0.4,
+     0.8
+    ],
+    "lift": [
+     0.7,
+     1.2
+    ],
+    "cross": [
+     55,
+     65
+    ],
+    "lodCards": [
+     2,
+     1,
+     0
+    ],
+    "lodSpacing": [
+     1,
+     2.4,
+     20
+    ],
+    "lodScale": [
+     1,
+     1.6,
+     1.9
+    ]
+   }
+  },
+  {
+   "id": 10,
+   "type": "leaf.crown_normals",
+   "pos": [
+    1040.0,
+    650.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "radius": 2.6,
+    "smooth": 0.1,
+    "weight": 0.8,
+    "upBias": 1.0,
+    "cell": 0.05
+   }
+  },
+  {
+   "id": 11,
+   "type": "mesh.core",
+   "pos": [
+    1040.0,
+    780.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "radius": 1.7,
+    "smooth": 0.05,
+    "inset": [
+     0.15,
+     0.14,
+     0.12
+    ],
+    "cell": 0.04,
+    "triangles": [
+     1500,
+     700,
+     300
+    ]
+   }
+  },
+  {
+   "id": 12,
+   "type": "out.model",
+   "pos": [
+    1300.0,
+    390.0
+   ],
+   "seedOffset": 0,
+   "params": {
+    "lods": 3
+   }
+  }
+ ],
+ "links": [
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 2,
+   "toPin": "In"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 3,
+   "toPin": "In"
+  },
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 4,
+   "toPin": "In"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 5,
+   "toPin": "In"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 6,
+   "toPin": "In"
+  },
+  {
+   "from": 1,
+   "fromPin": "Out",
+   "to": 7,
+   "toPin": "In"
+  },
+  {
+   "from": 2,
+   "fromPin": "Out",
+   "to": 8,
+   "toPin": "In"
+  },
+  {
+   "from": 3,
+   "fromPin": "Out",
+   "to": 9,
+   "toPin": "In"
+  },
+  {
+   "from": 7,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "In"
+  },
+  {
+   "from": 7,
+   "fromPin": "Out",
+   "to": 11,
+   "toPin": "In"
+  },
+  {
+   "from": 8,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "In"
+  },
+  {
+   "from": 8,
+   "fromPin": "Out",
+   "to": 11,
+   "toPin": "In"
+  },
+  {
+   "from": 9,
+   "fromPin": "Out",
+   "to": 10,
+   "toPin": "In"
+  },
+  {
+   "from": 9,
+   "fromPin": "Out",
+   "to": 11,
+   "toPin": "In"
+  },
+  {
+   "from": 4,
+   "fromPin": "Out",
+   "to": 12,
+   "toPin": "Mesh"
+  },
+  {
+   "from": 5,
+   "fromPin": "Out",
+   "to": 12,
+   "toPin": "Mesh"
+  },
+  {
+   "from": 6,
+   "fromPin": "Out",
+   "to": 12,
+   "toPin": "Mesh"
+  },
+  {
+   "from": 11,
+   "fromPin": "Out",
+   "to": 12,
+   "toPin": "Mesh"
+  },
+  {
+   "from": 10,
+   "fromPin": "Out",
+   "to": 12,
+   "toPin": "Leaves"
+  }
+ ]
+}

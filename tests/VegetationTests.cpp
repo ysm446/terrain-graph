@@ -384,7 +384,7 @@ void TestBundled() {
             }
         }
     }
-    Check(count >= 12, "同梱の樹種が見つかる");
+    Check(count >= 13, "同梱の樹種が見つかる");
 }
 
 void TestLoadModel() {
