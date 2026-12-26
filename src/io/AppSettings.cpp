@@ -1,6 +1,8 @@
 #include "io/AppSettings.h"
 #include "io/ProjectWorkspace.h"
 
+#include "vehicle/Vehicle.h"
+
 #include "core/Log.h"
 #include "ui/Localization.h"
 
@@ -46,6 +48,7 @@ void AppSettings::Load() {
     m_ui = UiSettings{};
     m_display = DisplaySettings{};
     m_character = CharacterSettings{};
+    m_vehicle = VehicleSettings{};
     m_remote = RemoteSettings{};
 
     std::ifstream stream(SettingsPath(), std::ios::binary);
@@ -179,6 +182,24 @@ void AppSettings::Load() {
         read("roughness", m_character.roughness, 0.0f, 1.0f);
     }
 
+    if (const auto car = document.find("vehicle"); car != document.end() && car->is_object()) {
+        const auto read = [&](const char* key, float& value, float low, float high) {
+            const auto it = car->find(key);
+            if (it != car->end() && it->is_number()) value = std::clamp(it->get<float>(), low, high);
+        };
+        if (const auto it = car->find("color"); it != car->end() && it->is_array() && it->size() == 3) {
+            for (size_t i = 0; i < 3; ++i) {
+                if ((*it)[i].is_number()) m_vehicle.color[i] = std::clamp((*it)[i].get<float>(), 0.0f, 1.0f);
+            }
+        }
+        read("metallic", m_vehicle.metallic, 0.0f, 1.0f);
+        read("roughness", m_vehicle.roughness, 0.0f, 1.0f);
+        read("power", m_vehicle.power, vehicle::kMinPower, vehicle::kMaxPower);
+        read("mass", m_vehicle.mass, vehicle::kMinMass, vehicle::kMaxMass);
+        read("grip", m_vehicle.grip, vehicle::kMinGrip, vehicle::kMaxGrip);
+        if (const auto it = car->find("stability"); it != car->end() && it->is_boolean()) m_vehicle.stability = it->get<bool>();
+    }
+
     if (const auto remote = document.find("remote");
         remote != document.end() && remote->is_object()) {
         if (const auto enabled = remote->find("enabled");
@@ -242,6 +263,9 @@ bool AppSettings::Save() const {
                              {"jump", m_character.jump}, {"jumpHeight", m_character.jumpHeight}, {"cameraDistance", m_character.cameraDistance},
                              {"sensitivity", m_character.sensitivity}, {"bodyColor", m_character.bodyColor},
                              {"jointColor", m_character.jointColor}, {"roughness", m_character.roughness}};
+    document["vehicle"] = {{"color", m_vehicle.color}, {"metallic", m_vehicle.metallic}, {"roughness", m_vehicle.roughness},
+                           {"power", m_vehicle.power}, {"mass", m_vehicle.mass}, {"grip", m_vehicle.grip},
+                           {"stability", m_vehicle.stability}};
     document["remote"] = std::move(remote);
 
     // 一時ファイルへ書いてから置き換える（書きかけの settings.json を残さない）。

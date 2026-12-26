@@ -1,4 +1,4 @@
-#include "renderer/CharacterRenderer.h"
+#include "renderer/ActorRenderer.h"
 
 #include "compositor/MaterialLayer.h"
 #include "renderer/Environment.h"
@@ -11,8 +11,8 @@
 namespace tg::renderer {
 namespace {
 
-// Character.hlsl と同じ並び。
-struct CharacterConstants {
+// Actor.hlsl と同じ並び。
+struct ActorConstants {
     DirectX::XMFLOAT4X4 viewProjection;  // 転置済み
     float cameraPosition[3];
     float iblIntensity;
@@ -21,53 +21,56 @@ struct CharacterConstants {
     float lightColor[3];
     uint32_t partCount;
     uint32_t irradianceIndex, prefilteredIndex, brdfLutIndex, prefilteredMipCount;
-    float bodyColor[3];
-    float roughness;
-    float jointColor[3];
-    float padding0;
     float ambientLow, ambientHigh, ambientOcclusion;
     uint32_t clearIrradianceIndex;
     uint32_t cloudNoiseIndex, atmosphericMode;
-    float padding1[2];
-    DirectX::XMFLOAT4X4 parts[CharacterRenderer::kMaxParts];  // 転置済み
+    float opacity;
+    float padding0;
+    DirectX::XMFLOAT4X4 parts[ActorRenderer::kMaxParts];  // 転置済み
+    ActorMaterial materials[ActorRenderer::kMaxMaterials];
     SceneShadowData shadows;
     AtmosphereSettings atmosphere;
 };
-static_assert(sizeof(CharacterConstants) == 64 + 16 * 8 + 64 * CharacterRenderer::kMaxParts + 384 + 352);
+static_assert(sizeof(ActorConstants) == 64 + 16 * 6 + 64 * ActorRenderer::kMaxParts + 32 * ActorRenderer::kMaxMaterials + 384 + 352);
 
 }  // namespace
 
-bool CharacterRenderer::Create(rhi::Device& device, const MeshData& mesh) {
+bool ActorRenderer::Create(rhi::Device& device, const MeshData& mesh, const wchar_t* debugName) {
     m_mesh.Release(device);
     if (mesh.indices.empty()) return false;
-    return m_mesh.Create(device, mesh, L"CharacterMesh");
+    return m_mesh.Create(device, mesh, debugName);
 }
 
-void CharacterRenderer::Destroy(rhi::Device& device) {
+void ActorRenderer::Destroy(rhi::Device& device) {
     m_mesh.Release(device);
 }
 
-uint32_t CharacterRenderer::Draw(rhi::Device& device, rhi::PipelineCache& pipelineCache,
-                                 ID3D12GraphicsCommandList* commandList, const CharacterFrame& frame,
-                                 std::span<const DirectX::XMFLOAT4X4> parts) const {
+uint32_t ActorRenderer::Draw(rhi::Device& device, rhi::PipelineCache& pipelineCache,
+                                 ID3D12GraphicsCommandList* commandList, const ActorFrame& frame,
+                                 std::span<const DirectX::XMFLOAT4X4> parts,
+                             std::span<const ActorMaterial> materials, float opacity) const {
     if (!m_mesh.IsValid() || parts.empty()) return 0;
     // 影は深度だけ（PS なし）。本描画はシーンの HDR へ。回転体の巻き順を揃える約束を作らないよう、
     // 裏面を落とさない（生成メッシュと同じ）。
     rhi::GraphicsPipelineDesc desc;
-    desc.shaderPath = L"Character.hlsl";
+    desc.shaderPath = L"Actor.hlsl";
     desc.vertexEntry = L"VsMain";
     desc.pixelEntry = frame.shadow ? L"" : L"PsMain";
     desc.layout = rhi::VertexLayout::MeshStandard;
     desc.rtvFormat = frame.shadow ? DXGI_FORMAT_UNKNOWN : DXGI_FORMAT_R16G16B16A16_FLOAT;
     desc.dsvFormat = DXGI_FORMAT_D32_FLOAT;
     desc.cullMode = D3D12_CULL_MODE_NONE;
+    if (opacity < 1.0f) {
+        desc.alphaBlend = true;
+        desc.depthWrite = false;
+    }
     ID3D12PipelineState* pipeline = pipelineCache.GetGraphics(desc);
     if (pipeline == nullptr) return 0;
 
-    const auto cb = device.Upload().Allocate(sizeof(CharacterConstants), 256);
+    const auto cb = device.Upload().Allocate(sizeof(ActorConstants), 256);
     if (!cb.IsValid()) return 0;
 
-    CharacterConstants constants = {};
+    ActorConstants constants = {};
     DirectX::XMStoreFloat4x4(&constants.viewProjection,
                              DirectX::XMMatrixTranspose(DirectX::XMLoadFloat4x4(&frame.viewProjection)));
     std::memcpy(constants.cameraPosition, &frame.cameraPosition, sizeof(constants.cameraPosition));
@@ -80,9 +83,8 @@ uint32_t CharacterRenderer::Draw(rhi::Device& device, rhi::PipelineCache& pipeli
     constants.prefilteredIndex = hasEnvironment ? frame.environment->PrefilteredSrvIndex() : compositor::kInvalidTextureIndex;
     constants.brdfLutIndex = hasEnvironment ? frame.environment->BrdfLutSrvIndex() : compositor::kInvalidTextureIndex;
     constants.prefilteredMipCount = hasEnvironment ? frame.environment->PrefilteredMipCount() : 1;
-    std::memcpy(constants.bodyColor, frame.bodyColor, sizeof(constants.bodyColor));
-    std::memcpy(constants.jointColor, frame.jointColor, sizeof(constants.jointColor));
-    constants.roughness = frame.roughness;
+    std::copy_n(materials.begin(), std::min(materials.size(), kMaxMaterials), constants.materials);
+    constants.opacity = opacity;
     constants.ambientLow = frame.ambient.low;
     constants.ambientHigh = frame.ambient.high;
     constants.ambientOcclusion = frame.ambient.occlusion;
@@ -98,7 +100,7 @@ uint32_t CharacterRenderer::Draw(rhi::Device& device, rhi::PipelineCache& pipeli
     }
     std::memcpy(cb.cpu, &constants, sizeof(constants));
 
-    PIXBeginEvent(commandList, PIX_COLOR(200, 180, 120), frame.shadow ? "CharacterShadow" : "Character");
+    PIXBeginEvent(commandList, PIX_COLOR(200, 180, 120), frame.shadow ? "ActorShadow" : "Actor");
     commandList->SetGraphicsRootSignature(pipelineCache.GlobalRootSignature());
     commandList->SetPipelineState(pipeline);
     commandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);

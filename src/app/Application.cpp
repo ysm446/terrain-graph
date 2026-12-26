@@ -256,6 +256,8 @@ void Application::Shutdown() {
     for (auto& [id,mesh] : m_instanceMeshes) mesh->Destroy(m_device);
     m_generatedMeshes.Destroy(m_device);
     m_character.Destroy(m_device);
+    m_car.Destroy(m_device);
+    m_carGlass.Destroy(m_device);
     m_instanceMeshes.clear();
     m_materialSphere.Destroy(m_device);
     m_skySphere.Destroy(m_device);

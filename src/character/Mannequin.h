@@ -30,7 +30,7 @@ enum class Joint : uint32_t {
 inline constexpr size_t kJointCount = static_cast<size_t>(Joint::Count);
 inline constexpr size_t kSideJointCount = 9;
 
-// 剛体のパーツ。Character.hlsl の parts[] の添字（頂点の uv.x に入れる）。
+// 剛体のパーツ。Actor.hlsl の parts[] の添字（頂点の uv.x に入れる）。
 enum class Part : uint32_t {
     Pelvis, Torso, Neck, Head,
     UpperArmL, ForearmL, HandL, ThighL, ShinL, FootL,

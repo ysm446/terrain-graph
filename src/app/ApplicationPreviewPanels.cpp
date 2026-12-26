@@ -398,6 +398,29 @@ void Application::DrawCharacterPanel() {
                                          defaults.sensitivity, nullptr, "%.2f");
             ui::EndPropertyTable();
         }
+        auto& car = m_settings.Vehicle();
+        const io::VehicleSettings carDefaults;
+        ui::SectionHeader(ui::Tr("車の性能", "Vehicle Performance"),
+                          ui::Tr("地形を右クリック →「ここから運転」で乗る車です。走っている間もすぐに効きます。",
+                                 "The vehicle for right-click > Drive from here. Changes apply while driving."));
+        if (ui::BeginPropertyTable("vehiclePerformance")) {
+            changed |= ui::PropertyFloat(ui::Tr("出力", "Power"), &car.power, vehicle::kMinPower, vehicle::kMaxPower, carDefaults.power,
+                                         ui::Tr("登る力と最高速", "Climbing force and top speed"), "%.0f kW");
+            changed |= ui::PropertyFloat(ui::Tr("重さ", "Mass"), &car.mass, vehicle::kMinMass, vehicle::kMaxMass, carDefaults.mass,
+                                         ui::Tr("重いほど加速が鈍くなります。車高は変わりません。", "Heavier vehicles accelerate slower. Ride height stays the same."), "%.0f kg");
+            changed |= ui::PropertyFloat(ui::Tr("タイヤのグリップ", "Tire Grip"), &car.grip, vehicle::kMinGrip, vehicle::kMaxGrip, carDefaults.grip,
+                                         ui::Tr("登れる坂の急さと、曲がる・止まる力の限り", "Limits climbing, cornering and braking"), "%.2f");
+            changed |= ui::PropertyBool(ui::Tr("横滑り防止装置", "Stability Control"), &car.stability, carDefaults.stability,
+                                        ui::Tr("切ると、速く曲がったときに後ろが流れやすくなります", "Without it, the rear slides more easily in fast turns"));
+            ui::EndPropertyTable();
+        }
+        ui::SectionHeader(ui::Tr("車の外見", "Vehicle Appearance"));
+        if (ui::BeginPropertyTable("vehicleAppearance")) {
+            changed |= ui::PropertyColorLinear(ui::Tr("塗装の色", "Paint Color"), car.color, carDefaults.color);
+            changed |= ui::PropertyFloat(ui::Tr("塗装の金属感", "Paint Metallic"), &car.metallic, 0.0f, 1.0f, carDefaults.metallic, nullptr, "%.2f");
+            changed |= ui::PropertyFloat(ui::Tr("塗装の粗さ", "Paint Roughness"), &car.roughness, 0.0f, 1.0f, carDefaults.roughness, nullptr, "%.2f");
+            ui::EndPropertyTable();
+        }
         if (changed) m_settings.Save();
     }
     ImGui::End();

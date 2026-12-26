@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace DirectX;
 
@@ -144,6 +145,7 @@ void Application::UpdateWalkSurface(const std::vector<renderer::GeneratedMeshIte
     }
     m_walk.surface.Build();
     // 歩いている間に道路が変わった（編集、表示の切り替え）。足元の高さを取り直す。
+    m_drive.groundChanged = true;
     if (m_walk.active && m_walk.heightRead) {
         const character::GroundHeight ground = [this](float x, float z) { return WalkGroundHeight(x, z); };
         m_walk.controller.SnapToGround(ground);
@@ -161,7 +163,7 @@ void Application::RequestWalkMode(bool enter) {
         m_walk.enterRequested = true;
         m_walk.exitRequested = false;
     } else {
-        m_walk.enterRequested = false;
+        m_walk.enterRequested = m_drive.requested = false;
         if (m_walk.active) m_walk.exitRequested = true;
     }
 }
@@ -191,7 +193,8 @@ void Application::PrepareWalkMode() {
     // 人形の影を細かく写すための近景の影の段。カメラの腕の長さ（望みの値。地形に当たって縮めた値ではない）から
     // 決め、段階的に丸める（腕の長さを変えるたびに影の細かさが連続に変わると、影がちらつく）。
     if (m_walk.active) {
-        const float wanted = std::clamp(m_walk.boom * kNearShadowPerBoom, kNearShadowMin, kNearShadowMax);
+        const float boom = !m_drive.active ? m_walk.boom : m_drive.driverView ? 0.0f : m_drive.boom;
+        const float wanted = std::clamp(boom * kNearShadowPerBoom, kNearShadowMin, kNearShadowMax);
         m_renderer.SetNearShadowCascade(std::pow(kNearShadowStep, std::ceil(std::log(wanted) / std::log(kNearShadowStep))));
     } else {
         m_renderer.SetNearShadowCascade(0.0f);
@@ -199,11 +202,13 @@ void Application::PrepareWalkMode() {
     if (m_options.walk && !m_walk.optionApplied) {
         m_walk.optionApplied = true;
         RequestWalkMode(true);
+        m_drive.requested = m_options.drive && m_walk.enterRequested;
     }
     if (m_walk.exitRequested || (m_walk.active && DetachedTerrain())) {
         m_walk.exitRequested = false;
         if (m_walk.active) {
             m_walk.active = false;
+            EndDrive();
             ReleaseWalkCapture();
             // 視点は歩いた先に残す（そこから編集を続けられるように）。クリップ面の設定だけ戻す。
             camera.SetClip(m_walk.savedAutoClip, m_walk.savedNearZ, m_walk.savedFarZ);
@@ -228,10 +233,12 @@ void Application::PrepareWalkMode() {
 
     if (m_walk.enterRequested && canRead) {
         m_walk.enterRequested = false;
-        if (!m_character.IsValid() && !m_character.Create(m_device, character::BuildMesh())) {
+        const bool drive = std::exchange(m_drive.requested, false);
+        if (!m_character.IsValid() && !m_character.Create(m_device, character::BuildMesh(), L"CharacterMesh")) {
             TG_LOG_ERROR(ui::Tr("歩行モードの人形のメッシュを作れませんでした", "Failed to create the walk mode mannequin mesh"));
             return;
         }
+        if (drive && !CreateCarMeshes()) return;
         if (!readHeight()) {
             TG_LOG_ERROR(ui::Tr("歩行モード: 地形の高さを読めませんでした", "Walk mode: failed to read the terrain height"));
             return;
@@ -271,10 +278,12 @@ void Application::PrepareWalkMode() {
         // 開発用（--walk-orbit）。人形の向きはそのまま、カメラだけ回り込む。
         entry.yaw += m_options.walkOrbitDegrees * (kTwoPi / 360.0f);
         camera.SetState(entry);
+        if (drive) BeginDrive(m_walk.controller.X(), m_walk.controller.Z(), m_walk.controller.Heading());
         m_walk.active = true;
     } else if (m_walk.active && canRead && evaluator.EvaluatedRevision() != m_walk.heightRevision) {
         // 地形が変わった。読み直して、足元の高さだけ取り直す。
         if (readHeight()) {
+            m_drive.groundChanged = true;
             m_walk.controller.SnapToGround(ground);
             m_walk.locomotion.Reset({m_walk.controller.X(), m_walk.controller.Z(), m_walk.controller.Heading()}, ground);
         }
@@ -360,12 +369,22 @@ bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const 
         const ImGuiID owner = ImGui::GetID("##walkKeys");
         ImGui::SetKeyOwner(ImGuiKey_Tab, owner);
         if (m_walk.takesKeys) ImGui::SetKeyOwner(ImGuiKey_Space, owner);
+        // 運転は矢印キーも使う（ImGui の項目の移動へ渡さない）。
+        if (m_walk.takesKeys && m_drive.active) {
+            for (const ImGuiKey key : {ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow}) ImGui::SetKeyOwner(key, owner);
+        }
     }
     const float wheel = mouse.active || hovered ? io.MouseWheel : 0.0f;
 
-    renderer::CameraState state = camera.State();
     const auto& settings = m_settings.Character();
     const float sensitivity = kLookRadiansPerPixel * settings.sensitivity;
+    if (m_drive.active) {
+        UpdateDrive({lookX * sensitivity, lookY * sensitivity, wheel, padDt, focused, keys, pad}, viewportMin, viewportMax);
+        if (mouse.Hidden(m_walk.showPadControls, hovered)) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+        return true;
+    }
+
+    renderer::CameraState state = camera.State();
     state.yaw = std::remainder(state.yaw - lookX * sensitivity + pad.yaw * padDt, kTwoPi);
     state.pitch = std::clamp(state.pitch + lookY * sensitivity + pad.pitch * padDt, kMinPitch, kMaxPitch);
     const float zoom = wheel + pad.zoom * padDt;
@@ -495,28 +514,24 @@ bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const 
                      "WASD: walk / Shift: run / Ctrl: fast travel / Space: jump / Mouse: look / Wheel: camera distance / Tab: free cursor / Esc: exit");
         std::snprintf(text, sizeof(text), ui::Tr("歩行モード  %.1f m/s  傾斜 %+.0f°   %s", "Walk mode  %.1f m/s  slope %+.0f°   %s"),
                       controller.Speed(), std::atan(controller.Grade()) * (360.0f / kTwoPi), controls);
-        const ImVec2 size = ImGui::CalcTextSize(text);
-        const float padding = ui::Scaled(6.0f);
-        const ImVec2 min((viewportMin.x + viewportMax.x - size.x) * 0.5f - padding,
-                         viewportMax.y - size.y - padding * 2.0f - ui::Scaled(16.0f));
-        const ImVec2 max(min.x + size.x + padding * 2.0f, min.y + size.y + padding * 2.0f);
-        ImDrawList* drawList = ImGui::GetWindowDrawList();
-        drawList->AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_PopupBg), ImGui::GetStyle().FrameRounding);
-        drawList->AddText(ImVec2(min.x + padding, min.y + padding), ImGui::GetColorU32(ImGuiCol_Text), text);
+        DrawWalkNote(text, viewportMin, viewportMax);
     }
     return true;
 }
 
-void Application::DrawWalkCharacter(ID3D12GraphicsCommandList* commandList, const XMFLOAT4X4& viewProjection,
-                                    bool shadow) {
-    if (!m_walk.active || !m_walk.heightRead || !m_character.IsValid()) return;
-    // 人形はメインのビューポートにだけ出す（グラフエディタのビューには描かない）。
-    if (m_renderer.CurrentInstancePass().editor) return;
-    renderer::CharacterFrame frame;
-    const auto& settings = m_settings.Character();
-    std::copy_n(settings.bodyColor, 3, frame.bodyColor);
-    std::copy_n(settings.jointColor, 3, frame.jointColor);
-    frame.roughness = settings.roughness;
+void Application::DrawWalkNote(const char* text, const ImVec2& viewportMin, const ImVec2& viewportMax) const {
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    const float padding = ui::Scaled(6.0f);
+    const ImVec2 min((viewportMin.x + viewportMax.x - size.x) * 0.5f - padding,
+                     viewportMax.y - size.y - padding * 2.0f - ui::Scaled(16.0f));
+    const ImVec2 max(min.x + size.x + padding * 2.0f, min.y + size.y + padding * 2.0f);
+    ImDrawList* drawList = ImGui::GetWindowDrawList();
+    drawList->AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_PopupBg), ImGui::GetStyle().FrameRounding);
+    drawList->AddText(ImVec2(min.x + padding, min.y + padding), ImGui::GetColorU32(ImGuiCol_Text), text);
+}
+
+renderer::ActorFrame Application::MakeActorFrame(const XMFLOAT4X4& viewProjection, bool shadow) {
+    renderer::ActorFrame frame;
     frame.viewProjection = viewProjection;
     frame.cameraPosition = m_renderer.GetCamera().Position();
     frame.shadow = shadow;
@@ -534,7 +549,22 @@ void Application::DrawWalkCharacter(ID3D12GraphicsCommandList* commandList, cons
         frame.atmosphericMode = clouds.mode;
         frame.ambient = m_renderer.InstanceAmbient();
     }
-    m_renderer.RecordInstanceDrawCalls(m_character.Draw(m_device, m_pipelineCache, commandList, frame, m_walk.parts));
+    return frame;
+}
+
+void Application::DrawWalkActors(ID3D12GraphicsCommandList* commandList, const XMFLOAT4X4& viewProjection, bool shadow) {
+    if (!m_walk.active || !m_walk.heightRead || !m_character.IsValid()) return;
+    // メインのビューポートにだけ出す（グラフエディタのビューには描かない）。
+    if (m_renderer.CurrentInstancePass().editor) return;
+    const renderer::ActorFrame frame = MakeActorFrame(viewProjection, shadow);
+    // 頂点の uv.y の 0 = 体、1 = 関節。
+    const auto& settings = m_settings.Character();
+    renderer::ActorMaterial materials[2];
+    std::copy_n(settings.bodyColor, 3, materials[0].color);
+    std::copy_n(settings.jointColor, 3, materials[1].color);
+    materials[0].roughness = materials[1].roughness = settings.roughness;
+    m_renderer.RecordInstanceDrawCalls(m_character.Draw(m_device, m_pipelineCache, commandList, frame, m_walk.parts, materials));
+    if (m_drive.active) DrawCar(commandList, frame, false);
 }
 
 }  // namespace tg

@@ -28,7 +28,11 @@
 #include "character/Mannequin.h"
 #include "character/WalkController.h"
 #include "character/WalkSurface.h"
-#include "renderer/CharacterRenderer.h"
+#include "vehicle/PathPilot.h"
+#include "vehicle/TerrainContact.h"
+#include "vehicle/Vehicle.h"
+#include "vehicle/VehicleModel.h"
+#include "renderer/ActorRenderer.h"
 #include "renderer/MaterialSphere.h"
 #include "renderer/GeneratedMeshes.h"
 #include "renderer/ModelPreview.h"
@@ -140,6 +144,12 @@ struct StartupOptions {
     uint32_t walkJumpFrames = 0;
     // 開発用。--walk-forward で進み終えた瞬間の姿勢で止める（歩いている途中の姿勢を撮る）。
     bool walkFreeze = false;
+    // 開発用。歩行モードの代わりに運転モードで始める（--drive）。--walk-forward のフレーム数だけ走って止まる。
+    bool drive = false;
+    // 開発用。この線（1 行に x z。ワールド座標 m）に沿って走らせる（--drive-path）。空ならまっすぐ。
+    std::filesystem::path drivePath;
+    // 開発用。運転席の視点で始める（--drive-seat）。
+    bool driveFromSeat = false;
     // 開発用。固定 ID（`###` の後ろ。Lighting、PreviewSettings など）のウィンドウを前面にする（--screenshot-ui で確かめる）。
     std::string focusWindow;
     // 開発用。設定ウィンドウを開いた状態で始める（--screenshot-ui で見た目を確かめる）。
@@ -368,7 +378,44 @@ private:
         uint32_t framesActive = 0;
         std::array<DirectX::XMFLOAT4X4, character::kPartCount> parts{};
     } m_walk;
-    renderer::CharacterRenderer m_character;
+    renderer::ActorRenderer m_character;
+    // --- 運転モード（ApplicationDriveMode.cpp） ---
+    // 歩行モードの一種。active の間は m_walk.active も真で、高さの写し・道路の面・カーソル・ゲームパッドは m_walk のものを使う。
+    struct DriveMode {
+        bool active = false;
+        bool requested = false;  // 次に歩行モードへ入るとき、運転で始める
+        vehicle::Vehicle car;
+        std::array<DirectX::XMFLOAT4X4, vehicle::kMovingPartCount> parts{};
+        bool driverView = false;
+        // 後ろから追うカメラ。boom は望みの腕の長さ、boomCurrent は地形に当たって縮めた今の値（m）。
+        float boom = 0.0f, boomCurrent = 0.0f;
+        float chaseYaw = 0.0f, pivotY = 0.0f;
+        // 見回した角度と、最後に見回してからの時間（秒）。
+        float orbitYaw = 0.0f, orbitPitch = 0.0f, lookIdle = 0.0f;
+        float savedFovY = 0.0f;      // 入る前の画角（抜けるときに戻す）
+        bool groundChanged = false;  // 地形か道路が変わった。車が浮くか埋まっていれば置き直す
+        // 開発用（--drive-path）。
+        vehicle::PathPilot pilot;
+        float pilotWorst = 0.0f, pilotUpright = 0.0f;
+    } m_drive;
+    renderer::ActorRenderer m_car, m_carGlass;
+    // 1 フレームの入力。look は見回す量（ラジアン）。
+    struct DriveModeInput {
+        float lookX = 0.0f, lookY = 0.0f, wheel = 0.0f, seconds = 0.0f;
+        bool focused = false, keys = false;
+        WalkPadInput pad;
+    };
+    bool DriveModeActive() const { return m_drive.active; }
+    // 指定した場所（ワールド座標 m）に車を置いて入る。
+    void RequestDriveModeAt(float x, float z);
+    // 車の形を用意する。フレームの外で呼ぶ。
+    bool CreateCarMeshes();
+    vehicle::TerrainContact DriveContact();
+    void BeginDrive(float x, float z, float heading);
+    void EndDrive();
+    void UpdateDrive(const DriveModeInput& input, const ImVec2& viewportMin, const ImVec2& viewportMax);
+    void DrawSpeedometer(const ImVec2& viewportMin, const ImVec2& viewportMax) const;
+    void DrawCar(ID3D12GraphicsCommandList* commandList, const renderer::ActorFrame& frame, bool glass);
     bool WalkModeActive() const { return m_walk.active; }
     // 歩行がキーを使っている間は真。ほかのパネルは、カーソルを載せただけで効く 1 文字のショートカットと Ctrl の組み合わせを止める。
     bool WalkModeTakesKeys() const { return m_walk.active && m_walk.takesKeys; }
@@ -390,9 +437,12 @@ private:
     // ビューポートの入力。歩行中なら true（ほかの視点操作・編集へ入力を渡さない）。
     // hovered は、カーソルがビューポートの上（重ねたボタンの上ではない）にあるとき。
     bool HandleWalkMode(bool hovered, const ImVec2& viewportMin, const ImVec2& viewportMax);
-    // 影の段と本描画で呼ぶ（道路のメッシュと同じ所）。
-    void DrawWalkCharacter(ID3D12GraphicsCommandList* commandList, const DirectX::XMFLOAT4X4& viewProjection,
-                           bool shadow);
+    // 操作の案内（ビューポートの下の中央）。
+    void DrawWalkNote(const char* text, const ImVec2& viewportMin, const ImVec2& viewportMax) const;
+    // 人形と車。影の段と本描画で呼ぶ（道路のメッシュと同じ所）。
+    void DrawWalkActors(ID3D12GraphicsCommandList* commandList, const DirectX::XMFLOAT4X4& viewProjection,
+                        bool shadow);
+    renderer::ActorFrame MakeActorFrame(const DirectX::XMFLOAT4X4& viewProjection, bool shadow);
     // 歩行モードが読む地形の高さ（ワールドの Y。m）。
     float WalkGroundHeight(float x, float z);
     // 開発用の撮影が待つ条件。--walk の指定が無ければ常に真。

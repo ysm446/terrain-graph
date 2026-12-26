@@ -122,8 +122,8 @@ set(tg_sources
     src/renderer/ModelAsset.cpp
     src/renderer/ModelPreview.cpp
     src/renderer/GeneratedMeshes.cpp
-    src/renderer/CharacterRenderer.cpp
-    src/renderer/CharacterRenderer.h
+    src/renderer/ActorRenderer.cpp
+    src/renderer/ActorRenderer.h
     src/character/Locomotion.cpp
     src/character/Locomotion.h
     src/character/Mannequin.cpp
@@ -134,6 +134,19 @@ set(tg_sources
     src/character/WalkSurface.cpp
     src/character/WalkSurface.h
     src/app/ApplicationWalkMode.cpp
+    src/app/ApplicationDriveMode.cpp
+    src/vehicle/CarShape.cpp
+    src/vehicle/CarShape.h
+    src/vehicle/DrivingPose.cpp
+    src/vehicle/DrivingPose.h
+    src/vehicle/PathPilot.cpp
+    src/vehicle/PathPilot.h
+    src/vehicle/TerrainContact.cpp
+    src/vehicle/TerrainContact.h
+    src/vehicle/Vehicle.cpp
+    src/vehicle/Vehicle.h
+    src/vehicle/VehicleModel.cpp
+    src/vehicle/VehicleModel.h
     src/renderer/SnowPlume.cpp
     src/renderer/SnowPlume.h
     src/app/ApplicationPathEdit.cpp
@@ -482,6 +495,21 @@ add_executable(building_tests tests/BuildingTests.cpp)
 target_link_libraries(building_tests PRIVATE terrain_graph_test_model)
 target_compile_definitions(building_tests PRIVATE TG_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 add_test(NAME building COMMAND building_tests)
+
+# 運転モードの車。物理・地形との当たり・形のアセット。
+add_executable(vehicle_tests
+    tests/VehicleTests.cpp
+    src/character/Mannequin.cpp
+    src/vehicle/CarShape.cpp
+    src/vehicle/DrivingPose.cpp
+    src/vehicle/PathPilot.cpp
+    src/vehicle/TerrainContact.cpp
+    src/vehicle/Vehicle.cpp
+    src/vehicle/VehicleModel.cpp
+)
+target_link_libraries(vehicle_tests PRIVATE terrain_graph_test_model)
+target_compile_definitions(vehicle_tests PRIVATE TG_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
+add_test(NAME vehicle COMMAND vehicle_tests)
 
 # ファイル入出力のテストで共通の実装は一度だけコンパイルする。
 add_library(terrain_graph_test_io STATIC

@@ -226,6 +226,16 @@ void RunWalkModeTests() {
         Check(diagonal.yaw < 0 && diagonal.pitch < 0 && diagonal.zoom > 0, "右スティックの右上で右上を向き、十字キー上で寄る");
         Check(diagonal.run == 1 && diagonal.fast && diagonal.exit && !gamepad.Poll(dt, read).exit,
               "RT と RB を読み、B は押した瞬間にだけ終了する");
+        raw = {};
+        gamepad.Poll(dt, read);
+        raw.bLeftTrigger = 255;
+        raw.wButtons = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_X;
+        const auto drive = gamepad.Poll(dt, read);
+        const auto held = gamepad.Poll(dt, read);
+        Check(drive.brake == 1 && held.brake == 1 && drive.handbrake && held.handbrake,
+              "LT はブレーキ、A は押している間サイドブレーキになる");
+        Check(drive.view && drive.recover && !held.view && !held.recover,
+              "LB の視点の切り替えと X の起こす操作は、押した瞬間にだけ効く");
         connected = false;
         Check(!gamepad.Poll(dt, read).Active() && !gamepad.Connected(), "切断したフレームで移動・視点・ボタンの入力が消える");
     }

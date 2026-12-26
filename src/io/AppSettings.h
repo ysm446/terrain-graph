@@ -81,6 +81,16 @@ struct CharacterSettings {
     float roughness = 0.55f;
 };
 
+// 運転モードの車（「キャラクター」タブ）。色はリニア RGB。
+struct VehicleSettings {
+    float color[3] = {0.115f, 0.145f, 0.085f};
+    float metallic = 0.0f, roughness = 0.24f;
+    float power = 55.0f;    // エンジンの出力（kW）
+    float mass = 1150.0f;   // kg
+    float grip = 0.95f;     // タイヤの摩擦係数
+    bool stability = true;  // 横滑り防止装置
+};
+
 // 遠隔操作（設定ウィンドウの「遠隔操作」節）。起動中のアプリを MCP サーバなどから操作する口。
 // 仕様は docs/reference/remote-control.md。
 struct RemoteSettings {
@@ -105,6 +115,8 @@ public:
     const DisplaySettings& Display() const { return m_display; }
     CharacterSettings& Character() { return m_character; }
     const CharacterSettings& Character() const { return m_character; }
+    VehicleSettings& Vehicle() { return m_vehicle; }
+    const VehicleSettings& Vehicle() const { return m_vehicle; }
 
     RemoteSettings& Remote() { return m_remote; }
     const RemoteSettings& Remote() const { return m_remote; }
@@ -113,6 +125,7 @@ private:
     UiSettings m_ui;
     DisplaySettings m_display;
     CharacterSettings m_character;
+    VehicleSettings m_vehicle;
     RemoteSettings m_remote;
 };
 

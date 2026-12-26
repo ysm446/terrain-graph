@@ -1215,6 +1215,15 @@ void PreviewRenderer::Render(rhi::Device& device, rhi::PipelineCache& pipelineCa
                             constants.shadowTexelSize, constants.shadowBias);
     }
 
+    // --- 半透明のもの --------------------------------------------------------
+    if (drawTransparent && m_showTerrain && IsShadedView(m_debugView)) {
+        TransitionIfNeeded(commandList, m_depth, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        commandList->OMSetRenderTargets(1, &rtv, FALSE, &dsv);
+        XMFLOAT4X4 matrix;
+        XMStoreFloat4x4(&matrix, viewProjection);
+        drawTransparent(commandList, matrix);
+    }
+
     // --- 雪煙 --------------------------------------------------------------
     // 大気の合成は空の画素を上書きするので、その**後**に重ねる（稜線の上で空を背にした雪煙が主役）。
     // 深度は SRV として読み、地形との前後とソフトな縁をシェーダで決める。雲との前後は、大気の合成が

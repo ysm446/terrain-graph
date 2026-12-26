@@ -160,7 +160,9 @@ void Application::DrawViewportOverlay(const ImVec2& viewportMin, const ImVec2& v
         ImGui::PushStyleColor(ImGuiCol_Text, ui::WarnColor());
     }
     ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_MenuBarBg));
-    const bool walkClicked = ImGui::Button(walking ? ui::Tr("歩行中", "Walking") : ui::Tr("歩く", "Walk"));
+    const bool walkClicked = ImGui::Button(DriveModeActive() ? ui::Tr("運転中", "Driving")
+                                           : walking           ? ui::Tr("歩行中", "Walking")
+                                                               : ui::Tr("歩く", "Walk"));
     ImGui::PopStyleColor();
     if (walking) {
         ImGui::PopStyleColor();
@@ -382,7 +384,7 @@ float Application::FlySpeed() const {
     return base * m_fly.speedScale;
 }
 
-// ビューポートの右クリックのメニュー。カーソルの下の地形を指して「ここから歩く」「ここを注視」。
+// ビューポートの右クリックのメニュー。カーソルの下の地形を指して「ここから歩く」「ここから運転」「ここを注視」。
 // 右ボタンを押している間はフライになりうるので、動かさずに放したときに開く（パスのメニューと同じ）。
 // 地形に当たらない所（空、地形の外）では開かない。
 void Application::HandleViewportContextMenu(bool itemHovered, bool enabled, const ImVec2& viewportMin,
@@ -408,6 +410,9 @@ void Application::HandleViewportContextMenu(bool itemHovered, bool enabled, cons
         // 歩行モードは、シーンの地形を表示しているときだけ（地形グラフの単独編集では入れない）。
         if (ImGui::MenuItem(ui::Tr("ここから歩く", "Walk from here"), nullptr, false, !DetachedTerrain())) {
             RequestWalkModeAt(m_viewportMenu.point.x, m_viewportMenu.point.z);
+        }
+        if (ImGui::MenuItem(ui::Tr("ここから運転", "Drive from here"), nullptr, false, !DetachedTerrain())) {
+            RequestDriveModeAt(m_viewportMenu.point.x, m_viewportMenu.point.z);
         }
         if (ImGui::MenuItem(ui::Tr("ここを注視", "Look at here"))) {
             m_renderer.GetCamera().Focus(m_viewportMenu.point);

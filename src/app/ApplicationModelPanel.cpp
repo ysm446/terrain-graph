@@ -134,11 +134,15 @@ void Application::PrepareModelScatters() {
     }
     m_renderer.drawInstances = [this](auto* list,const auto& matrix,bool shadow) { DrawModelScatters(list,matrix,shadow); };
     // Mesh Output のユニークなメッシュ（道路）。描く所は配置と同じ。
-    // 歩行モードの人形も同じ所で描く。
+    // 歩行モードの人形と車も同じ所で描く。
     m_renderer.drawMeshes = [this](auto* list,const auto& matrix,bool shadow) {
         DrawGeneratedMeshes(list,matrix,shadow);
-        DrawWalkCharacter(list,matrix,shadow);
+        DrawWalkActors(list,matrix,shadow);
     };
+    // 車の窓は、空と大気を合成した後に重ねる。運転席からは描かない（視界を曇らせない）。
+    m_renderer.drawTransparent = nullptr;
+    if (m_drive.active && !m_drive.driverView)
+        m_renderer.drawTransparent = [this](auto* list,const auto& matrix) { DrawCar(list,MakeActorFrame(matrix,false),true); };
 }
 float Application::TerrainBaseElevation() const {
     const auto* scale = m_graph.FindChainScale(0);

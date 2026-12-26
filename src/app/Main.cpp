@@ -103,6 +103,13 @@ tg::StartupOptions ParseCommandLine() {
             options.showUnsaved = true;
         } else if (argument == L"--walk") {
             options.walk = true;
+        } else if (argument == L"--drive") {
+            options.walk = options.drive = true;
+        } else if (argument == L"--drive-seat") {
+            options.walk = options.drive = options.driveFromSeat = true;
+        } else if (argument == L"--drive-path" && (i + 1) < argc) {
+            options.walk = options.drive = true;
+            options.drivePath = argv[++i];
         } else if (argument == L"--walk-gait" && (i + 1) < argc) {
             const std::wstring gait = argv[++i];
             options.walkAutoWalk = gait == L"walk";

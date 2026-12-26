@@ -1,0 +1,2289 @@
+{
+  "format": "terrain-graph.building-graph",
+  "version": 1,
+  "name": "オフロード車の車輪",
+  "seed": 5,
+  "nextId": 159,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "out.building",
+      "pos": [
+        652.0,
+        416.0
+      ],
+      "params": {}
+    },
+    {
+      "id": 3,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        65.0
+      ],
+      "group": 2,
+      "params": {
+        "plane": 1,
+        "points": "0.212,0.078 0.224,0.092 0.25,0.102 0.29,0.105 0.325,0.102 0.344,0.094 0.355,0.08 0.359,0.06 0.36,0 0.359,-0.06 0.355,-0.08 0.344,-0.094 0.325,-0.102 0.29,-0.105 0.25,-0.102 0.212,-0.08",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": ""
+      }
+    },
+    {
+      "id": 4,
+      "type": "surface.revolve",
+      "pos": [
+        280.0,
+        104.0
+      ],
+      "group": 2,
+      "params": {
+        "angle": 360.0,
+        "start": 0.0,
+        "segments": 48,
+        "side": 0
+      }
+    },
+    {
+      "id": 6,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        0.0
+      ],
+      "group": 2,
+      "params": {
+        "count": 1,
+        "keep": 0,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 0.0,
+        "rotateY": 0.0,
+        "rotateZ": -90.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 9,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        247.0
+      ],
+      "group": 8,
+      "params": {
+        "plane": 1,
+        "points": "0.052,0.3585 0.086,0.356 0.104,0.338 0.1075,0.315",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": ""
+      }
+    },
+    {
+      "id": 10,
+      "type": "surface.sweep",
+      "pos": [
+        280.0,
+        234.0
+      ],
+      "group": 8,
+      "params": {
+        "shape": 1,
+        "width": 0.03,
+        "height": 0.023,
+        "sides": 10,
+        "scales": "",
+        "twist": 0.0,
+        "upright": 0,
+        "caps": 0
+      }
+    },
+    {
+      "id": 12,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        182.0
+      ],
+      "group": 8,
+      "params": {
+        "count": 24,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 15.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 14,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        647.0
+      ],
+      "group": 8,
+      "params": {
+        "plane": 0,
+        "points": "0.006,0.0215 0.044,0.05357",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": "0,0.35785 1,0.35447"
+      }
+    },
+    {
+      "id": 15,
+      "type": "surface.sweep",
+      "pos": [
+        280.0,
+        634.0
+      ],
+      "group": 8,
+      "params": {
+        "shape": 1,
+        "width": 0.03,
+        "height": 0.023,
+        "sides": 10,
+        "scales": "",
+        "twist": 0.0,
+        "upright": 0,
+        "caps": 0
+      }
+    },
+    {
+      "id": 17,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        582.0
+      ],
+      "group": 8,
+      "params": {
+        "count": 24,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 15.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 19,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        1047.0
+      ],
+      "group": 8,
+      "params": {
+        "plane": 1,
+        "points": "-0.052,0.35543 -0.086,0.35295 -0.104,0.33511 -0.1075,0.31231",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": "0,0.04679 0.413214,0.04647 0.7204,0.04412 1,0.04112"
+      }
+    },
+    {
+      "id": 20,
+      "type": "surface.sweep",
+      "pos": [
+        280.0,
+        1034.0
+      ],
+      "group": 8,
+      "params": {
+        "shape": 1,
+        "width": 0.03,
+        "height": 0.023,
+        "sides": 10,
+        "scales": "",
+        "twist": 0.0,
+        "upright": 0,
+        "caps": 0
+      }
+    },
+    {
+      "id": 22,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        982.0
+      ],
+      "group": 8,
+      "params": {
+        "count": 24,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 15.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 24,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        1447.0
+      ],
+      "group": 8,
+      "params": {
+        "plane": 0,
+        "points": "-0.006,0.06802 -0.044,0.09938",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": "0,0.35199 1,0.34445"
+      }
+    },
+    {
+      "id": 25,
+      "type": "surface.sweep",
+      "pos": [
+        280.0,
+        1434.0
+      ],
+      "group": 8,
+      "params": {
+        "shape": 1,
+        "width": 0.03,
+        "height": 0.023,
+        "sides": 10,
+        "scales": "",
+        "twist": 0.0,
+        "upright": 0,
+        "caps": 0
+      }
+    },
+    {
+      "id": 27,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        1382.0
+      ],
+      "group": 8,
+      "params": {
+        "count": 24,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 15.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 30,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        429.0
+      ],
+      "group": 29,
+      "params": {
+        "plane": 1,
+        "points": "0.216,0.08 0.214,0.089 0.207,0.09 0.2,0.08",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": ""
+      }
+    },
+    {
+      "id": 31,
+      "type": "surface.revolve",
+      "pos": [
+        280.0,
+        468.0
+      ],
+      "group": 29,
+      "params": {
+        "angle": 360.0,
+        "start": 0.0,
+        "segments": 48,
+        "side": 0
+      }
+    },
+    {
+      "id": 33,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        364.0
+      ],
+      "group": 29,
+      "params": {
+        "count": 1,
+        "keep": 0,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 0.0,
+        "rotateY": 0.0,
+        "rotateZ": -90.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 35,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        829.0
+      ],
+      "group": 29,
+      "params": {
+        "plane": 1,
+        "points": "0.192,-0.08 0.192,0.046 0.2,0.08",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": ""
+      }
+    },
+    {
+      "id": 36,
+      "type": "surface.revolve",
+      "pos": [
+        280.0,
+        868.0
+      ],
+      "group": 29,
+      "params": {
+        "angle": 360.0,
+        "start": 0.0,
+        "segments": 48,
+        "side": 1
+      }
+    },
+    {
+      "id": 38,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        764.0
+      ],
+      "group": 29,
+      "params": {
+        "count": 1,
+        "keep": 0,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 0.0,
+        "rotateY": 0.0,
+        "rotateZ": -90.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 40,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        1229.0
+      ],
+      "group": 29,
+      "params": {
+        "plane": 1,
+        "points": "0,-0.081 0.214,-0.08",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": ""
+      }
+    },
+    {
+      "id": 41,
+      "type": "surface.revolve",
+      "pos": [
+        280.0,
+        1268.0
+      ],
+      "group": 29,
+      "params": {
+        "angle": 360.0,
+        "start": 0.0,
+        "segments": 24,
+        "side": 0
+      }
+    },
+    {
+      "id": 43,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        1164.0
+      ],
+      "group": 29,
+      "params": {
+        "count": 1,
+        "keep": 0,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 0.0,
+        "rotateY": 0.0,
+        "rotateZ": -90.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 46,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        611.0
+      ],
+      "group": 45,
+      "params": {
+        "plane": 1,
+        "points": "0.145,-0.022 0.145,-0.004 0.085,-0.003 0.078,0.014 0,0.015",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": ""
+      }
+    },
+    {
+      "id": 47,
+      "type": "surface.revolve",
+      "pos": [
+        280.0,
+        650.0
+      ],
+      "group": 45,
+      "params": {
+        "angle": 360.0,
+        "start": 0.0,
+        "segments": 40,
+        "side": 0
+      }
+    },
+    {
+      "id": 49,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        546.0
+      ],
+      "group": 45,
+      "params": {
+        "count": 1,
+        "keep": 0,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 0.0,
+        "rotateY": 0.0,
+        "rotateZ": -90.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 52,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        728.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.034,-0.03 0.056,-0.03",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.03,
+        "heights": ""
+      }
+    },
+    {
+      "id": 53,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        998.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.034,-0.03 0.056,-0.03",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.075,
+        "heights": ""
+      }
+    },
+    {
+      "id": 54,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        1268.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.026,-0.031 0.048,-0.031",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.12,
+        "heights": ""
+      }
+    },
+    {
+      "id": 55,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        1538.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.028,-0.036 0.05,-0.036",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.165,
+        "heights": ""
+      }
+    },
+    {
+      "id": 56,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        1808.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.046,-0.046 0.068,-0.046",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.199,
+        "heights": ""
+      }
+    },
+    {
+      "id": 57,
+      "type": "surface.skin",
+      "pos": [
+        280.0,
+        1268.0
+      ],
+      "group": 51,
+      "params": {
+        "order": 0,
+        "across": 0,
+        "closed": 0,
+        "segments": 1,
+        "between": 1,
+        "align": 1,
+        "side": 1
+      }
+    },
+    {
+      "id": 63,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        1203.0
+      ],
+      "group": 51,
+      "params": {
+        "count": 5,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 72.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 65,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        2078.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.056,-0.03 0.062,-0.0216",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.03,
+        "heights": ""
+      }
+    },
+    {
+      "id": 66,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        2348.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.056,-0.03 0.062,-0.0216",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.075,
+        "heights": ""
+      }
+    },
+    {
+      "id": 67,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        2618.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.048,-0.031 0.054,-0.02232",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.12,
+        "heights": ""
+      }
+    },
+    {
+      "id": 68,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        2888.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.05,-0.036 0.056,-0.02592",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.165,
+        "heights": ""
+      }
+    },
+    {
+      "id": 69,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        3158.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.068,-0.046 0.074,-0.03312",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.199,
+        "heights": ""
+      }
+    },
+    {
+      "id": 70,
+      "type": "surface.skin",
+      "pos": [
+        280.0,
+        2618.0
+      ],
+      "group": 51,
+      "params": {
+        "order": 0,
+        "across": 0,
+        "closed": 0,
+        "segments": 1,
+        "between": 1,
+        "align": 1,
+        "side": 1
+      }
+    },
+    {
+      "id": 76,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        2553.0
+      ],
+      "group": 51,
+      "params": {
+        "count": 5,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 72.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 78,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        3428.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.062,-0.0216 0.062,0.0216",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.03,
+        "heights": ""
+      }
+    },
+    {
+      "id": 79,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        3698.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.062,-0.0216 0.062,0.0216",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.075,
+        "heights": ""
+      }
+    },
+    {
+      "id": 80,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        3968.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.054,-0.02232 0.054,0.02232",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.12,
+        "heights": ""
+      }
+    },
+    {
+      "id": 81,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        4238.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.056,-0.02592 0.056,0.02592",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.165,
+        "heights": ""
+      }
+    },
+    {
+      "id": 82,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        4508.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.074,-0.03312 0.074,0.03312",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.199,
+        "heights": ""
+      }
+    },
+    {
+      "id": 83,
+      "type": "surface.skin",
+      "pos": [
+        280.0,
+        3968.0
+      ],
+      "group": 51,
+      "params": {
+        "order": 0,
+        "across": 0,
+        "closed": 0,
+        "segments": 1,
+        "between": 1,
+        "align": 1,
+        "side": 1
+      }
+    },
+    {
+      "id": 89,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        3903.0
+      ],
+      "group": 51,
+      "params": {
+        "count": 5,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 72.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 91,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        4778.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.062,0.0216 0.056,0.03",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.03,
+        "heights": ""
+      }
+    },
+    {
+      "id": 92,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        5048.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.062,0.0216 0.056,0.03",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.075,
+        "heights": ""
+      }
+    },
+    {
+      "id": 93,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        5318.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.054,0.02232 0.048,0.031",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.12,
+        "heights": ""
+      }
+    },
+    {
+      "id": 94,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        5588.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.056,0.02592 0.05,0.036",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.165,
+        "heights": ""
+      }
+    },
+    {
+      "id": 95,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        5858.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.074,0.03312 0.068,0.046",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.199,
+        "heights": ""
+      }
+    },
+    {
+      "id": 96,
+      "type": "surface.skin",
+      "pos": [
+        280.0,
+        5318.0
+      ],
+      "group": 51,
+      "params": {
+        "order": 0,
+        "across": 0,
+        "closed": 0,
+        "segments": 1,
+        "between": 1,
+        "align": 1,
+        "side": 1
+      }
+    },
+    {
+      "id": 102,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        5253.0
+      ],
+      "group": 51,
+      "params": {
+        "count": 5,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 72.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 104,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        6128.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.056,0.03 0.034,0.03",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.03,
+        "heights": ""
+      }
+    },
+    {
+      "id": 105,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        6398.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.056,0.03 0.034,0.03",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.075,
+        "heights": ""
+      }
+    },
+    {
+      "id": 106,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        6668.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.048,0.031 0.026,0.031",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.12,
+        "heights": ""
+      }
+    },
+    {
+      "id": 107,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        6938.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.05,0.036 0.028,0.036",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.165,
+        "heights": ""
+      }
+    },
+    {
+      "id": 108,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        7208.0
+      ],
+      "group": 51,
+      "params": {
+        "plane": 0,
+        "points": "0.068,0.046 0.046,0.046",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.199,
+        "heights": ""
+      }
+    },
+    {
+      "id": 109,
+      "type": "surface.skin",
+      "pos": [
+        280.0,
+        6668.0
+      ],
+      "group": 51,
+      "params": {
+        "order": 0,
+        "across": 0,
+        "closed": 0,
+        "segments": 1,
+        "between": 1,
+        "align": 1,
+        "side": 1
+      }
+    },
+    {
+      "id": 115,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        6603.0
+      ],
+      "group": 51,
+      "params": {
+        "count": 5,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 72.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 118,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        975.0
+      ],
+      "group": 117,
+      "params": {
+        "plane": 1,
+        "points": "0.052,0.03 0.052,0.07 0.047,0.078 0.034,0.081",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": ""
+      }
+    },
+    {
+      "id": 119,
+      "type": "surface.revolve",
+      "pos": [
+        280.0,
+        1014.0
+      ],
+      "group": 117,
+      "params": {
+        "angle": 360.0,
+        "start": 0.0,
+        "segments": 28,
+        "side": 0
+      }
+    },
+    {
+      "id": 121,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        910.0
+      ],
+      "group": 117,
+      "params": {
+        "count": 1,
+        "keep": 0,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 0.0,
+        "rotateY": 0.0,
+        "rotateZ": -90.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 123,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        1375.0
+      ],
+      "group": 117,
+      "params": {
+        "plane": 1,
+        "points": "0.034,0.081 0.028,0.084 0,0.085",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.0,
+        "heights": ""
+      }
+    },
+    {
+      "id": 124,
+      "type": "surface.revolve",
+      "pos": [
+        280.0,
+        1414.0
+      ],
+      "group": 117,
+      "params": {
+        "angle": 360.0,
+        "start": 0.0,
+        "segments": 28,
+        "side": 0
+      }
+    },
+    {
+      "id": 126,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        1310.0
+      ],
+      "group": 117,
+      "params": {
+        "count": 1,
+        "keep": 0,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 0.0,
+        "rotateY": 0.0,
+        "rotateZ": -90.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 128,
+      "type": "curve.draw",
+      "pos": [
+        0.0,
+        1775.0
+      ],
+      "group": 117,
+      "params": {
+        "plane": 0,
+        "points": "0.056,0 0.071,0",
+        "shape": 1,
+        "closed": 0,
+        "segments": 8,
+        "offset": 0.07,
+        "heights": ""
+      }
+    },
+    {
+      "id": 129,
+      "type": "surface.sweep",
+      "pos": [
+        280.0,
+        1762.0
+      ],
+      "group": 117,
+      "params": {
+        "shape": 0,
+        "width": 0.016,
+        "height": 0.016,
+        "sides": 6,
+        "scales": "",
+        "twist": 0.0,
+        "upright": 0,
+        "caps": 0
+      }
+    },
+    {
+      "id": 131,
+      "type": "curve.transform",
+      "pos": [
+        560.0,
+        1710.0
+      ],
+      "group": 117,
+      "params": {
+        "count": 5,
+        "keep": 1,
+        "moveX": 0.0,
+        "moveY": 0.0,
+        "moveZ": 0.0,
+        "rotateX": 72.0,
+        "rotateY": 0.0,
+        "rotateZ": 0.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "scaleZ": 1.0,
+        "pivot": 0
+      }
+    },
+    {
+      "id": 134,
+      "type": "mat.set",
+      "pos": [
+        340.0,
+        455.0
+      ],
+      "group": 133,
+      "seed": 0,
+      "params": {
+        "material": "tire",
+        "alt": "",
+        "ratio": 0.0
+      }
+    },
+    {
+      "id": 141,
+      "type": "mat.set",
+      "pos": [
+        340.0,
+        621.0
+      ],
+      "group": 133,
+      "seed": 0,
+      "params": {
+        "material": "rim",
+        "alt": "",
+        "ratio": 0.0
+      }
+    },
+    {
+      "id": 151,
+      "type": "mat.set",
+      "pos": [
+        340.0,
+        787.0
+      ],
+      "group": 133,
+      "seed": 0,
+      "params": {
+        "material": "hub",
+        "alt": "",
+        "ratio": 0.0
+      }
+    },
+    {
+      "id": 156,
+      "type": "mat.set",
+      "pos": [
+        340.0,
+        953.0
+      ],
+      "group": 133,
+      "seed": 0,
+      "params": {
+        "material": "chrome",
+        "alt": "",
+        "ratio": 0.0
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": 5,
+      "from": [
+        3,
+        "curves"
+      ],
+      "to": [
+        4,
+        "curves"
+      ]
+    },
+    {
+      "id": 7,
+      "from": [
+        4,
+        "shapes"
+      ],
+      "to": [
+        6,
+        "shapes"
+      ]
+    },
+    {
+      "id": 11,
+      "from": [
+        9,
+        "curves"
+      ],
+      "to": [
+        10,
+        "path"
+      ]
+    },
+    {
+      "id": 13,
+      "from": [
+        10,
+        "shapes"
+      ],
+      "to": [
+        12,
+        "shapes"
+      ]
+    },
+    {
+      "id": 16,
+      "from": [
+        14,
+        "curves"
+      ],
+      "to": [
+        15,
+        "path"
+      ]
+    },
+    {
+      "id": 18,
+      "from": [
+        15,
+        "shapes"
+      ],
+      "to": [
+        17,
+        "shapes"
+      ]
+    },
+    {
+      "id": 21,
+      "from": [
+        19,
+        "curves"
+      ],
+      "to": [
+        20,
+        "path"
+      ]
+    },
+    {
+      "id": 23,
+      "from": [
+        20,
+        "shapes"
+      ],
+      "to": [
+        22,
+        "shapes"
+      ]
+    },
+    {
+      "id": 26,
+      "from": [
+        24,
+        "curves"
+      ],
+      "to": [
+        25,
+        "path"
+      ]
+    },
+    {
+      "id": 28,
+      "from": [
+        25,
+        "shapes"
+      ],
+      "to": [
+        27,
+        "shapes"
+      ]
+    },
+    {
+      "id": 32,
+      "from": [
+        30,
+        "curves"
+      ],
+      "to": [
+        31,
+        "curves"
+      ]
+    },
+    {
+      "id": 34,
+      "from": [
+        31,
+        "shapes"
+      ],
+      "to": [
+        33,
+        "shapes"
+      ]
+    },
+    {
+      "id": 37,
+      "from": [
+        35,
+        "curves"
+      ],
+      "to": [
+        36,
+        "curves"
+      ]
+    },
+    {
+      "id": 39,
+      "from": [
+        36,
+        "shapes"
+      ],
+      "to": [
+        38,
+        "shapes"
+      ]
+    },
+    {
+      "id": 42,
+      "from": [
+        40,
+        "curves"
+      ],
+      "to": [
+        41,
+        "curves"
+      ]
+    },
+    {
+      "id": 44,
+      "from": [
+        41,
+        "shapes"
+      ],
+      "to": [
+        43,
+        "shapes"
+      ]
+    },
+    {
+      "id": 48,
+      "from": [
+        46,
+        "curves"
+      ],
+      "to": [
+        47,
+        "curves"
+      ]
+    },
+    {
+      "id": 50,
+      "from": [
+        47,
+        "shapes"
+      ],
+      "to": [
+        49,
+        "shapes"
+      ]
+    },
+    {
+      "id": 58,
+      "from": [
+        52,
+        "curves"
+      ],
+      "to": [
+        57,
+        "curves"
+      ]
+    },
+    {
+      "id": 59,
+      "from": [
+        53,
+        "curves"
+      ],
+      "to": [
+        57,
+        "curves"
+      ]
+    },
+    {
+      "id": 60,
+      "from": [
+        54,
+        "curves"
+      ],
+      "to": [
+        57,
+        "curves"
+      ]
+    },
+    {
+      "id": 61,
+      "from": [
+        55,
+        "curves"
+      ],
+      "to": [
+        57,
+        "curves"
+      ]
+    },
+    {
+      "id": 62,
+      "from": [
+        56,
+        "curves"
+      ],
+      "to": [
+        57,
+        "curves"
+      ]
+    },
+    {
+      "id": 64,
+      "from": [
+        57,
+        "shapes"
+      ],
+      "to": [
+        63,
+        "shapes"
+      ]
+    },
+    {
+      "id": 71,
+      "from": [
+        65,
+        "curves"
+      ],
+      "to": [
+        70,
+        "curves"
+      ]
+    },
+    {
+      "id": 72,
+      "from": [
+        66,
+        "curves"
+      ],
+      "to": [
+        70,
+        "curves"
+      ]
+    },
+    {
+      "id": 73,
+      "from": [
+        67,
+        "curves"
+      ],
+      "to": [
+        70,
+        "curves"
+      ]
+    },
+    {
+      "id": 74,
+      "from": [
+        68,
+        "curves"
+      ],
+      "to": [
+        70,
+        "curves"
+      ]
+    },
+    {
+      "id": 75,
+      "from": [
+        69,
+        "curves"
+      ],
+      "to": [
+        70,
+        "curves"
+      ]
+    },
+    {
+      "id": 77,
+      "from": [
+        70,
+        "shapes"
+      ],
+      "to": [
+        76,
+        "shapes"
+      ]
+    },
+    {
+      "id": 84,
+      "from": [
+        78,
+        "curves"
+      ],
+      "to": [
+        83,
+        "curves"
+      ]
+    },
+    {
+      "id": 85,
+      "from": [
+        79,
+        "curves"
+      ],
+      "to": [
+        83,
+        "curves"
+      ]
+    },
+    {
+      "id": 86,
+      "from": [
+        80,
+        "curves"
+      ],
+      "to": [
+        83,
+        "curves"
+      ]
+    },
+    {
+      "id": 87,
+      "from": [
+        81,
+        "curves"
+      ],
+      "to": [
+        83,
+        "curves"
+      ]
+    },
+    {
+      "id": 88,
+      "from": [
+        82,
+        "curves"
+      ],
+      "to": [
+        83,
+        "curves"
+      ]
+    },
+    {
+      "id": 90,
+      "from": [
+        83,
+        "shapes"
+      ],
+      "to": [
+        89,
+        "shapes"
+      ]
+    },
+    {
+      "id": 97,
+      "from": [
+        91,
+        "curves"
+      ],
+      "to": [
+        96,
+        "curves"
+      ]
+    },
+    {
+      "id": 98,
+      "from": [
+        92,
+        "curves"
+      ],
+      "to": [
+        96,
+        "curves"
+      ]
+    },
+    {
+      "id": 99,
+      "from": [
+        93,
+        "curves"
+      ],
+      "to": [
+        96,
+        "curves"
+      ]
+    },
+    {
+      "id": 100,
+      "from": [
+        94,
+        "curves"
+      ],
+      "to": [
+        96,
+        "curves"
+      ]
+    },
+    {
+      "id": 101,
+      "from": [
+        95,
+        "curves"
+      ],
+      "to": [
+        96,
+        "curves"
+      ]
+    },
+    {
+      "id": 103,
+      "from": [
+        96,
+        "shapes"
+      ],
+      "to": [
+        102,
+        "shapes"
+      ]
+    },
+    {
+      "id": 110,
+      "from": [
+        104,
+        "curves"
+      ],
+      "to": [
+        109,
+        "curves"
+      ]
+    },
+    {
+      "id": 111,
+      "from": [
+        105,
+        "curves"
+      ],
+      "to": [
+        109,
+        "curves"
+      ]
+    },
+    {
+      "id": 112,
+      "from": [
+        106,
+        "curves"
+      ],
+      "to": [
+        109,
+        "curves"
+      ]
+    },
+    {
+      "id": 113,
+      "from": [
+        107,
+        "curves"
+      ],
+      "to": [
+        109,
+        "curves"
+      ]
+    },
+    {
+      "id": 114,
+      "from": [
+        108,
+        "curves"
+      ],
+      "to": [
+        109,
+        "curves"
+      ]
+    },
+    {
+      "id": 116,
+      "from": [
+        109,
+        "shapes"
+      ],
+      "to": [
+        115,
+        "shapes"
+      ]
+    },
+    {
+      "id": 120,
+      "from": [
+        118,
+        "curves"
+      ],
+      "to": [
+        119,
+        "curves"
+      ]
+    },
+    {
+      "id": 122,
+      "from": [
+        119,
+        "shapes"
+      ],
+      "to": [
+        121,
+        "shapes"
+      ]
+    },
+    {
+      "id": 125,
+      "from": [
+        123,
+        "curves"
+      ],
+      "to": [
+        124,
+        "curves"
+      ]
+    },
+    {
+      "id": 127,
+      "from": [
+        124,
+        "shapes"
+      ],
+      "to": [
+        126,
+        "shapes"
+      ]
+    },
+    {
+      "id": 130,
+      "from": [
+        128,
+        "curves"
+      ],
+      "to": [
+        129,
+        "path"
+      ]
+    },
+    {
+      "id": 132,
+      "from": [
+        129,
+        "shapes"
+      ],
+      "to": [
+        131,
+        "shapes"
+      ]
+    },
+    {
+      "id": 135,
+      "from": [
+        6,
+        "shapes"
+      ],
+      "to": [
+        134,
+        "shapes"
+      ]
+    },
+    {
+      "id": 136,
+      "from": [
+        12,
+        "shapes"
+      ],
+      "to": [
+        134,
+        "shapes"
+      ]
+    },
+    {
+      "id": 137,
+      "from": [
+        17,
+        "shapes"
+      ],
+      "to": [
+        134,
+        "shapes"
+      ]
+    },
+    {
+      "id": 138,
+      "from": [
+        22,
+        "shapes"
+      ],
+      "to": [
+        134,
+        "shapes"
+      ]
+    },
+    {
+      "id": 139,
+      "from": [
+        27,
+        "shapes"
+      ],
+      "to": [
+        134,
+        "shapes"
+      ]
+    },
+    {
+      "id": 140,
+      "from": [
+        134,
+        "shapes"
+      ],
+      "to": [
+        1,
+        "shapes"
+      ]
+    },
+    {
+      "id": 142,
+      "from": [
+        33,
+        "shapes"
+      ],
+      "to": [
+        141,
+        "shapes"
+      ]
+    },
+    {
+      "id": 143,
+      "from": [
+        38,
+        "shapes"
+      ],
+      "to": [
+        141,
+        "shapes"
+      ]
+    },
+    {
+      "id": 144,
+      "from": [
+        63,
+        "shapes"
+      ],
+      "to": [
+        141,
+        "shapes"
+      ]
+    },
+    {
+      "id": 145,
+      "from": [
+        76,
+        "shapes"
+      ],
+      "to": [
+        141,
+        "shapes"
+      ]
+    },
+    {
+      "id": 146,
+      "from": [
+        89,
+        "shapes"
+      ],
+      "to": [
+        141,
+        "shapes"
+      ]
+    },
+    {
+      "id": 147,
+      "from": [
+        102,
+        "shapes"
+      ],
+      "to": [
+        141,
+        "shapes"
+      ]
+    },
+    {
+      "id": 148,
+      "from": [
+        115,
+        "shapes"
+      ],
+      "to": [
+        141,
+        "shapes"
+      ]
+    },
+    {
+      "id": 149,
+      "from": [
+        126,
+        "shapes"
+      ],
+      "to": [
+        141,
+        "shapes"
+      ]
+    },
+    {
+      "id": 150,
+      "from": [
+        141,
+        "shapes"
+      ],
+      "to": [
+        1,
+        "shapes"
+      ]
+    },
+    {
+      "id": 152,
+      "from": [
+        43,
+        "shapes"
+      ],
+      "to": [
+        151,
+        "shapes"
+      ]
+    },
+    {
+      "id": 153,
+      "from": [
+        121,
+        "shapes"
+      ],
+      "to": [
+        151,
+        "shapes"
+      ]
+    },
+    {
+      "id": 154,
+      "from": [
+        131,
+        "shapes"
+      ],
+      "to": [
+        151,
+        "shapes"
+      ]
+    },
+    {
+      "id": 155,
+      "from": [
+        151,
+        "shapes"
+      ],
+      "to": [
+        1,
+        "shapes"
+      ]
+    },
+    {
+      "id": 157,
+      "from": [
+        49,
+        "shapes"
+      ],
+      "to": [
+        156,
+        "shapes"
+      ]
+    },
+    {
+      "id": 158,
+      "from": [
+        156,
+        "shapes"
+      ],
+      "to": [
+        1,
+        "shapes"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": 2,
+      "name": "タイヤ",
+      "collapsed": true
+    },
+    {
+      "id": 8,
+      "name": "溝の山",
+      "collapsed": true
+    },
+    {
+      "id": 29,
+      "name": "リム",
+      "collapsed": true
+    },
+    {
+      "id": 45,
+      "name": "ブレーキ",
+      "collapsed": true
+    },
+    {
+      "id": 51,
+      "name": "円盤",
+      "collapsed": true
+    },
+    {
+      "id": 117,
+      "name": "中心",
+      "collapsed": true
+    },
+    {
+      "id": 133,
+      "name": "仕上げ",
+      "collapsed": true
+    }
+  ]
+}

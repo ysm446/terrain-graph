@@ -310,6 +310,8 @@ public:
     // ユニークなメッシュ（Mesh Output の道路など）。描く所はインスタンスと同じ（影の段と本描画）だが、
     // インスタンスではないので Display の「Hide Instances」では隠さない（地形の表示にだけ従う）。
     std::function<void(ID3D12GraphicsCommandList*, const DirectX::XMFLOAT4X4&, bool)> drawMeshes;
+    // 半透明のもの（車の窓）。本描画で、背景と大気の合成の後に呼ぶ（空を背にしても残るように）。深度は読むだけにすること。
+    std::function<void(ID3D12GraphicsCommandList*, const DirectX::XMFLOAT4X4&)> drawTransparent;
     // 雪煙（Snow Plume ノード）。Application が毎フレーム積み直す。大気の合成の後に重ねる。
     void SetSnowPlumes(std::vector<SnowPlumeDraw> plumes) { m_snowPlumes = std::move(plumes); }
     // 水面の波（Liquid ノード）。Application が毎フレーム写す。強さ 0 で波なし。

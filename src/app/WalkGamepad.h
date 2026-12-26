@@ -8,15 +8,18 @@
 
 namespace tg {
 
-// XInput の生の値を歩行モードの操作量に変換する。右スティックとズームは毎秒の量。
+// XInput の生の値を歩行モードと運転モードの操作量に変換する。右スティックとズームは毎秒の量。
 struct WalkPadInput {
     float right = 0, forward = 0;
     float yaw = 0, pitch = 0, zoom = 0;
     float run = 0;
+    float brake = 0;  // 左トリガー（運転）
     bool fast = false, exit = false, jump = false;
+    bool handbrake = false, view = false, recover = false;  // 運転: A を押している間、LB、X
 
     bool Active() const {
-        return right != 0 || forward != 0 || yaw != 0 || pitch != 0 || zoom != 0 || run != 0 || fast || exit || jump;
+        return right != 0 || forward != 0 || yaw != 0 || pitch != 0 || zoom != 0 || run != 0 || brake != 0 || fast || exit || jump ||
+               handbrake || view || recover;
     }
 };
 
@@ -35,7 +38,7 @@ public:
         for (DWORD index = 0; index < XUSER_MAX_COUNT; ++index) {
             if (readState(index, &state) != ERROR_SUCCESS) continue;
             m_index = index;
-            m_exitHeld = m_jumpHeld = true;  // 接続・復帰時に押しっぱなしの B で終了せず、A で跳ばない。
+            m_exitHeld = m_jumpHeld = m_viewHeld = m_recoverHeld = true;  // 接続・復帰時に押しっぱなしの B で終了せず、A で跳ばない。
             return Decode(state.Gamepad);
         }
         m_retry = 1.0f;
@@ -61,8 +64,11 @@ private:
         Stick(pad.sThumbRX, pad.sThumbRY, XINPUT_GAMEPAD_RIGHT_THUMB_DEADZONE, true, input.yaw, input.pitch);
         input.yaw *= -3.2f;
         input.pitch *= -2.1f;
-        input.run = std::max(0.0f, (pad.bRightTrigger - XINPUT_GAMEPAD_TRIGGER_THRESHOLD) /
-                                       (255.0f - XINPUT_GAMEPAD_TRIGGER_THRESHOLD));
+        const auto trigger = [](BYTE value) {
+            return std::max(0.0f, (value - XINPUT_GAMEPAD_TRIGGER_THRESHOLD) / (255.0f - XINPUT_GAMEPAD_TRIGGER_THRESHOLD));
+        };
+        input.run = trigger(pad.bRightTrigger);
+        input.brake = trigger(pad.bLeftTrigger);
         input.fast = (pad.wButtons & XINPUT_GAMEPAD_RIGHT_SHOULDER) != 0;
         if (pad.wButtons & XINPUT_GAMEPAD_DPAD_UP) input.zoom += 10.0f;
         if (pad.wButtons & XINPUT_GAMEPAD_DPAD_DOWN) input.zoom -= 10.0f;
@@ -72,12 +78,19 @@ private:
         const bool jumpHeld = (pad.wButtons & XINPUT_GAMEPAD_A) != 0;
         input.jump = jumpHeld && !m_jumpHeld;
         m_jumpHeld = jumpHeld;
+        input.handbrake = jumpHeld;
+        const bool viewHeld = (pad.wButtons & XINPUT_GAMEPAD_LEFT_SHOULDER) != 0;
+        input.view = viewHeld && !m_viewHeld;
+        m_viewHeld = viewHeld;
+        const bool recoverHeld = (pad.wButtons & XINPUT_GAMEPAD_X) != 0;
+        input.recover = recoverHeld && !m_recoverHeld;
+        m_recoverHeld = recoverHeld;
         return input;
     }
 
     DWORD m_index = XUSER_MAX_COUNT;
     float m_retry = 0.0f;
-    bool m_exitHeld = false, m_jumpHeld = false;
+    bool m_exitHeld = false, m_jumpHeld = false, m_viewHeld = false, m_recoverHeld = false;
 };
 
 }  // namespace tg
