@@ -13,13 +13,14 @@ constexpr float kProbe = 0.25f;
 }  // namespace
 
 bool TerrainContact::Height(float x, float z, float minY, float maxY, float& outY) const {
-    const float y = m_ground(x, z);
+    float y = m_ground(x, z), top = 0.0f;
+    if (m_obstacles != nullptr && m_obstacles->Height(x, z, std::max(minY, y), maxY, top)) y = top;
     if (y < minY) return false;
     outY = std::min(y, maxY);
     return true;
 }
 
-bool TerrainContact::Push(float& x, float& z, float radius, float minY, float, bool& moved) const {
+bool TerrainContact::Push(float& x, float& z, float radius, float minY, float maxY, bool& moved) const {
     moved = false;
     for (int pass = 0; pass < kPasses; ++pass) {
         // 円の内側の、下の端より高い急な面のうち、一番深く食い込んでいる所から押し出す。
@@ -45,12 +46,15 @@ bool TerrainContact::Push(float& x, float& z, float radius, float minY, float, b
         z += pushZ;
         moved = true;
     }
+    bool free = true, pushed = false;
+    if (m_obstacles != nullptr) free = m_obstacles->Push(x, z, radius, minY, maxY, pushed);
+    moved = moved || pushed;
     const float limit = std::max(m_halfExtent - radius, 0.0f);
     const float insideX = std::clamp(x, -limit, limit), insideZ = std::clamp(z, -limit, limit);
     moved = moved || insideX != x || insideZ != z;
     x = insideX;
     z = insideZ;
-    return true;
+    return free;
 }
 
 Surroundings TerrainContact::Around() const {

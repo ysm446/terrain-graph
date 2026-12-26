@@ -293,6 +293,18 @@ Application::PlacementPointsState Application::PlacementPointsOf(
     *out = evaluator->PlacementPoints(static_cast<uint32_t>(source));
     return PlacementPointsState::Ready;
 }
+uint64_t Application::PlacementPointsRevision(graph::GraphId source) const {
+    const auto slot = m_modelPoints.find(source);
+    const bool main = std::find(m_mainPointSources.begin(), m_mainPointSources.end(), source) != m_mainPointSources.end();
+    return main || slot == m_modelPoints.end() ? m_renderer.Evaluator().EvaluatedRevision() : slot->second->evaluator.EvaluatedRevision();
+}
+bool Application::ReadbackPlacementPoints(graph::GraphId source, std::vector<DirectX::XMFLOAT4>& points, std::vector<DirectX::XMFLOAT4>& attributes) {
+    const uint32_t id = static_cast<uint32_t>(source);
+    if (std::find(m_mainPointSources.begin(), m_mainPointSources.end(), source) != m_mainPointSources.end())
+        return m_renderer.ReadbackPlacementPoints(m_device, id, points, attributes);
+    const auto slot = m_modelPoints.find(source);
+    return slot != m_modelPoints.end() && slot->second->evaluator.ReadbackPlacementPoints(m_device, id, points, attributes);
+}
 void Application::CollectModelScatterStats() {
     for (auto& [key, mesh] : m_instanceMeshes) mesh->CollectInstanceStats(m_device);
 }
@@ -335,7 +347,7 @@ void Application::DrawModelScatters(ID3D12GraphicsCommandList* commandList,
             draw.lodView=pass.debugView==renderer::DebugView::Lod;
             draw.viewProjection=viewProjection; draw.cameraPosition=pass.cameraPosition;
             draw.fovY=pass.fovY;
-            draw.countStats=!pass.editor; draw.uniformAmbient=pass.uniformAmbient;
+            draw.countStats=!pass.editor; draw.uniformAmbient=pass.uniformAmbient; draw.lamps=pass.lamps;
             if (!shadow) {
                 draw.shadows=m_renderer.InstanceShadows();
                 const auto& clouds=m_renderer.InstanceClouds();
@@ -370,7 +382,7 @@ void Application::DrawModelScatters(ID3D12GraphicsCommandList* commandList,
         draw.lodView = pass.debugView == renderer::DebugView::Lod;
         draw.viewProjection = viewProjection; draw.cameraPosition = pass.cameraPosition;
         draw.fovY = pass.fovY;
-        draw.countStats = !pass.editor; draw.uniformAmbient = pass.uniformAmbient;
+        draw.countStats = !pass.editor; draw.uniformAmbient = pass.uniformAmbient; draw.lamps = pass.lamps;
         if (!shadow) {
             draw.shadows = m_renderer.InstanceShadows();
             const auto& clouds = m_renderer.InstanceClouds();

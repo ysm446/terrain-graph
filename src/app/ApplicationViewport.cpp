@@ -1073,6 +1073,7 @@ void Application::DrawViewportPanel() {
             const ImVec2 imageMax(imageOrigin.x + available.x, imageOrigin.y + available.y);
             // 歩行モード。入っている間は、マウスとキーをほかの視点操作・編集へ渡さない。
             const bool walking = HandleWalkMode(itemHovered, imageOrigin, imageMax);
+            UpdateCarLamps();
             const bool lightDragging = HandleLightDrag(itemActive && !walking);
             // 右ボタンのフライ（UE5 と同じ）。ペイント中は右ボタンが消しゴムなので出さない。
             const bool flying =

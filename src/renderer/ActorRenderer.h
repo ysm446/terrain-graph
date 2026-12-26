@@ -2,6 +2,7 @@
 
 #include "renderer/Atmosphere.h"
 #include "renderer/Mesh.h"
+#include "renderer/SceneLamps.h"
 #include "renderer/ShadowCascades.h"
 #include "rhi/Device.h"
 #include "rhi/PipelineCache.h"
@@ -37,6 +38,7 @@ struct ActorFrame {
     AtmosphereSettings atmosphere;
     uint32_t cloudNoiseIndex = 0, atmosphericMode = 0;
     Atmosphere::AmbientBlend ambient;
+    SceneLamps lamps;
 };
 
 // シーンの外の動く物（歩行モードの人形、運転モードの車）の GPU 側。剛体のパーツを 1 つのメッシュにまとめ、

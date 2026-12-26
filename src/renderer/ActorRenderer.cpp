@@ -30,8 +30,9 @@ struct ActorConstants {
     ActorMaterial materials[ActorRenderer::kMaxMaterials];
     SceneShadowData shadows;
     AtmosphereSettings atmosphere;
+    SceneLamps lamps;
 };
-static_assert(sizeof(ActorConstants) == 64 + 16 * 6 + 64 * ActorRenderer::kMaxParts + 32 * ActorRenderer::kMaxMaterials + 384 + 352);
+static_assert(sizeof(ActorConstants) == 64 + 16 * 6 + 64 * ActorRenderer::kMaxParts + 32 * ActorRenderer::kMaxMaterials + 384 + 352 + 64);
 
 }  // namespace
 
@@ -93,6 +94,7 @@ uint32_t ActorRenderer::Draw(rhi::Device& device, rhi::PipelineCache& pipelineCa
     constants.atmosphericMode = frame.atmosphericMode;
     constants.shadows = frame.shadows;
     constants.atmosphere = frame.atmosphere;
+    constants.lamps = frame.lamps;
     const size_t partCount = std::min(parts.size(), kMaxParts);
     constants.partCount = static_cast<uint32_t>(partCount);
     for (size_t i = 0; i < partCount; ++i) {

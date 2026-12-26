@@ -17,6 +17,25 @@ constexpr float kMaxStep = 0.1f;
 constexpr float kGradeSpan = 1.0f;
 // 跳んでいる間に、入力で水平の速度を変えられる速さ（1 / 秒）。入力が無ければ踏み切ったときの速度を保つ。
 constexpr float kAirControl = 2.0f;
+// 1 回の移動で足元がこれより下がったら（m）、縁から落ちたとみなす。急な下り坂を速く動くときは、進んだ距離のぶん広げる。
+constexpr float kLedge = 0.5f, kLedgeGrade = 2.5f;
+
+// 進む向きの傾斜（登りが正）。床や岩の縁の落差は下り坂とみなさない（縁の手前で止まってしまう）。
+float GradeAhead(const GroundHeight& ground, float x, float z, float directionX, float directionZ) {
+    const auto at = [&](float distance) { return ground(x + directionX * distance, z + directionZ * distance); };
+    constexpr float kHalf = kGradeSpan * 0.5f;
+    const float back = at(-kHalf), front = at(kHalf), drop = back - front;
+    if (drop <= kLedge) return -drop / kGradeSpan;
+    // 落差の大半が 1 区間に集まっていれば、縁。
+    constexpr int kParts = 4;
+    float steepest = 0.0f, previous = back;
+    for (int i = 1; i <= kParts; ++i) {
+        const float next = i == kParts ? front : at(kGradeSpan * static_cast<float>(i) / kParts - kHalf);
+        steepest = std::max(steepest, previous - next);
+        previous = next;
+    }
+    return -(steepest > drop * 0.7f ? drop - steepest : drop) / kGradeSpan;
+}
 
 float TargetSpeed(const WalkInput& input) {
     switch (input.gait) {
@@ -50,6 +69,12 @@ void WalkController::Shift(float x, float z, const GroundHeight& ground) {
     m_x = x;
     m_z = z;
     SnapToGround(ground);
+}
+
+void WalkController::Block(float normalX, float normalZ) {
+    const float into = std::min(m_velocityX * normalX + m_velocityZ * normalZ, 0.0f);
+    m_velocityX -= normalX * into;
+    m_velocityZ -= normalZ * into;
 }
 
 void WalkController::SnapToGround(const GroundHeight& ground) {
@@ -86,9 +111,7 @@ void WalkController::Update(float deltaSeconds, const WalkInput& input, const Gr
         float speed = TargetSpeed(input) * std::min(length, 1.0f);
         // 跳んでいる間は地面を踏んでいないので、傾斜は効かない。
         if (ground && !m_airborne) {
-            const float half = kGradeSpan * 0.5f;
-            m_grade = (ground(m_x + directionX * half, m_z + directionZ * half) -
-                       ground(m_x - directionX * half, m_z - directionZ * half)) / kGradeSpan;
+            m_grade = GradeAhead(ground, m_x, m_z, directionX, directionZ);
             // 高速移動は確かめて回るためのものなので、傾斜で遅くせず、どこへでも行ける。
             if (input.gait != Gait::FastTravel) speed *= SlopeSpeedFactor(m_grade);
         }
@@ -120,6 +143,11 @@ void WalkController::Update(float deltaSeconds, const WalkInput& input, const Gr
         // 放物線。地面（登りの斜面へ跳び込んだときも）に届いたら着地する。
         m_y += m_velocityY * dt - 0.5f * kGravity * dt * dt;
         m_velocityY -= kGravity * dt;
+    }
+    if (!m_airborne && ground && m_y - ground(m_x, m_z) > kLedge + kLedgeGrade * std::hypot(m_velocityX, m_velocityZ) * dt) {
+        // 床や岩の縁から踏み出した。吸着せずに落ちる。
+        m_airborne = true;
+        m_velocityY = 0.0f;
     }
     SnapToGround(ground);
 

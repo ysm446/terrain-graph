@@ -5,7 +5,7 @@
 //
 // - 物理は vehicle/Vehicle、地形との当たりは vehicle/TerrainContact。ここは入力・カメラ・描く部品の受け渡しだけを持つ。
 // - 車の形は建物グラフ（assets/vehicles）。はじめて運転するときに評価してメッシュにする。
-// - 建物・岩・木などの配置モデルには当たらない（歩行モードと同じ）。
+// - 建物・木の幹・岩に当たる（ApplicationObstacles.cpp。歩行モードと同じもの）。
 // 設計は docs/design/drive-mode.md。
 
 #include "app/Application.h"
@@ -45,11 +45,18 @@ constexpr float kCameraClearance = 0.35f, kBoomProbeStep = 0.3f, kBlockedMinBoom
 constexpr float kSteeringRatio = 7.0f;
 // 地形が変わったとき、車がこれより離れていれば置き直す（m）。
 constexpr float kReplaceDistance = 0.3f;
+// 車を置く場所に物があるとき、まわりを試す回数（2 m ごとの輪に 8 か所ずつ）。
+constexpr int kPlaceTries = 32;
 // 開発用の自動運転の 1 フレームの時間（秒）と、線に沿って走る速さ・まっすぐ走る速さ（m/s）。
 constexpr float kAutoStepSeconds = 1.0f / 60.0f, kPilotSpeed = 16.0f, kStraightSpeed = 8.0f;
-// 窓ガラスの濃さ（面 1 枚ぶん）と、ブレーキ灯の輝度（cd/m²）。
+// 窓ガラスの濃さ（面 1 枚ぶん）と、ブレーキ灯の輝度（cd/m²）。暗い所では、露出が上がって白く飛ばないように下げる。
 constexpr float kGlassOpacity = 0.24f;
-constexpr float kBrakeLamp[3] = {9000.0f, 180.0f, 90.0f};
+constexpr float kBrakeLamp[3] = {9000.0f, 180.0f, 90.0f}, kBrakeLampDark[3] = {60.0f, 1.2f, 0.6f};
+// 前照灯の光度（cd。1 灯）、光の下向きの傾き、点けたときのレンズと尾灯の輝度（cd/m²）。
+constexpr float kLampIntensity = 9000.0f, kLampDip = 0.02f;
+constexpr float kHeadLens[3] = {30000.0f, 28200.0f, 25200.0f}, kTailLamp[3] = {25.0f, 0.5f, 0.25f};
+// 水平な地面の直射光がこれより暗ければ、前照灯が自動で点く（lux）。
+constexpr float kDarkIlluminance = 1000.0f;
 // 速度メーターの目盛りの端の、一番小さい値（km/h）。
 constexpr float kMeterMin = 160.0f;
 // これより傾いて（車体の上向きの割合）止まりかけていたら、起こす操作を案内する。速さは m/s。
@@ -65,7 +72,7 @@ std::vector<XMFLOAT2> ReadPath(const std::filesystem::path& path) {
     return points;
 }
 
-std::array<renderer::ActorMaterial, vehicle::kSlotCount> CarMaterials(const io::VehicleSettings& settings, bool braking) {
+std::array<renderer::ActorMaterial, vehicle::kSlotCount> CarMaterials(const io::VehicleSettings& settings, bool lamps, bool braking, bool dark) {
     using vehicle::Slot;
     std::array<renderer::ActorMaterial, vehicle::kSlotCount> out;
     const auto gray = [&](Slot slot, float value, float metallic, float roughness) {
@@ -76,7 +83,11 @@ std::array<renderer::ActorMaterial, vehicle::kSlotCount> CarMaterials(const io::
     gray(Slot::Chrome, 0.75f, 1.0f, 0.12f);
     gray(Slot::LampHead, 0.55f, 0.0f, 0.08f);
     out[static_cast<size_t>(Slot::LampTail)] = out[static_cast<size_t>(Slot::Gauge)] = {{0.22f, 0.010f, 0.008f}, 0.0f, {}, 0.15f};
-    if (braking) std::copy_n(kBrakeLamp, 3, out[static_cast<size_t>(Slot::LampTail)].emission);
+    if (lamps) {
+        std::copy_n(kHeadLens, 3, out[static_cast<size_t>(Slot::LampHead)].emission);
+        std::copy_n(kTailLamp, 3, out[static_cast<size_t>(Slot::LampTail)].emission);
+    }
+    if (braking) std::copy_n(dark ? kBrakeLampDark : kBrakeLamp, 3, out[static_cast<size_t>(Slot::LampTail)].emission);
     gray(Slot::Plate, 0.72f, 0.0f, 0.45f);
     gray(Slot::Interior, 0.06f, 0.0f, 0.75f);
     gray(Slot::InteriorLight, 0.38f, 0.0f, 0.85f);
@@ -113,7 +124,7 @@ bool Application::CreateCarMeshes() {
 }
 
 vehicle::TerrainContact Application::DriveContact() {
-    return {[this](float x, float z) { return WalkGroundHeight(x, z); }, m_renderer.PlaneSize() * 0.5f};
+    return {[this](float x, float z) { return WalkGroundHeight(x, z); }, m_renderer.PlaneSize() * 0.5f, &m_obstacles.world};
 }
 
 void Application::BeginDrive(float x, float z, float heading) {
@@ -135,9 +146,24 @@ void Application::BeginDrive(float x, float z, float heading) {
     }
     m_drive.car = {};
     m_drive.car.tuning = TuningOf(m_settings.Vehicle());
-    m_drive.car.Place(x, WalkGroundHeight(x, z), z, heading, around);
-    m_drive.car.Settle(around);
+    // 物に重なるなら、近くの空いた所へずらす。空いた所が無ければ、指定の場所に置く。
+    const auto placeAt = [&](float px, float pz) {
+        m_drive.car.Place(px, StandingHeight(px, pz, -1.0e9f), pz, heading, around);
+        m_drive.car.Settle(around);
+        return CarFits();
+    };
+    if (!placeAt(x, z)) {
+        const float half = m_renderer.PlaneSize() * 0.5f - 3.0f;
+        bool found = false;
+        for (int i = 0; i < kPlaceTries && !found; ++i) {
+            const float angle = kTwoPi * static_cast<float>(i) / 8.0f, distance = 2.0f * static_cast<float>(i / 8 + 1);
+            const float px = x + std::cos(angle) * distance, pz = z + std::sin(angle) * distance;
+            found = std::abs(px) < half && std::abs(pz) < half && placeAt(px, pz);
+        }
+        if (!found) placeAt(x, z);
+    }
     m_drive.present = true;
+    m_drive.lamps.reset();
     m_drive.exitQueued = false;
     m_board = {};
     m_drive.boom = m_drive.boomCurrent = kChaseEntryBoom;
@@ -198,7 +224,7 @@ renderer::CameraState Application::ChaseCamera() const {
 void Application::ReseatCar(const vehicle::Surroundings& around) {
     vehicle::Vehicle& car = m_drive.car;
     const XMFLOAT3 at = car.Position();
-    const float ground = WalkGroundHeight(at.x, at.z);
+    const float ground = StandingHeight(at.x, at.z, at.y);
     if (std::abs(ground - at.y) <= kReplaceDistance) return;
     car.Place(at.x, ground, at.z, car.Heading(), around);
     car.Settle(around);
@@ -281,6 +307,7 @@ void Application::UpdateDrive(const DriveModeInput& in, const ImVec2& viewportMi
             m_drive.driverView = !m_drive.driverView;
             m_drive.orbitYaw = m_drive.orbitPitch = 0.0f;
         }
+        if (pressed(ImGuiKey_L) || pad.lamps) m_drive.lamps = !CarLampsOn();
         if (pressed(ImGuiKey_R) || pad.recover) {
             car.Recover(around);
             car.Settle(around);  // 斜面でも、その傾きに沿って止まったところから始める
@@ -383,16 +410,16 @@ void Application::UpdateDrive(const DriveModeInput& in, const ImVec2& viewportMi
         ? (m_walk.showPadControls ? ui::Tr("X: 車を起こす / B: 終了", "X: recover the vehicle / B: exit")
                                   : ui::Tr("R: 車を起こす / Esc: 終了", "R: recover the vehicle / Esc: exit"))
         : m_walk.showPadControls
-        ? ui::Tr("RT: 走る / LT: ブレーキ・後退 / 左スティック: ハンドル / A: サイドブレーキ / LB: 視点 / X: 起こす / Y: 降りる / B: 終了",
-                 "RT: drive / LT: brake, reverse / Left stick: steer / A: handbrake / LB: view / X: recover / Y: get out / B: exit")
+        ? ui::Tr("RT: 走る / LT: ブレーキ・後退 / 左スティック: ハンドル / A: サイドブレーキ / LB: 視点 / 十字キー左: 前照灯 / X: 起こす / Y: 降りる / B: 終了",
+                 "RT: drive / LT: brake, reverse / Left stick: steer / A: handbrake / LB: view / D-pad left: headlights / X: recover / Y: get out / B: exit")
         : !m_walk.takesKeys
         ? ui::Tr("キーは選択中のパネルへ / ビューポートをクリックか Tab: 運転に戻る / Esc: 終了",
                  "Keys go to the selected panel / Click the viewport or Tab: back to driving / Esc: exit")
         : m_walk.mouse.released
         ? ui::Tr("W: 走る / S: ブレーキ・後退 / A D: ハンドル / 右ドラッグ: 見回す / クリックか Tab: マウスで見回す / Esc: 終了",
                  "W: drive / S: brake, reverse / A D: steer / Right-drag: look / Click or Tab: mouse look / Esc: exit")
-        : ui::Tr("W: 走る / S: ブレーキ・後退 / A D: ハンドル / Space: サイドブレーキ / C: 視点 / R: 起こす / F: 降りる / Tab: カーソルを出す / Esc: 終了",
-                 "W: drive / S: brake, reverse / A D: steer / Space: handbrake / C: view / R: recover / F: get out / Tab: free cursor / Esc: exit");
+        : ui::Tr("W: 走る / S: ブレーキ・後退 / A D: ハンドル / Space: サイドブレーキ / C: 視点 / L: 前照灯 / R: 起こす / F: 降りる / Tab: カーソルを出す / Esc: 終了",
+                 "W: drive / S: brake, reverse / A D: steer / Space: handbrake / C: view / L: headlights / R: recover / F: get out / Tab: free cursor / Esc: exit");
     DrawWalkNote(controls, viewportMin, viewportMax);
     DrawSpeedometer(viewportMin, viewportMax);
 }
@@ -441,8 +468,35 @@ void Application::DrawSpeedometer(const ImVec2& viewportMin, const ImVec2& viewp
     ImGui::PopFont();
 }
 
-void Application::DrawCar(ID3D12GraphicsCommandList* commandList, const renderer::ActorFrame& frame, bool glass) {
-    const auto materials = CarMaterials(m_settings.Vehicle(), m_drive.active && m_board.phase == BoardMode::Phase::None && m_drive.car.Braking());
+bool Application::DarkOutside() const {
+    const renderer::LightSettings& light = m_renderer.EffectiveLight();
+    return light.illuminance * std::max(light.Direction().y, 0.0f) < kDarkIlluminance;
+}
+
+bool Application::CarLampsOn() const {
+    return m_walk.active && m_drive.present && m_drive.lamps.value_or(DarkOutside());
+}
+
+void Application::UpdateCarLamps() {
+    renderer::SceneLamps lamps;
+    if (CarLampsOn()) {
+        const vehicle::VehiclePose pose = m_drive.car.Pose();
+        const XMMATRIX body = XMLoadFloat4x4(&pose.body);
+        const XMFLOAT3& at = m_drive.car.shape->headlight;
+        XMStoreFloat3(&lamps.left, XMVector3TransformCoord(XMVectorSet(at.x, at.y, at.z, 1.0f), body));
+        XMStoreFloat3(&lamps.right, XMVector3TransformCoord(XMVectorSet(-at.x, at.y, at.z, 1.0f), body));
+        XMStoreFloat3(&lamps.direction, XMVector3Normalize(XMVector3TransformNormal(XMVectorSet(0.0f, -kLampDip, 1.0f, 0.0f), body)));
+        lamps.intensity = kLampIntensity;
+    }
+    m_renderer.SetLamps(lamps);
+}
+
+void Application::DrawCar(ID3D12GraphicsCommandList* commandList, const renderer::ActorFrame& shared, bool glass) {
+    // 灯体のすぐ前のバンパーなどが極端に明るくなるので、自分の車は前照灯で照らさない。
+    renderer::ActorFrame frame = shared;
+    frame.lamps = {};
+    const auto materials = CarMaterials(m_settings.Vehicle(), CarLampsOn(), m_drive.active && m_board.phase == BoardMode::Phase::None && m_drive.car.Braking(),
+                                        DarkOutside());
     const renderer::ActorRenderer& mesh = glass ? m_carGlass : m_car;
     m_renderer.RecordInstanceDrawCalls(
         mesh.Draw(m_device, m_pipelineCache, commandList, frame, m_drive.parts, materials, glass ? kGlassOpacity : 1.0f));

@@ -70,7 +70,11 @@ float Application::CameraReach(const XMFLOAT3& pivot, const XMFLOAT3& toEye, flo
             return std::max(reach - step, shortest);
         }
     }
-    return boom;
+    // 建物と大きな岩の手前で止める（細い幹では縮めない）。
+    const float blocked = m_obstacles.world.Ray(pivot, toEye, boom + clearance);
+    if (blocked >= boom + clearance) return boom;
+    // 壁を背にしているときは、一番短い腕でも壁を突き抜けるので、壁までの半分にする。
+    return std::max(blocked - clearance, std::min(shortest, blocked * 0.5f));
 }
 
 XMFLOAT3 Application::WalkerInCar() const {
@@ -88,10 +92,23 @@ bool Application::NearCar() const {
 }
 
 bool Application::ChooseBoardDoor(bool left) {
-    m_board.left = left;
+    const vehicle::CarShape& shape = *m_drive.car.shape;
     const XMFLOAT4X4 body = m_drive.car.Pose().body;
-    return vehicle::ChooseDoor(*m_drive.car.shape, body, [this](float x, float z) { return WalkGroundHeight(x, z); },
-                               m_renderer.PlaneSize() * 0.5f, m_board.left, m_board.ground);
+    const float level = m_drive.car.Position().y;
+    for (const bool side : {left, !left}) {
+        m_board.left = side;
+        if (!vehicle::ChooseDoor(shape, body, [&](float x, float z) { return StandingHeight(x, z, level); }, m_renderer.PlaneSize() * 0.5f, m_board.left,
+                                 m_board.ground)) return false;
+        if (m_board.left != side) continue;
+        // 立つ所と、開いたドアの先が、壁・幹・岩でふさがっていないか。
+        const XMFLOAT2 stand = vehicle::StandPoint(shape, side);
+        const XMFLOAT3 at = Point(body, stand.x, m_board.ground.height, stand.y);
+        const float sign = side ? 1.0f : -1.0f;
+        const XMFLOAT3 door = Point(body, sign * (shape.hingeX + 0.6f * shape.doorLength * std::sin(shape.doorOpen)), 0.9f,
+                                    shape.hingeZ - 0.6f * shape.doorLength * std::cos(shape.doorOpen));
+        if (SpaceIsFree(at.x, at.z, kBodyRadius, at.y + 0.45f, at.y + 1.7f) && SpaceIsFree(door.x, door.z, 0.3f, door.y - 0.35f, door.y + 0.6f)) return true;
+    }
+    return false;
 }
 
 void Application::NotifyBoard(const char* text) {
@@ -126,7 +143,7 @@ void Application::KeepOutOfCar() {
     const XMFLOAT3 world = Point(m_drive.car.Pose().body, out.x, at.y, out.y);
     const float half = m_renderer.PlaneSize() * 0.5f - 1.0f;
     m_walk.controller.Shift(std::clamp(world.x, -half, half), std::clamp(world.z, -half, half),
-                            [this](float x, float z) { return WalkGroundHeight(x, z); });
+                            WalkerGround());
 }
 
 // 歩いている人形のそばへ車を出す（1 台だけなので、ほかの場所にあれば移す）。フレームの外で呼ぶ。
@@ -149,24 +166,33 @@ void Application::CallCar() {
         const float angle = yaw + static_cast<float>((i + 1) / 2) * (i % 2 == 0 ? 1.0f : -1.0f) * kTwoPi / static_cast<float>(kCallTries);
         const float x = walker.X() + std::sin(angle) * kCallDistance, z = walker.Z() + std::cos(angle) * kCallDistance;
         if (std::abs(x) > half || std::abs(z) > half) continue;
-        const float ground = WalkGroundHeight(x, z);
+        const float ground = StandingHeight(x, z, walker.Y());
         if (std::abs(ground - walker.Y()) > kCallDistance) continue;  // 崖の上や下には出さない
+        // 壁の向こう（建物の中など）には出さない。胸の高さで見通す。
+        const XMVECTOR chest = XMVectorSet(walker.X(), walker.Y() + 1.2f, walker.Z(), 1.0f);
+        const XMVECTOR toCar = XMVectorSubtract(XMVectorSet(x, ground + 1.2f, z, 1.0f), chest);
+        const float gap = XMVectorGetX(XMVector3Length(toCar));
+        XMFLOAT3 eye, sight;
+        XMStoreFloat3(&eye, chest);
+        XMStoreFloat3(&sight, XMVector3Normalize(toCar));
+        if (m_obstacles.world.Ray(eye, sight, gap) < gap) continue;
         m_drive.car = {};
         m_drive.car.tuning = before.tuning;
         // 運転席のドア（車の右）を、人形の側へ向けて置く。
         m_drive.car.Place(x, ground, z, angle - 0.25f * kTwoPi, around);
         m_drive.car.Settle(around);
         const float upright = m_drive.car.Upright(), score = upright - 0.02f * static_cast<float>((i + 1) / 2);
-        if (upright <= kBoardUpright || score <= bestScore || !ChooseBoardDoor()) continue;
+        if (upright <= kBoardUpright || score <= bestScore || !CarFits() || !ChooseBoardDoor()) continue;
         best = m_drive.car;
         bestScore = score;
     }
     if (bestScore <= 0.0f) {
         m_drive.car = before;
-        NotifyBoard(ui::Tr("ここには車を置けません（急な斜面か、凹凸が大きい）", "No room for the vehicle here (too steep or too rough)"));
+        NotifyBoard(ui::Tr("ここには車を置けません（急な斜面か、凹凸が大きいか、物がある）", "No room for the vehicle here (too steep, too rough, or blocked)"));
         return;
     }
     m_drive.car = best;
+    if (!m_drive.present) m_drive.lamps.reset();
     m_drive.present = true;
     m_drive.groundChanged = false;
     m_drive.still = 0.0f;
@@ -241,7 +267,7 @@ void Application::ApproachCar(float deltaSeconds, character::WalkInput& input) {
     const float turn = std::remainder(m_drive.car.Heading() + vehicle::StandHeading(m_board.left) - walker.Heading(), kTwoPi);
     const float limit = kTurnRate * deltaSeconds, pull = 1.0f - std::exp(-8.0f * deltaSeconds);
     walker.Place(std::lerp(walker.X(), at.x, pull), std::lerp(walker.Z(), at.z, pull), walker.Heading() + std::clamp(turn, -limit, limit),
-                 [this](float x, float z) { return WalkGroundHeight(x, z); });
+                 WalkerGround());
     if (std::abs(turn) > limit) return;
     // ここからは UpdateBoarding。いまの姿勢から、なめらかにつなぐ。
     m_board.phase = BoardMode::Phase::Move;
@@ -330,9 +356,10 @@ void Application::UpdateBoarding(const DriveModeInput& in, const ImVec2& viewpor
     }
     m_drive.active = false;
     m_drive.still = 0.0f;
-    const character::GroundHeight ground = [this](float x, float z) { return WalkGroundHeight(x, z); };
+    const character::GroundHeight ground = WalkerGround();
     character::WalkController& walker = m_walk.controller;
-    walker.Place(onFoot.x, onFoot.z, m_drive.car.Heading() + vehicle::StandHeading(m_board.left), ground);
+    walker.Place(onFoot.x, onFoot.z, m_drive.car.Heading() + vehicle::StandHeading(m_board.left),
+                 [&](float x, float z) { return StandingHeight(x, z, onFoot.y); });
     m_walk.locomotion.Reset({walker.X(), walker.Z(), walker.Heading()}, ground);
     m_walk.boomCurrent = state.distance;
     m_walk.pivotY = walker.Y();

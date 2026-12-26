@@ -4,6 +4,7 @@
 #include "compositor/MaterialLayer.h"
 #include "renderer/Atmosphere.h"
 #include "renderer/Mesh.h"
+#include "renderer/SceneLamps.h"
 #include "renderer/ShadowCascades.h"
 #include "rhi/Device.h"
 #include "rhi/PipelineCache.h"
@@ -92,6 +93,7 @@ struct GeneratedMeshFrame {
     Atmosphere::AmbientBlend ambient;
     // 正なら環境マップの代わりに一様な環境光で照らす（グラフエディタのスタジオ / フラット）。
     float uniformAmbient = 0.0f;
+    SceneLamps lamps;
 };
 
 // ユニークなメッシュの GPU 側。形はフレームの外で上げ（Mesh::Create は ExecuteImmediate）、

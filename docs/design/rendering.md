@@ -1,7 +1,7 @@
 # rendering — PBR プレビューの設計
 
 作成日時: 2026-08-31 12:09
-更新日時: 2026-12-22 02:25
+更新日時: 2026-12-26 11:31
 
 ## ScatterのPoints生成
 
@@ -362,6 +362,11 @@ terrain-editor の GrayscaleHatched を移したもの。
 - 縦画角を基準にする。ビューポートの縦横比は表示サイズで変わるため、
   横を基準にすると同じレンズでも画角が変わってしまう。
 - 既定は 29mm（= 縦 45 度）。
+
+## 前照灯（SceneLamps）
+
+太陽と IBL のほかに、車の前照灯 1 組（左右 2 灯）の直接光がある。`shaders/SceneLamps.hlsli` の `ShadeSceneLamps` を、地形（`MeshPbr`）・道路（`GeneratedMesh`）・配置モデル（`ModelPreview`）・人形と車（`Actor`）が足す。
+点いていなければ光度 0 で、すぐ抜ける。グラフエディタのビューには渡さない。影は落とさない。配光と数値は [drive-mode.md](drive-mode.md) の「前照灯」。
 
 ## IBL
 

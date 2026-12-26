@@ -1,5 +1,6 @@
 #pragma once
 #include "renderer/Atmosphere.h"
+#include "renderer/SceneLamps.h"
 #include "renderer/ShadowCascades.h"
 #include "renderer/MaterialSphere.h"
 #include "renderer/Impostor.h"
@@ -42,6 +43,7 @@ struct ModelInstanceDraw {
     uint32_t cloudNoiseIndex = 0, atmosphericMode = 0;
     // 環境光を雲あり / 雲なしで混ぜる値（地形と同じ。Atmosphere::CurrentAmbientBlend）。
     Atmosphere::AmbientBlend ambient;
+    SceneLamps lamps;
     DirectX::XMFLOAT4X4 viewProjection;
     DirectX::XMFLOAT3 cameraPosition;
 };

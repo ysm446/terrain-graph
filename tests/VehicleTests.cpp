@@ -1,4 +1,4 @@
-// 運転モードの車: 物理、地形との当たり、線に沿って走る操縦、車の形のアセット、乗り降り。
+// 運転モードの車: 物理、地形との当たり、建物・幹・岩への当たり、線に沿って走る操縦、車の形のアセット、乗り降り。
 #include "BuildingTestSupport.h"
 
 #include "vehicle/Boarding.h"
@@ -35,7 +35,8 @@ struct Car {
     DriveInput input;
     float deepest = 0.0f;  // 車輪の下端が地面に潜った最大の深さ（m）
 
-    explicit Car(TerrainContact::Ground ground, float halfExtent = 1000.0f) : contact(std::move(ground), halfExtent), around(contact.Around()) {}
+    explicit Car(TerrainContact::Ground ground, float halfExtent = 1000.0f, tg::character::Obstacles* obstacles = nullptr)
+        : contact(std::move(ground), halfExtent, obstacles), around(contact.Around()) {}
     Car(const Car&) = delete;
     Car& operator=(const Car&) = delete;
 
@@ -57,6 +58,170 @@ struct Car {
     }
 };
 float Flat(float, float) { return 0.0f; }
+
+// --- 建物・木の幹・岩への当たり ---
+using tg::character::Obstacles;
+using tg::character::ObstacleShape;
+using tg::renderer::MeshData;
+
+XMFLOAT4X4 At(float x, float y, float z, float scale = 1.0f) {
+    XMFLOAT4X4 out;
+    XMStoreFloat4x4(&out, XMMatrixScaling(scale, scale, scale) * XMMatrixTranslation(x, y, z));
+    return out;
+}
+
+// 底面が原点の箱。
+MeshData BoxMesh(float halfX, float height, float halfZ) {
+    MeshData mesh;
+    for (int i = 0; i < 8; ++i) {
+        mesh.vertices.push_back({{(i & 1) ? halfX : -halfX, (i & 2) ? height : 0.0f, (i & 4) ? halfZ : -halfZ}, {}, {}, {}});
+    }
+    mesh.indices = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6, 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7, 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
+    return mesh;
+}
+
+ObstacleShape BoxShape(float halfX, float height, float halfZ) {
+    ObstacleShape shape;
+    tg::character::AppendTriangles(shape, BoxMesh(halfX, height, halfZ), {0, 0, 0}, 1.0f, 0);
+    tg::character::ComputeBounds(shape, height);
+    return shape;
+}
+
+// 円柱の側面（継ぎ目の頂点は重複させる）。
+void AddTube(MeshData& mesh, XMFLOAT3 from, XMFLOAT3 to, float radius) {
+    constexpr int kSides = 24;
+    const uint32_t base = static_cast<uint32_t>(mesh.vertices.size());
+    for (int i = 0; i <= kSides; ++i) {
+        const float angle = 6.2831853f * static_cast<float>(i % kSides) / kSides;
+        for (const XMFLOAT3& p : {from, to}) mesh.vertices.push_back({{p.x + std::cos(angle) * radius, p.y, p.z + std::sin(angle) * radius}, {}, {}, {}});
+    }
+    for (uint32_t i = 0; i < kSides; ++i) {
+        const uint32_t a = base + i * 2;
+        for (const uint32_t index : {a, a + 1, a + 2, a + 2, a + 1, a + 3}) mesh.indices.push_back(index);
+    }
+}
+
+TG_TEST("木の幹と岩から、当たりの形を作り、描画と同じ所に置く") {
+    // 幹 1 本と、断面を横切らない高さの枝、細すぎる枝。
+    MeshData tree;
+    AddTube(tree, {5.0f, 0.0f, 2.0f}, {5.6f, 6.0f, 2.0f}, 0.2f);
+    AddTube(tree, {5.0f, 4.0f, 2.0f}, {8.0f, 5.0f, 2.0f}, 0.1f);
+    AddTube(tree, {4.0f, 0.0f, 2.0f}, {4.0f, 2.0f, 2.0f}, 0.01f);
+    const auto posts = tg::character::MeasurePosts(tree, {5.0f, 0.0f, 2.0f});
+    Check(posts.size() == 4, "幹は、切った高さごとに 1 本の柱になり、細い枝と高い枝は入らない");
+    bool measured = true;
+    for (const auto& post : posts) measured = measured && Near(post.radius, 0.2f, 0.01f) && Near(post.z, 0.0f, 0.01f) && post.x > 0.0f && post.x < 0.3f;
+    Check(measured, "柱の太さと位置が、幹の断面と合う（傾いた幹）");
+
+    ObstacleShape coarse;
+    MeshData fine;
+    AddTube(fine, {0, 0, 0}, {0, 2, 0}, 1.0f);
+    tg::character::AppendTriangles(coarse, fine, {0, 0, 0}, 2.0f, 4);
+    Check(!coarse.triangles.empty() && coarse.triangles.size() < fine.indices.size(), "粗くすると三角形が減る");
+
+    // 描画の式と同じ置き方。
+    tg::character::ScatterPlacement placement{.seed = 7, .weightStart = 0.0f, .weightEnd = 0.5f, .scaleMin = 0.8f, .scaleMax = 1.2f, .align = 1.0f, .offset = 0.5f};
+    tg::character::ScatterPlacement other = placement;
+    other.weightStart = 0.5f;
+    other.weightEnd = 1.0f;
+    int chosen = 0;
+    bool once = true, scaled = true, seated = true;
+    for (uint32_t i = 0; i < 1000; ++i) {
+        XMFLOAT4X4 a, b;
+        float scaleA = 0.0f, scaleB = 0.0f;
+        const XMFLOAT4 point{3, 4, 5, 1}, up{0.6f, 0.8f, 0.0f, 0.3f};
+        const bool first = tg::character::PlaceScattered(placement, i, point, up, nullptr, a, scaleA);
+        once = once && first != tg::character::PlaceScattered(other, i, point, up, nullptr, b, scaleB);
+        if (!first) continue;
+        ++chosen;
+        scaled = scaled && scaleA >= 0.8f && scaleA <= 1.2f && Near(std::sqrt(a._21 * a._21 + a._22 * a._22 + a._23 * a._23), scaleA, 1.0e-4f);
+        seated = seated && Near(a._41, 3.3f, 1.0e-4f) && Near(a._42, 4.4f, 1.0e-4f) && Near(a._21 / scaleA, 0.6f, 1.0e-4f);
+    }
+    Check(once && chosen > 400 && chosen < 600, "どの点も、重みに応じて 1 つのモデルだけが選ばれる");
+    Check(scaled && seated, "倍率は範囲の中で、法線に沿って傾き、上へずれる");
+    XMFLOAT4X4 matrix;
+    float scale = 0.0f;
+    placement.weightEnd = 1.0f;
+    Check(!tg::character::PlaceScattered(placement, 0, {0, 0, 0, 0}, {0, 1, 0, 0}, nullptr, matrix, scale), "間引いた点には置かない");
+}
+
+TG_TEST("建物と幹の、上の面・押し出し・視線") {
+    Obstacles world;
+    float y = 0.0f, x = 0.0f, z = 0.0f;
+    bool moved = false;
+    Check(!world.Height(0, 0, -1, 1, y) && world.Push(x, z, 1, 0, 1, moved) && !moved, "何も無ければ当たらない");
+    // 区画の境目（x = 0）をまたぐ箱と、離れた柱。
+    world.PlaceLarge(BoxShape(3.0f, 2.0f, 3.0f), At(0, 1, 0), 1.0f);
+    ObstacleShape trunk;
+    trunk.posts = {{0, 0, 0.3f, -1.0f, 3.5f}};
+    trunk.minHeight = 3.0f;
+    tg::character::ComputeBounds(trunk, 10.0f);
+    const uint32_t tree = world.AddShape(trunk);
+    world.Place(tree, At(20, 0, 0), 1.0f);
+    world.Place(tree, At(30, 0, 0, 0.2f), 0.2f);
+    world.Build();
+    Check(world.Count() == 1, "低い木は入れない");
+    Check(world.Height(1, 1, 0, 4, y) && Near(y, 3.0f, 1.0e-4f), "箱の上に乗れる");
+    Check(!world.Height(1, 1, 0, 0.5f, y), "上限より高い面は返さない");
+    x = -3.2f, z = 0.5f;
+    Check(world.Push(x, z, 0.5f, 1.5f, 2.5f, moved) && moved && Near(x, -3.5f, 0.01f) && Near(z, 0.5f, 0.01f), "壁の外へ押し出す");
+    x = -3.2f, z = 0.5f;
+    Check(world.Push(x, z, 0.5f, 3.1f, 4.0f, moved) && !moved, "上を越えていれば当たらない");
+    x = 20.1f, z = 0.0f;
+    Check(world.Push(x, z, 0.5f, 0.5f, 1.5f, moved) && moved && Near(x, 20.8f, 0.01f), "幹の外へ押し出す");
+    Check(Near(world.Ray({-10, 2, 0}, {1, 0, 0}, 50), 7.0f, 0.01f), "視線は箱で止まる");
+    Check(Near(world.Ray({10, 2, 0}, {1, 0, 0}, 50), 50.0f, 0.01f), "視線は幹では止まらない");
+}
+
+TG_TEST("幹と岩に当たり、低い岩は乗り越える") {
+    // 幹へ正面から。止まって、すり抜けない。
+    {
+        Obstacles world;
+        ObstacleShape trunk;
+        trunk.posts = {{0, 0, 0.2f, -1.0f, 3.5f}};
+        tg::character::ComputeBounds(trunk, 10.0f);
+        world.Place(world.AddShape(trunk), At(0, 0, 20), 1.0f);
+        world.Build();
+        Car car(Flat, 1000.0f, &world);
+        car.Start();
+        car.input.throttle = 1.0f;
+        float fastest = 0.0f;
+        for (int i = 0; i < 80; ++i) {
+            car.Run(0.1f);
+            fastest = std::max(fastest, car.vehicle.ForwardSpeed());
+        }
+        const XMFLOAT3 at = car.vehicle.Position();
+        Check(fastest > 6.0f && (at.z < 18.5f || std::abs(at.x) > 0.8f), "幹をすり抜けない");
+        Check(car.vehicle.Upright() > 0.9f, "幹に当たっても転ばない");
+    }
+    // 低い岩は乗り越え、高い岩には止められる。
+    const auto drive = [](float height) {
+        Obstacles world;
+        world.PlaceLarge(BoxShape(4.0f, height, 0.6f), At(0, 0, 15), 1.0f);
+        world.Build();
+        Car car(Flat, 1000.0f, &world);
+        car.Start();
+        car.input.throttle = 0.5f;
+        float upright = 1.0f;
+        for (int i = 0; i < 80; ++i) {
+            car.Run(0.1f);
+            upright = std::min(upright, car.vehicle.Upright());
+        }
+        return XMFLOAT2{car.vehicle.Position().z, upright};
+    };
+    const XMFLOAT2 low = drive(0.2f), high = drive(1.2f);
+    Check(low.x > 20.0f && low.y > 0.8f, "低い岩は乗り越える");
+    Check(high.x < 13.5f && high.y > 0.9f, "高い岩には止められる");
+    // 台の上に置くと、台の高さに立つ。
+    Obstacles world;
+    world.PlaceLarge(BoxShape(5.0f, 1.0f, 5.0f), At(0, 0, 0), 1.0f);
+    world.Build();
+    TerrainContact contact(Flat, 1000.0f, &world);
+    Vehicle vehicle;
+    vehicle.Place(0, 1.0f, 0, 0, contact.Around());
+    vehicle.Settle(contact.Around());
+    Check(Near(vehicle.Position().y, 1.0f, 0.1f), "建物の床の上に立てる");
+}
 
 }  // namespace
 

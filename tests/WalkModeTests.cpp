@@ -229,13 +229,13 @@ void RunWalkModeTests() {
         raw = {};
         gamepad.Poll(dt, read);
         raw.bLeftTrigger = 255;
-        raw.wButtons = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;
+        raw.wButtons = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y | XINPUT_GAMEPAD_DPAD_LEFT;
         const auto drive = gamepad.Poll(dt, read);
         const auto held = gamepad.Poll(dt, read);
         Check(drive.brake == 1 && held.brake == 1 && drive.handbrake && held.handbrake,
               "LT はブレーキ、A は押している間サイドブレーキになる");
-        Check(drive.view && drive.recover && drive.board && !held.view && !held.recover && !held.board,
-              "LB の視点の切り替え、X の起こす操作、Y の乗り降りは、押した瞬間にだけ効く");
+        Check(drive.view && drive.recover && drive.board && !held.view && !held.recover && !held.board && drive.lamps && !held.lamps,
+              "LB の視点の切り替え、X の起こす操作、Y の乗り降り、十字キー左の前照灯は、押した瞬間にだけ効く");
         connected = false;
         Check(!gamepad.Poll(dt, read).Active() && !gamepad.Connected(), "切断したフレームで移動・視点・ボタンの入力が消える");
     }
@@ -408,6 +408,40 @@ void RunWalkModeTests() {
                 above &= walker.Y() >= ramp(walker.X(), walker.Z()) - 1e-4f;
             }
             Check(above && !walker.Airborne(), "斜面へ跳び込んでも地面より下へ行かない");
+        }
+        {
+            // 床の縁から踏み出すと、吸い付かずに落ちる。急な下り坂を走っても落ちた扱いにはならない。
+            const GroundHeight deck = [](float, float z) { return z < 2.0f ? 1.5f : 0.0f; };
+            const GroundHeight steep = [](float, float z) { return -0.6f * z; };
+            WalkController walker;
+            walker.Place(0.0f, 0.0f, 0.0f, deck);
+            const WalkInput run{0.0f, 1.0f, Gait::Run};
+            int falling = 0;
+            float highest = 0.0f;
+            for (int i = 0; i < 120; ++i) {
+                walker.Update(dt, run, deck, 100.0f);
+                if (walker.Airborne()) {
+                    if (falling++ == 0) highest = walker.Y();
+                }
+            }
+            Check(Near(falling * dt, std::sqrt(2.0f * 1.5f / 9.8f), 0.06f) && highest > 1.4f && !walker.Airborne() && walker.Y() == 0.0f,
+                  "床の縁から踏み出すと、高さに応じた時間をかけて落ちる");
+            walker.Place(0.0f, 0.0f, 0.0f, steep);
+            bool grounded = true;
+            for (int i = 0; i < 120; ++i) {
+                walker.Update(dt, run, steep, 100.0f);
+                grounded &= !walker.Airborne();
+            }
+            grounded &= walker.Z() > 0.5f;
+            Check(grounded, "急な下り坂を走っても足が地面から離れない");
+            // 壁に当たると、壁へ向かう速度だけが消える。
+            const float along = walker.VelocityX();
+            walker.Block(0.0f, -1.0f);
+            Check(walker.Speed() < 1e-4f && Near(walker.VelocityX(), along, 1e-6f), "壁へ向かう速度を消す");
+            for (int i = 0; i < 60; ++i) walker.Update(dt, run, flat, 100.0f);
+            const float speed = walker.Speed();
+            walker.Block(0.0f, 1.0f);
+            Check(Near(walker.Speed(), speed, 1e-6f), "壁から離れる速度は残す");
         }
         for (const bool running : {false, true}) {
             // 姿勢。空中では両足が離れ、足は地面に潜らず、脚の長さは変わらない。着地で腰が沈んで戻る。

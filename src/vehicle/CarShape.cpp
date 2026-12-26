@@ -27,6 +27,7 @@ constexpr CarShape kOffroad{
     .recline = 14.0f * kDegree,
     .pedalY = 0.590f,
     .pedalZ = 0.47f,
+    .headlight = {0.53f, 0.87f, 1.76f},
     .driverEye = {-0.35f, 1.48f, -0.12f},
     // 重心は、実際の車（0.6〜0.7 m）より低くしてある。山の急な斜面では、転がるより先に滑るようにするため。
     .suspension = {.spring = 21000.0f, .damper = 2700.0f, .bump = 0.17f, .droop = 0.21f, .antiRoll = 2000.0f, .climb = 0.42f, .center = 0.46f, .floor = 0.40f},

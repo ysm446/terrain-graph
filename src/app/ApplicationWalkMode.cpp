@@ -10,7 +10,7 @@
 // - 足元の高さは、合成のハイトを合成の解像度のまま読み戻した写しから取る（評価器が持つ 512² の
 //   写しは一辺 4〜8 km の地形で 1 マス 8〜16 m になり、足が浮き沈みする）。入るときと、評価が
 //   終わって版が変わったときに読み直す。
-// - 道路のメッシュや配置したモデルには当たらない（地形の面だけ）。水面も歩いて入れる。
+// - 建物・木の幹・岩には当たる（ApplicationObstacles.cpp）。葉と草、低い木には当たらない。水面も歩いて入れる。
 
 #include "app/Application.h"
 
@@ -45,6 +45,8 @@ constexpr float kCameraClearance = 0.3f;
 constexpr float kBoomProbeStep = 0.2f;
 // 地形に当たって縮めた腕の、一番短い長さ（m）。
 constexpr float kBlockedMinBoom = 0.5f;
+// 壁を背にしてカメラがこれより近づいたら（m）、画面をふさぐ人形を描かない（影は残す）。
+constexpr float kHideWalkerBoom = 0.45f;
 // 縮めた腕が元の長さへ戻る速さ（1 / 秒）。縮めるのは即座。
 constexpr float kBoomRecovery = 5.0f;
 // 地形の端から内側へ残す幅（m）。端の外には高さが無い。
@@ -145,8 +147,7 @@ void Application::UpdateWalkSurface(const std::vector<renderer::GeneratedMeshIte
     // 歩いている間に道路が変わった（編集、表示の切り替え）。足元の高さを取り直す。
     m_drive.groundChanged = true;
     if (m_walk.active && m_walk.heightRead) {
-        const character::GroundHeight ground = [this](float x, float z) { return WalkGroundHeight(x, z); };
-        m_walk.controller.SnapToGround(ground);
+        m_walk.controller.SnapToGround(WalkerGround());
     }
 }
 
@@ -215,6 +216,7 @@ void Application::PrepareWalkMode() {
             m_walk.surface.Clear();
             m_walk.surfaceKey = 0;
             m_walk.heightRead = false;
+            ClearObstacles();
         }
     }
 
@@ -227,8 +229,9 @@ void Application::PrepareWalkMode() {
         m_walk.heightRead = true;
         return true;
     };
-    const character::GroundHeight ground = [this](float x, float z) { return WalkGroundHeight(x, z); };
+    const character::GroundHeight ground = WalkerGround();
 
+    if ((m_walk.active || m_walk.enterRequested) && canRead) UpdateObstacles();
     if (m_walk.enterRequested && canRead) {
         m_walk.enterRequested = false;
         const bool drive = std::exchange(m_drive.requested, false);
@@ -251,7 +254,9 @@ void Application::PrepareWalkMode() {
         const float placeZ = m_walk.placeSet ? m_walk.placeZ : m_options.walkAtSet ? m_options.walkAtZ : state.target.z;
         m_walk.placeSet = false;
         m_walk.controller.Place(std::clamp(placeX, -half, half), std::clamp(placeZ, -half, half),
-                                std::atan2(-std::sin(walkYaw), -std::cos(walkYaw)), ground);
+                                std::atan2(-std::sin(walkYaw), -std::cos(walkYaw)),
+                                [this](float x, float z) { return StandingHeight(x, z, -1.0e9f); });
+        KeepOutOfObstacles(m_walk.controller.X(), m_walk.controller.Z());
         m_walk.locomotion.Reset({m_walk.controller.X(), m_walk.controller.Z(), m_walk.controller.Heading()}, ground);
         m_walk.autoX = -std::sin(walkYaw);
         m_walk.autoZ = -std::cos(walkYaw);
@@ -455,7 +460,7 @@ bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const 
     if (m_board.phase != BoardMode::Phase::None) ApproachCar(std::clamp(deltaSeconds, 0.0f, 0.1f), input);
     // ゲームパッドで歩いている間に放したカーソルは、触らなければ隠す。
     if (mouse.Hidden(m_walk.showPadControls, hovered)) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
-    const character::GroundHeight ground = [this](float x, float z) { return WalkGroundHeight(x, z); };
+    const character::GroundHeight ground = WalkerGround();
     const float half = std::max(m_renderer.PlaneSize() * 0.5f - kEdgeMargin, 0.0f);
     character::WalkController& controller = m_walk.controller;
     if (advance) {
@@ -468,11 +473,14 @@ bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const 
             // 先行入力は、接地している最初の刻みで 1 回だけ使う。
             const bool wasAirborne = controller.Airborne();
             input.jump = m_walk.jumpQueued > 0.0f;
+            const float fromX = controller.X(), fromZ = controller.Z();
             controller.Update(dt, input, ground, half);
+            // 壁に向かって歩き続けている間は、立ち止まった姿勢にする。
+            const float moving = KeepOutOfObstacles(fromX, fromZ) ? 0.0f : 1.0f;
             if (!wasAirborne && controller.Airborne()) m_walk.jumpQueued = 0.0f;
             m_walk.jumpQueued = std::max(0.0f, m_walk.jumpQueued - dt);
-            const character::BodyState body{controller.X(), controller.Z(), controller.Heading(), controller.VelocityX(),
-                                            controller.VelocityZ(), settings.bounce, controller.Height(),
+            const character::BodyState body{controller.X(), controller.Z(), controller.Heading(), controller.VelocityX() * moving,
+                                            controller.VelocityZ() * moving, settings.bounce, controller.Height(),
                                             controller.VelocityY(), controller.Airborne()};
             pose = m_walk.locomotion.Update(dt, body, ground);
         }
@@ -557,6 +565,7 @@ renderer::ActorFrame Application::MakeActorFrame(const XMFLOAT4X4& viewProjectio
     frame.lightDirection = light.Direction();
     frame.lightColor = light.color;
     frame.lightIlluminance = light.illuminance;
+    frame.lamps = m_renderer.CurrentInstancePass().lamps;
     if (!shadow) {
         frame.shadows = m_renderer.InstanceShadows();
         const auto& clouds = m_renderer.InstanceClouds();
@@ -579,7 +588,9 @@ void Application::DrawWalkActors(ID3D12GraphicsCommandList* commandList, const X
     std::copy_n(settings.bodyColor, 3, materials[0].color);
     std::copy_n(settings.jointColor, 3, materials[1].color);
     materials[0].roughness = materials[1].roughness = settings.roughness;
-    m_renderer.RecordInstanceDrawCalls(m_character.Draw(m_device, m_pipelineCache, commandList, frame, m_walk.parts, materials));
+    if (shadow || m_drive.active || m_walk.boomCurrent >= kHideWalkerBoom) {
+        m_renderer.RecordInstanceDrawCalls(m_character.Draw(m_device, m_pipelineCache, commandList, frame, m_walk.parts, materials));
+    }
     if (m_drive.present) DrawCar(commandList, frame, false);
 }
 

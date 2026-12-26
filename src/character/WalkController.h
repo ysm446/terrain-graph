@@ -54,6 +54,8 @@ public:
     void Update(float deltaSeconds, const WalkInput& input, const GroundHeight& ground, float halfExtent);
     // 向きと速度はそのまま、水平に動かす（車などの外へ押し出す）。
     void Shift(float x, float z, const GroundHeight& ground);
+    // 壁に当たった。(normalX, normalZ) は壁から離れる向き（長さ 1）。壁へ向かう速度を消す。
+    void Block(float normalX, float normalZ);
     // 地形が変わった（評価し直した）ときに、足元の高さだけ取り直す。
     void SnapToGround(const GroundHeight& ground);
 

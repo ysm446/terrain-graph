@@ -748,6 +748,36 @@ bool MaterialEvaluator::ReadbackHeight(rhi::Device& device, CpuHeightfield& out)
         });
 }
 
+bool MaterialEvaluator::ReadbackPlacementPoints(rhi::Device& device, uint32_t pointsId, std::vector<DirectX::XMFLOAT4>& points,
+                                                std::vector<DirectX::XMFLOAT4>& attributes) {
+    points.clear();
+    attributes.clear();
+    const auto found = m_placementPoints.find(pointsId);
+    if (found == m_placementPoints.end() || !found->second.points.IsValid() || found->second.count == 0) return false;
+    PlacementPointSet& set = found->second;
+    const uint32_t width = set.points.width, half = set.points.height / 2;
+    points.resize(static_cast<size_t>(set.count) * 2);
+    const bool read = ReadbackTextureNow(device, set.points, L"PlacementPointsReadback", "PlacementPointsReadback",
+        [&](const uint8_t* base, uint32_t rowPitch, uint32_t) {
+            for (uint32_t part = 0; part < 2; ++part) {
+                for (uint32_t first = 0; first < set.count; first += width) {
+                    const uint32_t row = part * half + first / width;
+                    std::memcpy(points.data() + static_cast<size_t>(part) * set.count + first, base + static_cast<size_t>(row) * rowPitch,
+                                sizeof(DirectX::XMFLOAT4) * std::min(width, set.count - first));
+                }
+            }
+        });
+    if (!read || !set.attributes.IsValid()) return read;
+    attributes.resize(set.count);
+    return ReadbackTextureNow(device, set.attributes, L"PlacementAttributesReadback", "PlacementAttributesReadback",
+        [&](const uint8_t* base, uint32_t rowPitch, uint32_t) {
+            for (uint32_t i = 0; i < set.count; ++i) {
+                const auto* row = reinterpret_cast<const DirectX::PackedVector::XMHALF4*>(base + static_cast<size_t>(i / width) * rowPitch);
+                DirectX::XMStoreFloat4(&attributes[i], DirectX::PackedVector::XMLoadHalf4(&row[i % width]));
+            }
+        });
+}
+
 bool MaterialEvaluator::ReadbackMaskOp(rhi::Device& device, size_t opIndex, CpuHeightfield& out) {
     if (opIndex >= m_maskOpTextures.size() || !m_maskOpTextures[opIndex].IsValid()) {
         return false;

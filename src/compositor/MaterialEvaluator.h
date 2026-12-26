@@ -318,6 +318,10 @@ public:
 
     // 配置の点の組。`MaterialLayer::pointsId` を持つレイヤーが評価のたびに作る。
     // まだ無ければ nullptr。
+    // 配置の点と属性（無ければ空）を CPU へ読む。ReadbackHeight と同じく、フレームの外で、評価が走っていないときに呼ぶ。
+    // points は位置と直径が count 個、その後に法線と向きが count 個。
+    bool ReadbackPlacementPoints(rhi::Device& device, uint32_t pointsId, std::vector<DirectX::XMFLOAT4>& points,
+                                 std::vector<DirectX::XMFLOAT4>& attributes);
     const PlacementPointSet* PlacementPoints(uint32_t pointsId) const {
         const auto found = m_placementPoints.find(pointsId);
         return found == m_placementPoints.end() ? nullptr : &found->second;

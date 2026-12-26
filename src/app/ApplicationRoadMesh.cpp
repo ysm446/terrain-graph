@@ -511,6 +511,7 @@ void Application::DrawGeneratedMeshes(ID3D12GraphicsCommandList* commandList,
     frame.environment = &m_renderer.GetEnvironment();
     frame.iblIntensity = m_renderer.EnvironmentIntensity();
     frame.uniformAmbient = pass.uniformAmbient;
+    frame.lamps = pass.lamps;
     const renderer::LightSettings& light = pass.light;
     frame.lightDirection = light.Direction();
     frame.lightColor = light.color;

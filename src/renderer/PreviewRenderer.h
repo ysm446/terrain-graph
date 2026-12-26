@@ -1,4 +1,5 @@
 #pragma once
+#include "renderer/SceneLamps.h"
 #include "renderer/ShadowCascades.h"
 
 #include <array>
@@ -304,7 +305,10 @@ public:
         float uniformAmbient = 0.0f;
         DebugView debugView = DebugView::Shaded;
         bool editor = false;
+        SceneLamps lamps;  // エディタのビューでは点けない
     };
+    // 車の前照灯。点いていなければ既定値を渡す。
+    void SetLamps(const SceneLamps& lamps) { m_lamps = lamps; }
     InstancePass CurrentInstancePass() const;
     std::function<void(ID3D12GraphicsCommandList*, const DirectX::XMFLOAT4X4&, bool)> drawInstances;
     // ユニークなメッシュ（Mesh Output の道路など）。描く所はインスタンスと同じ（影の段と本描画）だが、
@@ -476,6 +480,10 @@ public:
     bool ReadbackTerrainHeight(rhi::Device& device, compositor::CpuHeightfield& out) {
         return m_evaluator.ReadbackHeight(device, out);
     }
+    bool ReadbackPlacementPoints(rhi::Device& device, uint32_t pointsId, std::vector<DirectX::XMFLOAT4>& points,
+                                 std::vector<DirectX::XMFLOAT4>& attributes) {
+        return m_evaluator.ReadbackPlacementPoints(device, pointsId, points, attributes);
+    }
     // メッシュの足跡の置き場（Mask Mesh の op が読む）。アプリが持ち、評価器より長生きすること。
     void SetMeshFootprints(const compositor::MeshFootprintStore* footprints) {
         m_evaluator.SetMeshFootprints(footprints);
@@ -606,6 +614,7 @@ private:
     uint32_t m_shadowResolutionApplied = 0;  // 今の影のテクスチャの一辺（0 はまだ作っていない）
     DofSettings m_dof;
     SceneShadowData m_instanceShadows;
+    SceneLamps m_lamps;
     InstanceCloudShadow m_instanceClouds;
     Atmosphere::AmbientBlend m_instanceAmbient;
     RenderStats m_stats;

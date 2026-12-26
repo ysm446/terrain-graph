@@ -51,8 +51,9 @@ struct ModelConstants {
     // variationHigh[3] は一様な環境光（正なら環境マップの代わりに使う）。
     float variationLow[4], variationHigh[4];
     float translucency[4];  // 裏から当たった光が表へ抜ける割合（リニア）。w は未使用
+    SceneLamps lamps;
 };
-static_assert(sizeof(ModelConstants) == 1136);
+static_assert(sizeof(ModelConstants) == 1200);
 
 // インポスターに掛ける色むらの応え方。焼き込み（Impostor.cpp）が重みを 1 にするのと同じ
 // 「色むらを持つマテリアル」のうち、LOD0 で先に現れるもの。無ければ何もしない設定。
@@ -518,6 +519,7 @@ uint32_t ModelPreview::Render(rhi::Device& device, rhi::PipelineCache& pipelineC
             constants.align = draw.align; constants.offset = draw.offset;
             constants.usePointSize = draw.exactPlacement ? 2u : (draw.usePointSize ? 1u : 0u); constants.sceneMode = 1;
             constants.shadows = draw.shadows;
+            constants.lamps = draw.lamps;
             constants.atmosphere = draw.atmosphere;
             constants.cloudNoiseIndex = draw.cloudNoiseIndex;
             constants.atmosphericMode = draw.atmosphericMode;

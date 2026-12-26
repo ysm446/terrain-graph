@@ -48,8 +48,9 @@ struct GeneratedMeshConstants {
     SceneShadowData shadows;
     AtmosphereSettings atmosphere;
     compositor::LayerMaterialGpu materials[kMaterialSlots];
+    SceneLamps lamps;
 };
-static_assert(sizeof(GeneratedMeshConstants) == 240 + 128 * 3 + 384 + 352 + 672 * kMaterialSlots);
+static_assert(sizeof(GeneratedMeshConstants) == 240 + 128 * 3 + 384 + 352 + 672 * kMaterialSlots + 64);
 
 // 材質の表を定数へ写す。slotOffset は材質の枠の始まり（この帯 0、内側の帯 4）。
 uint32_t WriteTrack(const GeneratedMeshItem::Track& track, uint32_t slotOffset, TrackSpanConstants* spans,
@@ -164,6 +165,7 @@ uint32_t GeneratedMeshes::Draw(rhi::Device& device, rhi::PipelineCache& pipeline
     base.cloudNoiseIndex = frame.cloudNoiseIndex;
     base.atmosphericMode = frame.atmosphericMode;
     base.shadows = frame.shadows;
+    base.lamps = frame.lamps;
     base.atmosphere = frame.atmosphere;
 
     uint32_t drawCalls = 0;

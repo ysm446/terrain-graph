@@ -183,6 +183,7 @@ struct MeshConstants {
     float uniformAmbient[3];  // 一様な環境光。どれかが正なら環境マップの代わりに使う
     // Surface の ID ごと: ベースカラーの SRV、法線の SRV、近景の 1 周の長さ（m。float のビット）、フラグ。
     uint32_t nearLayers[compositor::kNearLayerCount][4];
+    SceneLamps lamps;
 };
 
 // GPU 側の SkyboxConstants と一致させること。
@@ -871,6 +872,7 @@ void PreviewRenderer::Render(rhi::Device& device, rhi::PipelineCache& pipelineCa
     const XMMATRIX viewProjection = XMMatrixMultiply(view, projection);
 
     MeshConstants constants = {};
+    constants.lamps = m_lamps;
     XMStoreFloat4x4(&constants.viewProjection, viewProjection);
     XMStoreFloat4x4(&constants.view, view);
     XMStoreFloat4x4(&constants.model, model);
@@ -1440,6 +1442,7 @@ PreviewRenderer::InstancePass PreviewRenderer::CurrentInstancePass() const {
     pass.fovY = m_camera.FovY();
     pass.light = EffectiveLight();
     pass.debugView = m_debugView;
+    pass.lamps = m_lamps;
     return pass;
 }
 
@@ -1493,6 +1496,7 @@ void PreviewRenderer::RenderEditorView(rhi::Device& device, rhi::PipelineCache& 
     // 光・水面・環境・表示モードは本体のビューが組んだ値のまま。ビューと合成結果だけ差し替える。
     MeshConstants constants;
     std::memcpy(&constants, m_sceneConstants.data(), sizeof(constants));
+    constants.lamps = {};
     XMStoreFloat4x4(&constants.viewProjection, viewProjection);
     XMStoreFloat4x4(&constants.view, view);
     XMStoreFloat4x4(&constants.tessellationViewProjection, viewProjection);

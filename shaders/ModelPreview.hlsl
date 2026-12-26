@@ -1,5 +1,6 @@
 #include "AtmosphereCommon.hlsli"
 #include "Brdf.hlsli"
+#include "SceneLamps.hlsli"
 #include "CompositeCommon.hlsli"
 #include "Tonemap.hlsli"
 #include "ImpostorCommon.hlsli"
@@ -48,6 +49,7 @@ struct ModelConstants
     // 透ける光。裏から当たった光が、拡散して表へ抜ける割合（拡散色に掛ける）。0 なら透けない。w は未使用。
     // インポスターでは、焼いた重み（impostorVariation の g）で受ける画素を絞る。
     float4 translucency;
+    SceneLampData lamps;  // 車の前照灯
 };
 
 ConstantBuffer<ModelConstants> g_model : register(b1);
@@ -194,6 +196,8 @@ float4 ShadeModel(float3 position, float3 normal, float3 viewDirection, float3 b
     if (translucent && nDotL < 0.0f)
         radiance += diffuseColor * translucency * DiffuseLambert() * g_model.lightColor *
                     (g_model.lightIlluminance * -nDotL * visibility);
+
+    radiance += ShadeSceneLamps(g_model.lamps, position, normal, viewDirection, diffuseColor, f0, clampedRoughness);
 
     if (g_model.variationHigh.w > 0.0f)
     {

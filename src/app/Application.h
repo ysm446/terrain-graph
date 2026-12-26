@@ -26,6 +26,7 @@
 #include "io/RecentFiles.h"
 #include "character/Locomotion.h"
 #include "character/Mannequin.h"
+#include "character/Obstacles.h"
 #include "character/WalkController.h"
 #include "character/WalkSurface.h"
 #include "vehicle/Boarding.h"
@@ -394,6 +395,7 @@ private:
         bool present = false;    // 車がある（運転中か、降りて置いてある）。歩行モードを抜けると消える
         bool callRequested = false;  // 歩いている人形のそばへ車を出す（メッシュの用意があるので、フレームの外で行う）
         bool exitQueued = false;     // 止まったら降りる
+        std::optional<bool> lamps;   // 前照灯を自分で点けたか消したか。触るまでは、暗ければ点く
         float still = 0.0f;          // 置いた車が止まってからの時間（秒）
         vehicle::Vehicle car;
         std::array<DirectX::XMFLOAT4X4, vehicle::kMovingPartCount> parts{};
@@ -473,6 +475,10 @@ private:
     character::Pose BlendWalkPose(const character::Pose& pose, float deltaSeconds);
     void UpdateDrive(const DriveModeInput& input, const ImVec2& viewportMin, const ImVec2& viewportMax);
     void DrawSpeedometer(const ImVec2& viewportMin, const ImVec2& viewportMax) const;
+    bool CarLampsOn() const;
+    bool DarkOutside() const;
+    // 前照灯の位置と向きを描画へ渡す。車が動いた後に呼ぶ。
+    void UpdateCarLamps();
     void DrawCar(ID3D12GraphicsCommandList* commandList, const renderer::ActorFrame& frame, bool glass);
     bool WalkModeActive() const { return m_walk.active; }
     // 歩行がキーを使っている間は真。ほかのパネルは、カーソルを載せただけで効く 1 文字のショートカットと Ctrl の組み合わせを止める。
@@ -503,6 +509,31 @@ private:
     renderer::ActorFrame MakeActorFrame(const DirectX::XMFLOAT4X4& viewProjection, bool shadow);
     // 歩行モードが読む地形の高さ（ワールドの Y。m）。
     float WalkGroundHeight(float x, float z);
+    // --- 配置したモデルへの当たり（ApplicationObstacles.cpp）。歩行モードの間だけ持つ ---
+    struct ObstacleSet {
+        // モデルごとの当たりの形。geometry と、切り抜く材質の並び（cutouts）が同じ間は使い回す。
+        struct Shape {
+            std::shared_ptr<const renderer::ModelGeometry> geometry;
+            uint64_t cutouts = 0;
+            character::ObstacleShape shape;
+        };
+        std::map<std::pair<uint64_t, bool>, Shape> shapes;  // モデルの番号と、散布か
+        character::Obstacles world;
+        uint64_t key = 0;
+        bool ready = false;
+    } m_obstacles;
+    const character::ObstacleShape& ObstacleShapeOf(const renderer::ModelAsset& model, bool scattered);
+    // 配置が変わっていれば集め直す。点を GPU から読むので、フレームの外で、評価が走っていないときに呼ぶ。
+    void UpdateObstacles();
+    void ClearObstacles();
+    // 地形・道路と、足元 feetY から踏み上がれる物（岩、建物の床）の、高いほうの高さ。
+    float StandingHeight(float x, float z, float feetY);
+    character::GroundHeight WalkerGround();
+    // 歩いた人形を、(fromX, fromZ) からの道筋に沿って、建物・幹・岩の外へ押し出す。正面から止められたら真。
+    bool KeepOutOfObstacles(float fromX, float fromZ);
+    bool SpaceIsFree(float x, float z, float radius, float minY, float maxY);
+    // 車が、いまの場所で何にも重なっていないか。
+    bool CarFits();
     // 開発用の撮影が待つ条件。--walk の指定が無ければ常に真。
     bool WalkModeSettled() const;
     void ReleaseWalkCapture();
@@ -546,6 +577,9 @@ private:
     // 配置の点の元（散布 / 崩落）の、いま使える点の組。本体の評価器が作っていれば
     // そちらを、無ければ元ごとの評価器を見る。Ready で *out が nullptr なら点は 0。
     enum class PlacementPointsState { Missing, Evaluating, Ready };
+    // 点を評価した版と、CPU への読み戻し（MaterialEvaluator::ReadbackPlacementPoints）。Ready のときだけ呼ぶ。
+    uint64_t PlacementPointsRevision(graph::GraphId source) const;
+    bool ReadbackPlacementPoints(graph::GraphId source, std::vector<DirectX::XMFLOAT4>& points, std::vector<DirectX::XMFLOAT4>& attributes);
     PlacementPointsState PlacementPointsOf(graph::GraphId source,
                                            const compositor::PlacementPointSet** out) const;
     // 配置用メッシュの描画量を読み戻す。フレームの記録を始めた後、描画より前に呼ぶ。

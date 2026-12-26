@@ -9,6 +9,7 @@
 // シーンの HDR へ書くので、トーンマップはしない。
 #include "AtmosphereCommon.hlsli"
 #include "Brdf.hlsli"
+#include "SceneLamps.hlsli"
 #include "CompositeCommon.hlsli"
 #include "LayerMaterial.hlsli"
 #include "SceneShadow.hlsli"
@@ -46,6 +47,7 @@ struct GeneratedMeshConstants {
     SceneShadowData shadows;
     AtmosphericParameters atmosphere;
     LayerMaterialData materials[8];
+    SceneLampData lamps;  // 車の前照灯
 };
 ConstantBuffer<GeneratedMeshConstants> g_generated : register(b1);
 
@@ -77,6 +79,7 @@ float3 ShadeGenerated(float3 position, float3 normal, float3 viewDirection, floa
         visibility *= CloudShadow(position, g_generated.atmosphere, g_generated.cloudNoiseIndex);
     float3 radiance = ShadeDirectionalLight(normal, viewDirection, lightDirection, g_generated.lightColor,
                                             g_generated.lightIlluminance, diffuseColor, f0, clampedRoughness) * visibility;
+    radiance += ShadeSceneLamps(g_generated.lamps, position, normal, viewDirection, diffuseColor, f0, clampedRoughness);
     if (g_generated.uniformAmbient > 0.0f) {
         // 向きによらない環境光。映り込みは付けない（地形の MeshPbr の uniformAmbient と同じ）。
         radiance += diffuseColor * g_generated.uniformAmbient * ambientOcclusion;

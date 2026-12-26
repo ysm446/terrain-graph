@@ -38,6 +38,7 @@ struct CarShape {
     float recline;                               // 上体の傾き（ラジアン）
     float pedalY, pedalZ;                        // 床の上の足首
 
+    DirectX::XMFLOAT3 headlight;                 // 前照灯（左）
     DirectX::XMFLOAT3 driverEye;                 // 運転席の視点
 
     Suspension suspension;

@@ -124,10 +124,13 @@ set(tg_sources
     src/renderer/GeneratedMeshes.cpp
     src/renderer/ActorRenderer.cpp
     src/renderer/ActorRenderer.h
+    src/renderer/SceneLamps.h
     src/character/Locomotion.cpp
     src/character/Locomotion.h
     src/character/Mannequin.cpp
     src/character/Mannequin.h
+    src/character/Obstacles.cpp
+    src/character/Obstacles.h
     src/character/WalkController.cpp
     src/character/WalkController.h
     src/app/WalkGamepad.h
@@ -135,6 +138,7 @@ set(tg_sources
     src/character/WalkSurface.h
     src/app/ApplicationWalkMode.cpp
     src/app/ApplicationBoardMode.cpp
+    src/app/ApplicationObstacles.cpp
     src/app/ApplicationDriveMode.cpp
     src/vehicle/CarShape.cpp
     src/vehicle/CarShape.h
@@ -501,6 +505,7 @@ add_test(NAME building COMMAND building_tests)
 add_executable(vehicle_tests
     tests/VehicleTests.cpp
     src/character/Mannequin.cpp
+    src/character/Obstacles.cpp
     src/vehicle/CarShape.cpp
     src/vehicle/Boarding.cpp
     src/vehicle/PathPilot.cpp

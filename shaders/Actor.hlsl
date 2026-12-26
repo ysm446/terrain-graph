@@ -7,6 +7,7 @@
 // シーンの HDR へ書くので、トーンマップはしない。
 #include "AtmosphereCommon.hlsli"
 #include "Brdf.hlsli"
+#include "SceneLamps.hlsli"
 #include "CompositeCommon.hlsli"
 #include "SceneShadow.hlsli"
 
@@ -29,6 +30,7 @@ struct ActorConstants {
     ActorMaterial materials[kMaxActorMaterials];
     SceneShadowData shadows;
     AtmosphericParameters atmosphere;
+    SceneLampData lamps;  // 車の前照灯
 };
 ConstantBuffer<ActorConstants> g_actor : register(b1);
 
@@ -70,6 +72,7 @@ float4 PsMain(PixelInput input) : SV_TARGET {
         visibility *= CloudShadow(input.position, g_actor.atmosphere, g_actor.cloudNoiseIndex);
     float3 radiance = ShadeDirectionalLight(normal, viewDirection, lightDirection, g_actor.lightColor,
                                             g_actor.lightIlluminance, diffuseColor, f0, roughness) * visibility;
+    radiance += ShadeSceneLamps(g_actor.lamps, input.position, normal, viewDirection, diffuseColor, f0, roughness);
     if (g_actor.irradianceIndex != kInvalidTextureIndex) {
         const float3 irradiance = SampleAmbientIrradiance(
             g_actor.irradianceIndex,

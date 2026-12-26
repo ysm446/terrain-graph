@@ -7,6 +7,7 @@
 // 済ませるため、ID バッファではなく UV をそのまま持たせている。
 
 #include "Brdf.hlsli"
+#include "SceneLamps.hlsli"
 #include "CompositeCommon.hlsli"
 #include "LayerWeights.hlsli"
 
@@ -121,6 +122,7 @@ struct MeshConstants
     // Surface の ID ごと: x = ベースカラーの SRV（無ければ近景なし）、y = 法線の SRV、
     // z = 近景の 1 周の長さ（m。float のビット）、w = フラグ（bit0: 法線の緑を反転）
     uint4 nearLayers[32];
+    SceneLampData lamps;  // 車の前照灯
 };
 
 static const uint kNearLayerCount = 32u;
@@ -1274,6 +1276,8 @@ PsOutput PsMain(VsOutput input)
                                                   diffuseColor, f0, roughness, specularScale) *
                       shadow * (g_mesh.atmosphericMode != 0 ?
                           CloudShadow(input.worldPosition, g_mesh.atmosphere, g_mesh.cloudNoiseIndex) : 1.0);
+
+    radiance += ShadeSceneLamps(g_mesh.lamps, input.worldPosition, normal, viewDirection, diffuseColor, f0, roughness);
 
     // --- IBL（分割和近似。Brdf.hlsli の ShadeIblSplitSum） -------------------------
     // irradiance マップには E / pi（平均放射輝度）が入っているので、
