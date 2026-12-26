@@ -153,7 +153,7 @@ void Application::DrawViewportOverlay(const ImVec2& viewportMin, const ImVec2& v
     }
 
     // --- 歩行モード ----------------------------------------------------------
-    // 入っている間はカーソルを隠すので、このボタンでは抜けられない（Esc で抜ける）。文字を強調して知らせる。
+    // 入っている間は文字を強調する。Tab でカーソルを出せば、このボタンでも抜けられる（ふだんは Esc で抜ける）。
     ImGui::SameLine();
     const bool walking = WalkModeActive();
     if (walking) {
@@ -170,9 +170,9 @@ void Application::DrawViewportOverlay(const ImVec2& viewportMin, const ImVec2& v
     }
     if (!walking && ImGui::IsItemHovered()) {
         ImGui::SetTooltip("%s", ui::Tr("注視点の場所に人形（身長 1.8 m）を置き、地形の上を歩く（場所を指すなら、地形を右クリック →「ここから歩く」）。\n"
-                                       "WASD: 歩く / Shift: 走る / Ctrl: 高速移動 / Space: ジャンプ / マウス: 見回す / Esc: 終了",
+                                       "WASD: 歩く / Shift: 走る / Ctrl: 高速移動 / Space: ジャンプ / マウス: 見回す / Tab: カーソルを出す / Esc: 終了",
                                        "Place a mannequin (1.8 m tall) at the camera target and walk on the terrain.\n"
-                                       "WASD: walk / Shift: run / Ctrl: fast travel / Space: jump / Mouse: look / Esc: exit"));
+                                       "WASD: walk / Shift: run / Ctrl: fast travel / Space: jump / Mouse: look / Tab: free cursor / Esc: exit"));
     }
 
     // --- LOD の凡例 ----------------------------------------------------------
@@ -1067,7 +1067,7 @@ void Application::DrawViewportPanel() {
             // L + 左ドラッグはライトの向き。ブラシや軌道より先に見る。
             const ImVec2 imageMax(imageOrigin.x + available.x, imageOrigin.y + available.y);
             // 歩行モード。入っている間は、マウスとキーをほかの視点操作・編集へ渡さない。
-            const bool walking = HandleWalkMode(imageOrigin, imageMax);
+            const bool walking = HandleWalkMode(itemHovered, imageOrigin, imageMax);
             const bool lightDragging = HandleLightDrag(itemActive && !walking);
             // 右ボタンのフライ（UE5 と同じ）。ペイント中は右ボタンが消しゴムなので出さない。
             const bool flying =

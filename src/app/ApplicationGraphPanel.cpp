@@ -924,7 +924,7 @@ void Application::DrawEditorViewport(float width, float height) {
         }
         if (!zoomed) camera.Zoom(io.MouseWheel);
     }
-    if (overView && !flying && !io.WantTextInput && !io.KeyShift && !io.KeyAlt && !io.KeyCtrl) {
+    if (overView && !flying && !WalkModeTakesKeys() && !io.WantTextInput && !io.KeyShift && !io.KeyAlt && !io.KeyCtrl) {
         constexpr DirectX::XMFLOAT3 kCenter{0.0f, 0.0f, 0.0f};
         if (ImGui::IsKeyPressed(ImGuiKey_F, false)) camera.Focus(kCenter);
         else if (ImGui::IsKeyPressed(ImGuiKey_A, false)) camera.Frame(kCenter, sceneRadius);
@@ -2413,13 +2413,13 @@ void Application::DrawGraphEditor() {
     // A でグラフ全体を画面に収める（ビューポートの A と同じ作法）。
     // 内容の矩形は live なノードから計算されるため、描画の後に呼ぶ。
     const ImGuiIO& io = ImGui::GetIO();
-    if (canvasHovered && !io.WantTextInput && !io.KeyCtrl &&
+    if (canvasHovered && !WalkModeTakesKeys() && !io.WantTextInput && !io.KeyCtrl &&
         ImGui::IsKeyPressed(ImGuiKey_A, false)) {
         ed::NavigateToContent();
     }
     // G で、選んだノードを囲むグループ（枠）を作る。選択が無ければカーソルの所に空の枠。
     // エディタのフレーム内では io.MousePos がキャンバス座標になっている。
-    if (canvasHovered && !io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt &&
+    if (canvasHovered && !WalkModeTakesKeys() && !io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt &&
         ImGui::IsKeyPressed(ImGuiKey_G, false)) {
         CreateGraphGroup(io.MousePos);
     }

@@ -18,6 +18,7 @@
 #include "app/BuildingGraphEditor.h"
 #include "app/UndoHistory.h"
 #include "app/WalkGamepad.h"
+#include "app/WalkMouse.h"
 #include "app/RemoteServer.h"
 #include "io/AppSettings.h"
 #include "io/MaterialExport.h"
@@ -348,9 +349,12 @@ private:
         // 入る前のクリップ面の設定（抜けるときに戻す）。歩行中は自動にする。
         bool savedAutoClip = true;
         float savedNearZ = 0.1f, savedFarZ = 100000.0f;
-        // マウスで見回す間、カーソルを隠してここへ戻す（画面座標）。
-        bool captured = false;
-        int anchorX = 0, anchorY = 0;
+        // 見回しに使うか、放してパネルを触れるようにするか（Tab）。留めている間は、カーソルを隠して anchor（画面座標）へ戻す。
+        WalkMouse mouse;
+        // キー（WASD や Ctrl）を歩行に使うか。カーソルを放してグラフなどのパネルを選んでいる間は、そちらへ渡す。
+        bool takesKeys = true;
+        // 前のフレームで、文字入力もポップアップも無かったか（それを閉じる Esc で、歩行モードまで抜けないように）。
+        bool wasFocused = false;
         // 人形を置く場所の指定（ワールド座標 m。右クリックの「ここから歩く」）。無ければ注視点。入ったら消す。
         bool placeSet = false;
         float placeX = 0.0f, placeZ = 0.0f;
@@ -366,6 +370,8 @@ private:
     } m_walk;
     renderer::CharacterRenderer m_character;
     bool WalkModeActive() const { return m_walk.active; }
+    // 歩行がキーを使っている間は真。ほかのパネルは、カーソルを載せただけで効く 1 文字のショートカットと Ctrl の組み合わせを止める。
+    bool WalkModeTakesKeys() const { return m_walk.active && m_walk.takesKeys; }
     void RequestWalkMode(bool enter);
     // 指定した場所（ワールド座標 m）に人形を置いて入る。
     void RequestWalkModeAt(float x, float z);
@@ -382,7 +388,8 @@ private:
     // フレームの外で呼ぶ。入る / 抜ける要求を処理し、地形が変わっていれば高さを読み直す。
     void PrepareWalkMode();
     // ビューポートの入力。歩行中なら true（ほかの視点操作・編集へ入力を渡さない）。
-    bool HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewportMax);
+    // hovered は、カーソルがビューポートの上（重ねたボタンの上ではない）にあるとき。
+    bool HandleWalkMode(bool hovered, const ImVec2& viewportMin, const ImVec2& viewportMax);
     // 影の段と本描画で呼ぶ（道路のメッシュと同じ所）。
     void DrawWalkCharacter(ID3D12GraphicsCommandList* commandList, const DirectX::XMFLOAT4X4& viewProjection,
                            bool shadow);

@@ -574,7 +574,7 @@ void Application::DrawVegetationGraphPreview(const ImVec2& size) {
     }
     if (ImGui::IsItemHovered()) {
         camera.Zoom(io.MouseWheel);
-        if (!io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt) {
+        if (!WalkModeTakesKeys() && !io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt) {
             if (ImGui::IsKeyPressed(ImGuiKey_F, false)) m.preview.FocusView();
             else if (ImGui::IsKeyPressed(ImGuiKey_A, false)) m.preview.FrameView();
         }

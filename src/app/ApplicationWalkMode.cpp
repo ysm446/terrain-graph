@@ -3,6 +3,7 @@
 // 人の縮尺で地形・道路・植生・近景マテリアルを確かめるためのもので、シーンには保存しない。
 // ビューポートの左上の「歩く」で入り、Esc で抜ける。入っている間はカーソルを隠してマウスで見回し、
 // WASD でカメラの向きを基準に動く（ゲームエンジンの三人称と同じ）。Shift で走り、Ctrl で高速移動、Space で跳ぶ。
+// Tab でカーソルを放すと、歩きながらパネルの設定を触れる（規則は app/WalkMouse.h）。
 //
 // - 人形の形と姿勢は character/Mannequin、移動は character/WalkController。ここは入力・カメラ・
 //   地形の高さの受け渡しだけを持つ。
@@ -17,6 +18,7 @@
 #include "ui/UiStyle.h"
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
@@ -61,6 +63,18 @@ constexpr float kAutoStepSeconds = 1.0f / 60.0f;
 constexpr uint32_t kSettleFrames = 30;
 // ジャンプの先行入力を覚えておく時間（秒）。
 constexpr float kJumpBuffer = 0.15f;
+
+// カーソルを放している間に選んでいるウィンドウが、歩行のキーと取り合わないものか。
+// 設定を変えるだけのパネルでは歩き続けられる。グラフ・アセット・シーン階層などは、自分のキー操作を持つ。
+bool FocusLeavesKeysToWalk() {
+    const ImGuiWindow* window = ImGui::GetCurrentContext()->NavWindow;
+    if (window == nullptr) return true;
+    for (const char* name : {"###Viewport", "###Character", "###PreviewSettings", "###Lighting", "###Settings", "###Info"}) {
+        const ImGuiWindow* allowed = ImGui::FindWindowByName(name);
+        if (allowed != nullptr && window->RootWindow == allowed->RootWindow) return true;
+    }
+    return false;
+}
 
 }  // namespace
 
@@ -153,7 +167,7 @@ void Application::RequestWalkMode(bool enter) {
 }
 
 void Application::ReleaseWalkCapture() {
-    m_walk.captured = false;
+    m_walk.mouse.active = false;
 }
 
 bool Application::WalkModeSettled() const {
@@ -247,7 +261,9 @@ void Application::PrepareWalkMode() {
         m_walk.gamepad = {};
         m_walk.showPadControls = false;
         m_walk.jumpQueued = 0.0f;
-        m_walk.captured = false;
+        m_walk.mouse = {};
+        m_walk.takesKeys = true;
+        m_walk.wasFocused = false;
         m_walk.framesActive = 0;
         // 向きはそのまま、仰角だけ人形を追う高さへ直す（真上から見ていた視点のまま入ると、頭しか見えない）。
         renderer::CameraState entry = state;
@@ -265,16 +281,18 @@ void Application::PrepareWalkMode() {
     }
 }
 
-bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewportMax) {
+bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const ImVec2& viewportMax) {
     if (!m_walk.active || !m_walk.heightRead) return false;
     const ImGuiIO& io = ImGui::GetIO();
     renderer::Camera& camera = m_renderer.GetCamera();
 
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) RequestWalkMode(false);
-
     // 入力を受けるのは、アプリが前面にあって、文字入力もポップアップも無いとき。
     const bool focused = m_window.IsForeground() && !io.WantTextInput &&
                          !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+
+    // 文字入力やポップアップを閉じる Esc では抜けない（ImGui は、この関数より先に閉じている）。
+    if (focused && m_walk.wasFocused && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) RequestWalkMode(false);
+    m_walk.wasFocused = focused;
 
     // 自動撮影の移動には接続中のコントローラーを混ぜない。
     const float padDt = std::clamp(io.DeltaTime, 0.0f, 0.1f);
@@ -286,35 +304,71 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
         m_walk.gamepad = {};
     }
 
-    // --- 見回す。カーソルを隠し、ビューポートの中央へ戻し続ける（画面の端で止まらないように） ---
-    float lookX = 0.0f, lookY = 0.0f;
+    // --- 見回す。カーソルを隠し、同じ場所へ戻し続ける（画面の端で止まらないように）。Tab で放す ---
+    WalkMouse& mouse = m_walk.mouse;
+    POINT cursor{};
+    const bool located = ::GetCursorPos(&cursor) != 0;
+    float mouseX = io.MouseDelta.x, mouseY = io.MouseDelta.y;
+    if (mouse.active) {
+        mouseX = located ? static_cast<float>(cursor.x - mouse.anchorX) : 0.0f;
+        mouseY = located ? static_cast<float>(cursor.y - mouse.anchorY) : 0.0f;
+    }
     if (focused) {
-        POINT cursor{};
-        if (m_walk.captured && ::GetCursorPos(&cursor)) {
-            lookX = static_cast<float>(cursor.x - m_walk.anchorX);
-            lookY = static_cast<float>(cursor.y - m_walk.anchorY);
+        WalkMouse::Input state;
+        state.seconds = padDt;
+        state.toggle = ImGui::IsKeyPressed(ImGuiKey_Tab, false) && !io.KeyCtrl && !io.KeyAlt;
+        state.hovered = hovered;
+        state.leftClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+        state.rightClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+        state.rightDown = ImGui::IsMouseDown(ImGuiMouseButton_Right);
+        state.moved = mouseX != 0.0f || mouseY != 0.0f;
+        state.pad = pad.Active();
+        mouse.Update(state);
+    }
+    float lookX = 0.0f, lookY = 0.0f;
+    if (focused && mouse.Looking()) {
+        if (mouse.active) {
+            lookX = mouseX;
+            lookY = mouseY;
+        } else {
+            ImGui::SetWindowFocus();
         }
-        if (!m_walk.captured) {
+        if (mouse.dragging) {
+            // 放したまま右ドラッグで見回すときは、押した場所に留める。
+            if (!mouse.active && located) {
+                mouse.anchorX = cursor.x;
+                mouse.anchorY = cursor.y;
+            }
+        } else if (!mouse.active) {
             // ImGui の座標は、マルチビューポートでは画面座標、そうでなければクライアント座標。
             POINT center{static_cast<LONG>((viewportMin.x + viewportMax.x) * 0.5f),
                          static_cast<LONG>((viewportMin.y + viewportMax.y) * 0.5f)};
             if ((io.ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0) ::ClientToScreen(m_window.Handle(), &center);
-            m_walk.anchorX = center.x;
-            m_walk.anchorY = center.y;
-            m_walk.captured = true;
+            mouse.anchorX = center.x;
+            mouse.anchorY = center.y;
         }
-        ::SetCursorPos(m_walk.anchorX, m_walk.anchorY);
+        mouse.active = true;
+        ::SetCursorPos(mouse.anchorX, mouse.anchorY);
         ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     } else {
         ReleaseWalkCapture();
     }
+    m_walk.takesKeys = mouse.active || FocusLeavesKeysToWalk();
+    const bool keys = focused && m_walk.takesKeys;
+    if (!io.WantTextInput) {
+        // 選んでいるパネルの項目へ、Tab（次の項目へ移る）と Space（項目を押す）が届かないようにする。
+        const ImGuiID owner = ImGui::GetID("##walkKeys");
+        ImGui::SetKeyOwner(ImGuiKey_Tab, owner);
+        if (m_walk.takesKeys) ImGui::SetKeyOwner(ImGuiKey_Space, owner);
+    }
+    const float wheel = mouse.active || hovered ? io.MouseWheel : 0.0f;
 
     renderer::CameraState state = camera.State();
     const auto& settings = m_settings.Character();
     const float sensitivity = kLookRadiansPerPixel * settings.sensitivity;
     state.yaw = std::remainder(state.yaw - lookX * sensitivity + pad.yaw * padDt, kTwoPi);
     state.pitch = std::clamp(state.pitch + lookY * sensitivity + pad.pitch * padDt, kMinPitch, kMaxPitch);
-    const float zoom = io.MouseWheel + pad.zoom * padDt;
+    const float zoom = wheel + pad.zoom * padDt;
     if (focused && zoom != 0.0f) {
         m_walk.boom = std::clamp(m_walk.boom * std::pow(1.1f, -zoom), kMinBoom, kMaxBoom);
     }
@@ -342,30 +396,32 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
         if (m_walk.autoFrames == 0 && m_options.walkFreeze) m_walk.frozen = true;
     } else if (focused) {
         float forward = 0.0f, right = 0.0f;
-        if (ImGui::IsKeyDown(ImGuiKey_W)) forward += 1.0f;
-        if (ImGui::IsKeyDown(ImGuiKey_S)) forward -= 1.0f;
-        if (ImGui::IsKeyDown(ImGuiKey_D)) right += 1.0f;
-        if (ImGui::IsKeyDown(ImGuiKey_A)) right -= 1.0f;
+        if (keys && ImGui::IsKeyDown(ImGuiKey_W)) forward += 1.0f;
+        if (keys && ImGui::IsKeyDown(ImGuiKey_S)) forward -= 1.0f;
+        if (keys && ImGui::IsKeyDown(ImGuiKey_D)) right += 1.0f;
+        if (keys && ImGui::IsKeyDown(ImGuiKey_A)) right -= 1.0f;
         const bool keyboardMove = forward != 0.0f || right != 0.0f;
         if (!keyboardMove) {
             forward = pad.forward;
             right = pad.right;
         }
-        if (!m_walk.gamepad.Connected() || keyboardMove || lookX != 0.0f || lookY != 0.0f || io.MouseWheel != 0.0f) {
+        if (!m_walk.gamepad.Connected() || keyboardMove || lookX != 0.0f || lookY != 0.0f || wheel != 0.0f) {
             m_walk.showPadControls = false;
         } else if (pad.Active()) {
             m_walk.showPadControls = true;
         }
         input.moveX = forwardX * forward + rightX * right;
         input.moveZ = forwardZ * forward + rightZ * right;
-        if (settings.jump && (ImGui::IsKeyPressed(ImGuiKey_Space, false) || pad.jump)) m_walk.jumpQueued = kJumpBuffer;
-        if (io.KeyCtrl || (!keyboardMove && pad.fast)) {
+        if (settings.jump && ((keys && ImGui::IsKeyPressed(ImGuiKey_Space, false)) || pad.jump)) m_walk.jumpQueued = kJumpBuffer;
+        if ((keys && io.KeyCtrl) || (!keyboardMove && pad.fast)) {
             input.gait = character::Gait::FastTravel;
-        } else if (io.KeyShift || (!keyboardMove && pad.run > 0.0f)) {
+        } else if ((keys && io.KeyShift) || (!keyboardMove && pad.run > 0.0f)) {
             input.gait = character::Gait::Run;
-            if (!io.KeyShift) input.runSpeed = std::lerp(settings.walkSpeed, settings.runSpeed, pad.run);
+            if (!keys || !io.KeyShift) input.runSpeed = std::lerp(settings.walkSpeed, settings.runSpeed, pad.run);
         }
     }
+    // ゲームパッドで歩いている間に放したカーソルは、触らなければ隠す。
+    if (mouse.Hidden(m_walk.showPadControls, hovered)) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     const character::GroundHeight ground = [this](float x, float z) { return WalkGroundHeight(x, z); };
     const float half = std::max(m_renderer.PlaneSize() * 0.5f - kEdgeMargin, 0.0f);
     character::WalkController& controller = m_walk.controller;
@@ -429,8 +485,14 @@ bool Application::HandleWalkMode(const ImVec2& viewportMin, const ImVec2& viewpo
         const char* controls = m_walk.showPadControls
             ? ui::Tr("左スティック: 移動 / RT: 走る / RB: 高速移動 / A: ジャンプ / 右スティック: 見回す / 十字キー上下: 距離 / B: 終了",
                      "Left stick: move / RT: run / RB: fast travel / A: jump / Right stick: look / D-pad up/down: zoom / B: exit")
-            : ui::Tr("WASD: 歩く / Shift: 走る / Ctrl: 高速移動 / Space: ジャンプ / マウス: 見回す / ホイール: カメラの距離 / Esc: 終了",
-                     "WASD: walk / Shift: run / Ctrl: fast travel / Space: jump / Mouse: look / Wheel: camera distance / Esc: exit");
+            : !m_walk.takesKeys
+            ? ui::Tr("キーは選択中のパネルへ / ビューポートをクリックか Tab: 歩行に戻る / Esc: 終了",
+                     "Keys go to the selected panel / Click the viewport or Tab: back to walking / Esc: exit")
+            : mouse.released
+            ? ui::Tr("WASD: 歩く / Shift: 走る / 右ドラッグ: 見回す / クリックか Tab: マウスで見回す / Esc: 終了",
+                     "WASD: walk / Shift: run / Right-drag: look / Click or Tab: mouse look / Esc: exit")
+            : ui::Tr("WASD: 歩く / Shift: 走る / Ctrl: 高速移動 / Space: ジャンプ / マウス: 見回す / ホイール: カメラの距離 / Tab: カーソルを出す / Esc: 終了",
+                     "WASD: walk / Shift: run / Ctrl: fast travel / Space: jump / Mouse: look / Wheel: camera distance / Tab: free cursor / Esc: exit");
         std::snprintf(text, sizeof(text), ui::Tr("歩行モード  %.1f m/s  傾斜 %+.0f°   %s", "Walk mode  %.1f m/s  slope %+.0f°   %s"),
                       controller.Speed(), std::atan(controller.Grade()) * (360.0f / kTwoPi), controls);
         const ImVec2 size = ImGui::CalcTextSize(text);

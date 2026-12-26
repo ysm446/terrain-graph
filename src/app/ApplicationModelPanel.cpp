@@ -719,7 +719,7 @@ void Application::DrawModelPreviewWindow() {
         if (ImGui::IsItemHovered()) {
             const auto& io = ImGui::GetIO();
             preview->GetCamera().Zoom(io.MouseWheel);
-            if (!io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt) {
+            if (!WalkModeTakesKeys() && !io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt) {
                 if (ImGui::IsKeyPressed(ImGuiKey_F, false)) preview->FocusView();
                 else if (ImGui::IsKeyPressed(ImGuiKey_A, false)) preview->FrameView();
             }

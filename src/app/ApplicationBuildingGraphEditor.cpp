@@ -1018,7 +1018,7 @@ void Application::DrawBuildingGraphPreview(const ImVec2& size) {
     }
     if (hovered) {
         camera.Zoom(io.MouseWheel);
-        if (!io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt) {
+        if (!WalkModeTakesKeys() && !io.WantTextInput && !io.KeyCtrl && !io.KeyShift && !io.KeyAlt) {
             if (ImGui::IsKeyPressed(ImGuiKey_F, false)) m.preview.FocusView();
             else if (ImGui::IsKeyPressed(ImGuiKey_A, false)) m.preview.FrameView();
         }

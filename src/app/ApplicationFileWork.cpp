@@ -204,7 +204,8 @@ void Application::HandleShortcuts() {
         }
     }
     // 歩行モードでは Ctrl が高速移動なので、Ctrl + S（後ろへ高速移動）などをショートカットとして拾わない。
-    if (WalkModeActive()) {
+    // カーソルを放してグラフなどのパネルを選んでいる間は、キーを歩行に使わないので拾う。
+    if (WalkModeTakesKeys()) {
         return;
     }
 

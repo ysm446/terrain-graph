@@ -4,6 +4,7 @@
 // 歩行モードの人形（関節とパーツの行列）と移動（速さ・向き・地形への吸着）を確かめる。
 
 #include "app/WalkGamepad.h"
+#include "app/WalkMouse.h"
 #include "character/Locomotion.h"
 #include "character/Mannequin.h"
 #include "character/WalkController.h"
@@ -144,6 +145,45 @@ void RunWalkModeTests() {
         const float before = walker.X();
         walker.Update(5.0f, WalkInput{-1.0f, 0.0f, Gait::FastTravel}, slope, 50.0f);
         Check(before - walker.X() < kFastTravelSpeed * 0.11f, "長く止まったフレームの後でも跳ばない");
+    }
+
+    Section("歩行モード: カーソルを放す・留める");
+    {
+        using tg::WalkMouse;
+        WalkMouse mouse;
+        WalkMouse::Input idle;
+        idle.seconds = 0.1f;
+        const auto with = [&](auto set) {
+            WalkMouse::Input in = idle;
+            set(in);
+            return in;
+        };
+        mouse.Update(idle);
+        Check(mouse.Looking() && !mouse.released, "はじめは、マウスで見回す");
+        mouse.Update(with([](auto& in) { in.toggle = true; }));
+        Check(mouse.released && !mouse.Looking(), "Tab でカーソルを放す");
+        mouse.Update(with([](auto& in) { in.moved = true; in.hovered = true; }));
+        mouse.Update(with([](auto& in) { in.leftClicked = true; }));
+        Check(mouse.released, "動かしても、パネルをクリックしても、放したまま");
+        mouse.Update(with([](auto& in) { in.rightClicked = in.rightDown = true; }));
+        Check(!mouse.Looking(), "パネルの上から始めた右ドラッグでは見回さない");
+        mouse.Update(idle);
+        mouse.Update(with([](auto& in) { in.hovered = in.rightClicked = in.rightDown = true; }));
+        mouse.Update(with([](auto& in) { in.rightDown = in.moved = true; }));
+        Check(mouse.Looking() && mouse.released, "ビューポートの右ドラッグで、放したまま見回す（外へ出ても続く）");
+        mouse.Update(idle);
+        Check(!mouse.Looking(), "右ボタンを放すと、カーソルが戻る");
+        mouse.Update(with([](auto& in) { in.hovered = in.leftClicked = true; }));
+        Check(mouse.Looking() && !mouse.released, "ビューポートのクリックで、見回しに戻る");
+
+        mouse.Update(with([](auto& in) { in.pad = in.moved = true; }));
+        Check(!mouse.released, "マウスを動かしている間は、ゲームパッドに触れても放さない");
+        for (int i = 0; i < 6; ++i) mouse.Update(with([](auto& in) { in.pad = true; }));
+        Check(mouse.released && mouse.Hidden(true, true) && !mouse.Hidden(true, false), "ゲームパッドで放したカーソルは、動かすまで隠す（パネルの上では隠さない）");
+        mouse.Update(with([](auto& in) { in.pad = in.moved = true; }));
+        Check(mouse.released && !mouse.Hidden(true, true), "動かすと、すぐ出る");
+        for (int i = 0; i < 21; ++i) mouse.Update(with([](auto& in) { in.pad = true; }));
+        Check(mouse.Hidden(true, true) && !mouse.Hidden(false, true), "2 秒触らなければ隠す。キーボードで歩いている間は隠さない");
     }
 
     Section("歩行モード: Xbox コントローラー");
