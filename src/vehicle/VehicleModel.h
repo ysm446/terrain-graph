@@ -20,8 +20,8 @@ enum class ModelPart { Body, RightDoor, LeftDoor, Interior, Steering, Wheel, Cou
 inline constexpr size_t kModelPartCount = static_cast<size_t>(ModelPart::Count);
 using ModelParts = std::array<building::BuildingMesh, kModelPartCount>;
 
-// 動く部品（描くときの行列の番号）。車体・ドア・内側は車体と一緒に動く。車輪は VehiclePose::wheels の並び。
-inline constexpr uint32_t kBodyPart = 0, kSteeringPart = 1, kFirstWheelPart = 2, kMovingPartCount = 6;
+// 動く部品（描くときの行列の番号）。内側は車体と一緒に動く。車輪は VehiclePose::wheels の並び。
+inline constexpr uint32_t kBodyPart = 0, kSteeringPart = 1, kFirstWheelPart = 2, kRightDoorPart = 6, kLeftDoorPart = 7, kMovingPartCount = 8;
 
 // 材質（グラフのスロット名）。頂点にはこの並びの番号を入れる。
 enum class Slot : uint32_t { Paint, Trim, Chrome, LampHead, LampTail, Plate, Interior, InteriorLight, Tire, Rim, Hub, Gauge, Glass, Count };
@@ -36,7 +36,8 @@ struct RenderMeshes {
 bool LoadModel(const std::filesystem::path& directory, const CarShape& shape, ModelParts& out, std::string& error);
 // 知らない名前の材質があれば error に入れて偽。
 bool BuildRenderMeshes(const ModelParts& parts, RenderMeshes& out, std::string& error);
-// 動く部品の行列（部品 → ワールド）。steeringAngle はハンドルの回った量（ラジアン。右が正）。
-std::array<DirectX::XMFLOAT4X4, kMovingPartCount> PartMatrices(const CarShape& shape, const VehiclePose& pose, float steeringAngle);
+// 動く部品の行列（部品 → ワールド）。steeringAngle はハンドルの回った量（ラジアン。右が正）、rightDoor と leftDoor は開いた角度。
+std::array<DirectX::XMFLOAT4X4, kMovingPartCount> PartMatrices(const CarShape& shape, const VehiclePose& pose, float steeringAngle,
+                                                              float rightDoor = 0.0f, float leftDoor = 0.0f);
 
 }  // namespace tg::vehicle

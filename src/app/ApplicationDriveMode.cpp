@@ -12,7 +12,7 @@
 
 #include "core/Log.h"
 #include "ui/UiStyle.h"
-#include "vehicle/DrivingPose.h"
+#include "vehicle/Boarding.h"
 #include "vehicle/TerrainContact.h"
 #include "vehicle/VehicleModel.h"
 
@@ -31,10 +31,10 @@ namespace {
 
 constexpr float kPi = 3.14159265358979f;
 constexpr float kTwoPi = 2.0f * kPi;
-// 後ろから追うカメラの、腕の長さの範囲と入った直後の長さ（m）、仰角の範囲とふだんの仰角（rad）、軸の高さ（m）、焦点距離（mm）。
-constexpr float kMinBoom = 3.5f, kMaxBoom = 60.0f, kEntryBoom = 6.6f;
+// 後ろから追うカメラの、腕の長さの範囲（m）、仰角の範囲とふだんの仰角（rad）、軸の高さ（m）、焦点距離（mm）。
+constexpr float kMinBoom = 3.5f, kMaxBoom = 60.0f;
 constexpr float kMinPitch = -0.6f, kMaxPitch = 1.35f, kChasePitch = 0.19f;
-constexpr float kPivotHeight = 1.35f, kChaseFocal = 26.0f, kDriverFocal = 21.0f;
+constexpr float kChasePivotHeight = 1.35f, kChaseFocal = 26.0f, kDriverFocal = 21.0f;
 // カメラが車の向きを追う速さと、縮めた腕・揺れをならした軸が戻る速さ（1 / 秒）。軸が車から離れられる高さ（m）。
 constexpr float kChaseResponse = 3.5f, kBoomRecovery = 4.0f, kPivotResponse = 8.0f, kPivotMaxLag = 0.6f;
 // 見回した後、触らずに走っているとカメラが後ろへ戻るまでの時間（秒）と、戻る速さ（1 / 秒）。
@@ -54,6 +54,8 @@ constexpr float kBrakeLamp[3] = {9000.0f, 180.0f, 90.0f};
 constexpr float kMeterMin = 160.0f;
 // これより傾いて（車体の上向きの割合）止まりかけていたら、起こす操作を案内する。速さは m/s。
 constexpr float kTipped = 0.35f, kTippedSpeed = 1.5f;
+// 降りられる速さ（m/s）。
+constexpr float kExitSpeed = 0.15f;
 
 std::vector<XMFLOAT2> ReadPath(const std::filesystem::path& path) {
     std::vector<XMFLOAT2> points;
@@ -135,7 +137,10 @@ void Application::BeginDrive(float x, float z, float heading) {
     m_drive.car.tuning = TuningOf(m_settings.Vehicle());
     m_drive.car.Place(x, WalkGroundHeight(x, z), z, heading, around);
     m_drive.car.Settle(around);
-    m_drive.boom = m_drive.boomCurrent = kEntryBoom;
+    m_drive.present = true;
+    m_drive.exitQueued = false;
+    m_board = {};
+    m_drive.boom = m_drive.boomCurrent = kChaseEntryBoom;
     m_drive.chaseYaw = m_drive.car.Heading() + kPi;
     m_drive.pivotY = m_drive.car.Position().y;
     m_drive.orbitYaw = m_options.walkOrbitDegrees * (kTwoPi / 360.0f);
@@ -146,10 +151,67 @@ void Application::BeginDrive(float x, float z, float heading) {
     m_drive.groundChanged = false;
     m_drive.pilotWorst = m_drive.pilotUpright = 0.0f;
     m_drive.active = true;
+    if (m_options.boardTime >= 0.0f) {
+        // 開発用: 乗る動きの、決まった時刻の姿勢で止める。
+        m_renderer.GetCamera().SetState(ChaseCamera());
+        if (BeginExit()) {
+            m_board.entering = true;
+            ChooseBoardDoor(m_options.boardLeft);
+            m_board.time = std::min(m_options.boardTime, vehicle::BoardingSeconds(m_board.left) - 0.01f);
+            m_board.from.yaw += m_drive.orbitYaw;
+            m_walk.frozen = true;
+        }
+    }
 }
 
+void Application::StartDriving(const renderer::CameraState& state) {
+    m_drive.driverView = false;
+    m_drive.exitQueued = false;
+    m_drive.boomCurrent = state.distance;
+    m_drive.chaseYaw = m_drive.car.Heading() + kPi;
+    m_drive.pivotY = m_drive.car.Position().y;
+    // 見回していた向きから、走り出すと後ろへ戻る。
+    m_drive.orbitYaw = std::remainder(state.yaw - m_drive.chaseYaw, kTwoPi);
+    m_drive.orbitPitch = state.pitch - ChaseCamera().pitch;
+    m_drive.lookIdle = 0.0f;
+    m_drive.active = true;
+}
+
+XMFLOAT3 Application::ChasePivot() const {
+    const XMFLOAT3 at = m_drive.car.Position();
+    return {at.x, at.y + kChasePivotHeight, at.z};
+}
+
+float Application::ChaseFovY() const { return renderer::FovYFromFocalLength(kChaseFocal); }
+
+renderer::CameraState Application::ChaseCamera() const {
+    renderer::CameraState state = m_renderer.GetCamera().State();
+    state.target = ChasePivot();
+    state.distance = m_drive.boom;
+    state.yaw = m_drive.car.Heading() + kPi;
+    // 坂では、前の上り下りに合わせて傾ける。
+    state.pitch = kChasePitch - 0.8f * std::asin(std::clamp(m_drive.car.Pose().body._32, -0.55f, 0.55f));
+    state.fovY = ChaseFovY();
+    return state;
+}
+
+void Application::ReseatCar(const vehicle::Surroundings& around) {
+    vehicle::Vehicle& car = m_drive.car;
+    const XMFLOAT3 at = car.Position();
+    const float ground = WalkGroundHeight(at.x, at.z);
+    if (std::abs(ground - at.y) <= kReplaceDistance) return;
+    car.Place(at.x, ground, at.z, car.Heading(), around);
+    car.Settle(around);
+    m_drive.pivotY = car.Position().y;
+}
+
+// 歩行モードを抜けるときに呼ぶ。車も消える。
 void Application::EndDrive() {
-    if (!m_drive.active) return;
+    const bool boarding = m_board.phase == BoardMode::Phase::Move;
+    const bool restore = m_drive.active || boarding;
+    m_board = {};
+    m_drive.present = m_drive.callRequested = m_drive.exitQueued = false;
+    if (!restore) return;
     m_drive.active = false;
     renderer::CameraState state = m_renderer.GetCamera().State();
     state.fovY = m_drive.savedFovY;
@@ -174,13 +236,7 @@ void Application::UpdateDrive(const DriveModeInput& in, const ImVec2& viewportMi
     car.tuning = TuningOf(m_settings.Vehicle());
     if (m_drive.groundChanged) {
         m_drive.groundChanged = false;
-        const XMFLOAT3 at = car.Position();
-        const float ground = WalkGroundHeight(at.x, at.z);
-        if (std::abs(ground - at.y) > kReplaceDistance) {
-            car.Place(at.x, ground, at.z, car.Heading(), around);
-            car.Settle(around);
-            m_drive.pivotY = car.Position().y;
-        }
+        ReseatCar(around);
     }
 
     // --- 操作 ---
@@ -228,6 +284,21 @@ void Application::UpdateDrive(const DriveModeInput& in, const ImVec2& viewportMi
         if (pressed(ImGuiKey_R) || pad.recover) {
             car.Recover(around);
             car.Settle(around);  // 斜面でも、その傾きに沿って止まったところから始める
+        }
+        if (pressed(ImGuiKey_F) || pad.board) {
+            m_drive.exitQueued = !m_drive.exitQueued;
+        } else if (input.throttle > 0.0f) {
+            m_drive.exitQueued = false;  // 走り出したら、降りるのをやめる
+        }
+        if (m_drive.exitQueued) {
+            // 止まってから降りる。
+            const float speed = car.ForwardSpeed();
+            input = {speed > 0.5f ? -1.0f : speed < -0.5f ? 1.0f : 0.0f, input.steer, std::abs(speed) < 1.0f, input.keys};
+            const XMFLOAT3 velocity = car.Velocity();
+            if (std::hypot(velocity.x, velocity.y, velocity.z) < kExitSpeed && BeginExit()) {
+                UpdateBoarding(in, viewportMin, viewportMax);
+                return;
+            }
         }
     }
     if (advance) car.Advance(deltaSeconds, input, around);
@@ -288,16 +359,9 @@ void Application::UpdateDrive(const DriveModeInput& in, const ImVec2& viewportMi
         m_drive.orbitPitch = std::clamp(m_drive.orbitPitch, kMinPitch - kChasePitch, kMaxPitch - kChasePitch);
         state.yaw = std::remainder(m_drive.chaseYaw + m_drive.orbitYaw, kTwoPi);
         state.pitch = std::clamp(kChasePitch - slope * std::cos(m_drive.orbitYaw) * 0.8f + m_drive.orbitPitch, kMinPitch, kMaxPitch);
-        const XMFLOAT3 pivot{at.x, m_drive.pivotY + kPivotHeight, at.z};
+        const XMFLOAT3 pivot{at.x, m_drive.pivotY + kChasePivotHeight, at.z};
         const XMFLOAT3 toEye{std::cos(state.pitch) * std::sin(state.yaw), std::sin(state.pitch), std::cos(state.pitch) * std::cos(state.yaw)};
-        float allowed = m_drive.boom;
-        for (float t = kBoomProbeStep; t <= m_drive.boom + kBoomProbeStep * 0.5f; t += kBoomProbeStep) {
-            const float reach = std::min(t, m_drive.boom);
-            if (pivot.y + toEye.y * reach < WalkGroundHeight(pivot.x + toEye.x * reach, pivot.z + toEye.z * reach) + kCameraClearance) {
-                allowed = std::max(reach - kBoomProbeStep, kBlockedMinBoom);
-                break;
-            }
-        }
+        const float allowed = CameraReach(pivot, toEye, m_drive.boom, kBoomProbeStep, kCameraClearance, kBlockedMinBoom);
         if (allowed < m_drive.boomCurrent) {
             m_drive.boomCurrent = allowed;
         } else {
@@ -313,20 +377,22 @@ void Application::UpdateDrive(const DriveModeInput& in, const ImVec2& viewportMi
 
     // --- 操作の案内（下の中央）と速度メーター（右下） ---
     const bool tipped = car.Upright() < kTipped && std::abs(speed) < kTippedSpeed;
-    const char* controls = tipped && m_walk.takesKeys
+    const char* controls = ImGui::GetTime() < m_board.noticeUntil ? m_board.notice.c_str()
+        : m_drive.exitQueued ? ui::Tr("止まったら降ります / Esc: 終了", "Getting out once stopped / Esc: exit")
+        : tipped && m_walk.takesKeys
         ? (m_walk.showPadControls ? ui::Tr("X: 車を起こす / B: 終了", "X: recover the vehicle / B: exit")
                                   : ui::Tr("R: 車を起こす / Esc: 終了", "R: recover the vehicle / Esc: exit"))
         : m_walk.showPadControls
-        ? ui::Tr("RT: 走る / LT: ブレーキ・後退 / 左スティック: ハンドル / A: サイドブレーキ / LB: 視点 / X: 起こす / B: 終了",
-                 "RT: drive / LT: brake, reverse / Left stick: steer / A: handbrake / LB: view / X: recover / B: exit")
+        ? ui::Tr("RT: 走る / LT: ブレーキ・後退 / 左スティック: ハンドル / A: サイドブレーキ / LB: 視点 / X: 起こす / Y: 降りる / B: 終了",
+                 "RT: drive / LT: brake, reverse / Left stick: steer / A: handbrake / LB: view / X: recover / Y: get out / B: exit")
         : !m_walk.takesKeys
         ? ui::Tr("キーは選択中のパネルへ / ビューポートをクリックか Tab: 運転に戻る / Esc: 終了",
                  "Keys go to the selected panel / Click the viewport or Tab: back to driving / Esc: exit")
         : m_walk.mouse.released
         ? ui::Tr("W: 走る / S: ブレーキ・後退 / A D: ハンドル / 右ドラッグ: 見回す / クリックか Tab: マウスで見回す / Esc: 終了",
                  "W: drive / S: brake, reverse / A D: steer / Right-drag: look / Click or Tab: mouse look / Esc: exit")
-        : ui::Tr("W: 走る / S: ブレーキ・後退 / A D: ハンドル / Space: サイドブレーキ / C: 視点 / R: 起こす / Tab: カーソルを出す / Esc: 終了",
-                 "W: drive / S: brake, reverse / A D: steer / Space: handbrake / C: view / R: recover / Tab: free cursor / Esc: exit");
+        : ui::Tr("W: 走る / S: ブレーキ・後退 / A D: ハンドル / Space: サイドブレーキ / C: 視点 / R: 起こす / F: 降りる / Tab: カーソルを出す / Esc: 終了",
+                 "W: drive / S: brake, reverse / A D: steer / Space: handbrake / C: view / R: recover / F: get out / Tab: free cursor / Esc: exit");
     DrawWalkNote(controls, viewportMin, viewportMax);
     DrawSpeedometer(viewportMin, viewportMax);
 }
@@ -376,7 +442,7 @@ void Application::DrawSpeedometer(const ImVec2& viewportMin, const ImVec2& viewp
 }
 
 void Application::DrawCar(ID3D12GraphicsCommandList* commandList, const renderer::ActorFrame& frame, bool glass) {
-    const auto materials = CarMaterials(m_settings.Vehicle(), m_drive.car.Braking());
+    const auto materials = CarMaterials(m_settings.Vehicle(), m_drive.active && m_board.phase == BoardMode::Phase::None && m_drive.car.Braking());
     const renderer::ActorRenderer& mesh = glass ? m_carGlass : m_car;
     m_renderer.RecordInstanceDrawCalls(
         mesh.Draw(m_device, m_pipelineCache, commandList, frame, m_drive.parts, materials, glass ? kGlassOpacity : 1.0f));

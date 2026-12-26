@@ -15,11 +15,12 @@ struct WalkPadInput {
     float run = 0;
     float brake = 0;  // 左トリガー（運転）
     bool fast = false, exit = false, jump = false;
-    bool handbrake = false, view = false, recover = false;  // 運転: A を押している間、LB、X
+    bool handbrake = false, view = false, recover = false;  // 運転: A を押している間、LB、X（歩行では、X で車を呼ぶ）
+    bool board = false;                                     // Y（乗る・降りる）
 
     bool Active() const {
         return right != 0 || forward != 0 || yaw != 0 || pitch != 0 || zoom != 0 || run != 0 || brake != 0 || fast || exit || jump ||
-               handbrake || view || recover;
+               handbrake || view || recover || board;
     }
 };
 
@@ -38,7 +39,7 @@ public:
         for (DWORD index = 0; index < XUSER_MAX_COUNT; ++index) {
             if (readState(index, &state) != ERROR_SUCCESS) continue;
             m_index = index;
-            m_exitHeld = m_jumpHeld = m_viewHeld = m_recoverHeld = true;  // 接続・復帰時に押しっぱなしの B で終了せず、A で跳ばない。
+            m_exitHeld = m_jumpHeld = m_viewHeld = m_recoverHeld = m_boardHeld = true;  // 接続・復帰時に押しっぱなしの B で終了せず、A で跳ばない。
             return Decode(state.Gamepad);
         }
         m_retry = 1.0f;
@@ -85,12 +86,15 @@ private:
         const bool recoverHeld = (pad.wButtons & XINPUT_GAMEPAD_X) != 0;
         input.recover = recoverHeld && !m_recoverHeld;
         m_recoverHeld = recoverHeld;
+        const bool boardHeld = (pad.wButtons & XINPUT_GAMEPAD_Y) != 0;
+        input.board = boardHeld && !m_boardHeld;
+        m_boardHeld = boardHeld;
         return input;
     }
 
     DWORD m_index = XUSER_MAX_COUNT;
     float m_retry = 0.0f;
-    bool m_exitHeld = false, m_jumpHeld = false, m_viewHeld = false, m_recoverHeld = false;
+    bool m_exitHeld = false, m_jumpHeld = false, m_viewHeld = false, m_recoverHeld = false, m_boardHeld = false;
 };
 
 }  // namespace tg

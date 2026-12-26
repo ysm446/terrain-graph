@@ -52,6 +52,8 @@ public:
     void Place(float x, float z, float heading, const GroundHeight& ground);
     // 1 フレーム進める。halfExtent は歩ける範囲（原点中心の正方形の半分の辺。m）。
     void Update(float deltaSeconds, const WalkInput& input, const GroundHeight& ground, float halfExtent);
+    // 向きと速度はそのまま、水平に動かす（車などの外へ押し出す）。
+    void Shift(float x, float z, const GroundHeight& ground);
     // 地形が変わった（評価し直した）ときに、足元の高さだけ取り直す。
     void SnapToGround(const GroundHeight& ground);
 

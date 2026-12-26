@@ -1,7 +1,7 @@
 # walk-mode — 歩行モード（人形を地形の上で歩かせる）
 
 作成日時: 2026-12-22 00:55
-更新日時: 2026-12-26 09:39
+更新日時: 2026-12-26 10:28
 
 ## 目的
 
@@ -25,7 +25,7 @@
 | `src/character/Mannequin` | 人形の関節（直立の姿勢）、パーツのメッシュ、関節 → パーツの行列 |
 | `src/character/WalkController` | 移動（速度・向き・地形への吸着、傾斜による速さ）。UI にも D3D12 にも依存しない |
 | `src/character/Locomotion` | 歩容（足の置き場所と脚の IK から姿勢を組む）。同じく依存なし |
-| `src/renderer/ActorRenderer` + `shaders/Actor.hlsl` | 描画（影の段と本描画）。[運転モード](drive-mode.md)の車と共通 |
+| `src/renderer/ActorRenderer` + `shaders/Actor.hlsl` | 描画（影の段と本描画）。[運転モード](drive-mode.md)の車と共通。車を呼ぶ（G）・乗る（F）操作もそちら |
 | `src/app/ApplicationWalkMode.cpp` | 入力、三人称カメラ、地形の高さの受け渡し、出入り |
 
 ## 人形: 関節の位置だけで姿勢を表す

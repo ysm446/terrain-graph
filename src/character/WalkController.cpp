@@ -46,6 +46,12 @@ void WalkController::Place(float x, float z, float heading, const GroundHeight& 
     SnapToGround(ground);
 }
 
+void WalkController::Shift(float x, float z, const GroundHeight& ground) {
+    m_x = x;
+    m_z = z;
+    SnapToGround(ground);
+}
+
 void WalkController::SnapToGround(const GroundHeight& ground) {
     const float groundY = ground ? ground(m_x, m_z) : m_y;
     if (m_airborne && m_y > groundY) {

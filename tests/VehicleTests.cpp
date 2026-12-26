@@ -1,7 +1,7 @@
-// 運転モードの車: 物理、地形との当たり、線に沿って走る操縦、車の形のアセット、座った人形。
+// 運転モードの車: 物理、地形との当たり、線に沿って走る操縦、車の形のアセット、乗り降り。
 #include "BuildingTestSupport.h"
 
-#include "vehicle/DrivingPose.h"
+#include "vehicle/Boarding.h"
 #include "vehicle/PathPilot.h"
 #include "vehicle/TerrainContact.h"
 #include "vehicle/Vehicle.h"
@@ -264,6 +264,10 @@ TG_TEST("車の形のアセットが読めて、寸法と材質が合う") {
     Check(Near(body.boundsMax.y, kShape.height, 0.08f) && body.boundsMin.y > 0.1f, "車体の高さと、床下の隙間");
     Check(body.boundsMax.x > kShape.halfWidth - 0.05f && body.boundsMax.x < kShape.halfWidth + 0.25f, "車体の幅");
     Check(Near(parts[static_cast<size_t>(ModelPart::Wheel)].boundsMax.y, kShape.wheelRadius, 0.01f), "車輪の半径");
+    const auto &right = parts[static_cast<size_t>(ModelPart::RightDoor)], &left = parts[static_cast<size_t>(ModelPart::LeftDoor)];
+    Check(Near(right.boundsMin.x, -left.boundsMax.x, 0.002f) && right.boundsMax.x < 0.0f && left.boundsMin.x > 0.0f, "ドアは左右で対");
+    Check(right.boundsMin.z > kShape.hingeZ - kShape.doorLength - 0.06f && Near(right.boundsMax.z, kShape.hingeZ, 0.08f), "ドアは蝶番から後ろへ延びる");
+    Check(right.boundsMin.y > 0.36f, "ドアの下の隙間");
     RenderMeshes meshes;
     Check(BuildRenderMeshes(parts, meshes, error), error.c_str());
     size_t indices = 0;
@@ -283,16 +287,156 @@ TG_TEST("車の形のアセットが読めて、寸法と材質が合う") {
     Check(!BuildRenderMeshes(parts, meshes, error), "知らない材質は断る");
 }
 
-TG_TEST("座った人形が、ハンドルを握り、天井に当たらない") {
+TG_TEST("乗り降り: 骨の長さを保ち、手が取っ手とハンドルに届き、なめらかに動く") {
     using tg::character::Joint;
-    const auto at = [](const tg::character::Pose& pose, Joint joint) { return XMLoadFloat3(&pose.joints[static_cast<size_t>(joint)]); };
-    for (const float turn : {-3.0f, 0.0f, 3.0f}) {
-        const auto pose = DrivingPose(kShape, turn);
-        for (const auto& [wrist, elbow] : {std::pair{Joint::WristL, Joint::ElbowL}, std::pair{Joint::WristR, Joint::ElbowR}}) {
-            const XMVECTOR palm = XMVectorAdd(at(pose, wrist), XMVectorScale(XMVector3Normalize(XMVectorSubtract(at(pose, wrist), at(pose, elbow))), 0.08f));
-            Check(Near(XMVectorGetX(XMVector3Length(XMVectorSubtract(palm, XMLoadFloat3(&kShape.steeringWheel)))), kShape.steeringRadius, 0.03f), "輪を握る");
+    using tg::character::Pose;
+    const auto at = [](const Pose& pose, Joint joint) { return XMLoadFloat3(&pose.joints[static_cast<size_t>(joint)]); };
+    const auto distance = [](FXMVECTOR a, FXMVECTOR b) { return XMVectorGetX(XMVector3Length(XMVectorSubtract(a, b))); };
+    const Pose rest = tg::character::RestPose();
+    const std::pair<Joint, Joint> bones[] = {{Joint::HipL, Joint::KneeL}, {Joint::KneeL, Joint::AnkleL}, {Joint::HipR, Joint::KneeR}, {Joint::KneeR, Joint::AnkleR},
+                                             {Joint::ShoulderL, Joint::ElbowL}, {Joint::ShoulderR, Joint::ElbowR}, {Joint::ElbowL, Joint::WristL},
+                                             {Joint::ElbowR, Joint::WristR}, {Joint::HeadBase, Joint::HeadTop}, {Joint::ShoulderL, Joint::ShoulderR}};
+    {
+        const CarShape& shape = kShape;
+        for (const bool left : {false, true}) {
+            const float seconds = BoardingSeconds(left);
+            BoardingFrame before = Board(shape, 0.0f, left, {});
+            Check(before.door == 0.0f, "はじめは閉じている");
+            bool lengths = true, smooth = true, above = true, under = true;
+            float widest = 0.0f, fastest = 0.0f;
+            const int frames = static_cast<int>(seconds * 60.0f);
+            for (int i = 1; i <= frames; ++i) {
+                const BoardingFrame frame = Board(shape, seconds * static_cast<float>(i) / static_cast<float>(frames), left, {});
+                for (const auto& [a, b] : bones) lengths = lengths && Near(distance(at(frame.pose, a), at(frame.pose, b)), distance(at(rest, a), at(rest, b)), 0.01f);
+                for (size_t j = 0; j < tg::character::kJointCount; ++j) {
+                    const float speed = distance(XMLoadFloat3(&frame.pose.joints[j]), XMLoadFloat3(&before.pose.joints[j])) * 60.0f;
+                    fastest = std::max(fastest, speed);
+                    above = above && frame.pose.joints[j].y > 0.0f;
+                }
+                const XMFLOAT3& head = frame.pose.joints[static_cast<size_t>(Joint::HeadTop)];
+                under = under && (std::abs(head.x) > 0.55f || head.y < shape.height - 0.035f);
+                smooth = smooth && std::abs(frame.door - before.door) < 0.12f;
+                widest = std::max(widest, frame.door);
+                before = frame;
+            }
+            Check(lengths, "骨の長さ");
+            Check(smooth && fastest < 6.0f, "飛ばない");
+            Check(above, "地面に潜らない");
+            Check(under, "車の中では、頭が屋根より下");
+            Check(Near(widest, shape.doorOpen, 0.01f) && std::abs(before.door) < 1.0e-4f, "開ききって、閉まる");
+            const Pose driving = DrivingPose(shape, 0.0f);
+            for (size_t j = 0; j < tg::character::kJointCount; ++j) {
+                Check(distance(XMLoadFloat3(&before.pose.joints[j]), XMLoadFloat3(&driving.joints[j])) < 0.01f, "終わりは運転の姿勢");
+            }
         }
-        Check(pose.joints[static_cast<size_t>(Joint::HeadTop)].y < kShape.height - 0.045f, "頭が天井に当たらない");
+        // 取っ手に触れているとき（手首から 8 cm 先が握る所）。
+        const auto palm = [&](const Pose& pose, Joint wrist, Joint elbow) {
+            return XMVectorAdd(at(pose, wrist), XMVectorScale(XMVector3Normalize(XMVectorSubtract(at(pose, wrist), at(pose, elbow))), 0.08f));
+        };
+        Check(distance(palm(Board(shape, 0.42f, false, {}).pose, Joint::WristR, Joint::ElbowR), XMLoadFloat3(&shape.outerHandle)) < 0.03f, "外の取っ手に届く");
+        Check(distance(palm(Board(shape, 2.95f, false, {}).pose, Joint::WristR, Joint::ElbowR), XMLoadFloat3(&shape.innerHandle)) < 0.08f, "内の取っ手に届く");
+        for (const float turn : {-3.0f, 0.0f, 3.0f}) {
+            const Pose pose = DrivingPose(shape, turn);
+            for (const auto& [wrist, elbow] : {std::pair{Joint::WristL, Joint::ElbowL}, std::pair{Joint::WristR, Joint::ElbowR}}) {
+                Check(Near(distance(palm(pose, wrist, elbow), XMLoadFloat3(&shape.steeringWheel)), shape.steeringRadius, 0.03f), "ハンドルの輪を握る");
+            }
+            Check(pose.joints[static_cast<size_t>(Joint::HeadTop)].y < shape.height - 0.045f, "頭が天井に当たらない");
+        }
+    }
+    // 地面の高さに合わせて立つ。
+    BoardingGround curb;
+    curb.height = curb.feet[0] = curb.feet[1] = curb.step = 0.15f;
+    Check(Near(Board(kShape, 0.0f, false, curb).pose.joints[static_cast<size_t>(Joint::AnkleL)].y, 0.23f, 0.01f), "高い地面の上に立つ");
+}
+
+TG_TEST("乗り降り: 車をよけてドアの横へ回り込む") {
+    {
+        const CarShape& shape = kShape;
+        for (const bool left : {false, true}) {
+            const XMFLOAT2 stand = StandPoint(shape, left);
+            Check(DistanceToCar(shape, stand) > 0.3f, "立つ所は車の外");
+            for (int i = 0; i < 72; ++i) {
+                const float angle = static_cast<float>(i) * XM_2PI / 72.0f;
+                XMFLOAT2 from{3.0f * std::sin(angle), 4.5f * std::cos(angle)};
+                const float direct = std::hypot(stand.x - from.x, stand.y - from.y);
+                float length = 0.0f, nearest = 10.0f;
+                const std::vector<XMFLOAT2> route = RouteAround(shape, from, stand);
+                for (const XMFLOAT2& next : route) {
+                    for (int k = 0; k <= 20; ++k) {
+                        const float t = static_cast<float>(k) / 20.0f;
+                        nearest = std::min(nearest, DistanceToCar(shape, {std::lerp(from.x, next.x, t), std::lerp(from.y, next.y, t)}));
+                    }
+                    length += std::hypot(next.x - from.x, next.y - from.y);
+                    from = next;
+                }
+                Check(nearest > 0.29f, "車に触れない");
+                Check(length < direct + 6.5f, "遠回りしすぎない");
+            }
+        }
+    }
+}
+
+TG_TEST("乗り降り: 傾いた地面と凹凸の上でも、足が地面に着き、ドアを選ぶ") {
+    using tg::character::Joint;
+    const auto choose = [](Car& car, bool& left, BoardingGround& ground) {
+        return ChooseDoor(kShape, car.vehicle.Pose().body, [&](float x, float z) { return car.Ground(x, z); }, 1000.0f, left, ground);
+    };
+    int boarded = 0;
+    for (const float degrees : {0.0f, 15.0f, 25.0f, 33.0f}) {
+        for (int turn = 0; turn < 8; ++turn) {
+            const float grade = std::tan(XMConvertToRadians(degrees));
+            Car car([grade](float x, float z) { return grade * z + 0.05f * std::sin(x * 1.7f) * std::cos(z * 1.3f); });
+            car.Start(3.0f, 5.0f, static_cast<float>(turn) * XM_PIDIV4);
+            bool left = false;
+            BoardingGround ground;
+            if (!choose(car, left, ground)) {
+                Check(false, "緩い凹凸の斜面では、どちらかのドアが使える");
+                continue;
+            }
+            ++boarded;
+            const XMFLOAT4X4 body = car.vehicle.Pose().body;
+            const auto pose = Transformed(Board(kShape, 0.0f, left, ground).pose, XMLoadFloat4x4(&body));
+            for (const Joint joint : {Joint::AnkleL, Joint::AnkleR}) {
+                const XMFLOAT3& at = pose.joints[static_cast<size_t>(joint)];
+                Check(Near((at.y - car.Ground(at.x, at.z)) * std::cos(std::atan(grade)), tg::character::kAnkleHeight, 0.03f), "足首が地面の少し上");
+            }
+            const XMFLOAT3 &pelvis = pose.joints[static_cast<size_t>(Joint::Pelvis)], &head = pose.joints[static_cast<size_t>(Joint::HeadTop)];
+            Check(std::hypot(head.x - pelvis.x, head.z - pelvis.z) < 0.12f, "真っすぐ立つ");
+            BoardingFrame before = Board(kShape, 0.0f, left, ground);
+            float fastest = 0.0f;
+            for (float t = 1.0f / 60.0f; t < BoardingSeconds(left); t += 1.0f / 60.0f) {
+                const BoardingFrame frame = Board(kShape, t, left, ground);
+                for (size_t j = 0; j < tg::character::kJointCount; ++j) {
+                    const float v = 60.0f * XMVectorGetX(XMVector3Length(XMVectorSubtract(XMLoadFloat3(&frame.pose.joints[j]), XMLoadFloat3(&before.pose.joints[j]))));
+                    fastest = std::max(fastest, v);
+                }
+                before = frame;
+            }
+            Check(fastest < 6.5f, "飛ばない");
+        }
+    }
+    Check(boarded == 32, "どの向きでも乗れる");
+    // 右（-X）が土手なら左から、両側が土手なら乗れない。
+    bool left = false;
+    BoardingGround ground;
+    Car bank([](float x, float) { return std::max(-x - 0.95f, 0.0f) * 1.1f; });
+    bank.Start();
+    Check(choose(bank, left, ground) && left, "右がふさがっていれば左");
+    Car ditch([](float x, float) { return std::max(std::abs(x) - 0.95f, 0.0f) * 1.1f; });
+    ditch.Start();
+    Check(!choose(ditch, left, ground), "両側がふさがっていれば乗れない");
+    Car ridge([](float x, float) { return -std::max(std::abs(x) - 0.95f, 0.0f) * 2.0f; });
+    ridge.Start();
+    Check(!choose(ridge, left, ground), "両側が落ちていれば降りられない");
+}
+
+TG_TEST("歩く人形は、車の外へ押し出される") {
+    for (float x = -2.0f; x <= 2.0f; x += 0.13f) {
+        for (float z = -3.0f; z <= 3.0f; z += 0.17f) {
+            const XMFLOAT2 out = PushFromCar(kShape, {x, z}, 0.25f);
+            Check(std::max(std::abs(out.x) - kShape.halfWidth, std::abs(out.y) - kShape.frontZ) > 0.249f, "重ならない");
+            if (std::abs(x) > kShape.halfWidth + 0.25f || std::abs(z) > kShape.frontZ + 0.25f) Check(out.x == x && out.y == z, "離れていれば動かない");
+        }
     }
 }
 

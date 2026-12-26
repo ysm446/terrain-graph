@@ -28,6 +28,7 @@
 #include "character/Mannequin.h"
 #include "character/WalkController.h"
 #include "character/WalkSurface.h"
+#include "vehicle/Boarding.h"
 #include "vehicle/PathPilot.h"
 #include "vehicle/TerrainContact.h"
 #include "vehicle/Vehicle.h"
@@ -150,6 +151,9 @@ struct StartupOptions {
     std::filesystem::path drivePath;
     // 開発用。運転席の視点で始める（--drive-seat）。
     bool driveFromSeat = false;
+    // 開発用。車に乗る動きの、この時刻（秒）の姿勢で止める（--board、助手席の側からは --board-left）。負なら使わない。
+    float boardTime = -1.0f;
+    bool boardLeft = false;
     // 開発用。固定 ID（`###` の後ろ。Lighting、PreviewSettings など）のウィンドウを前面にする（--screenshot-ui で確かめる）。
     std::string focusWindow;
     // 開発用。設定ウィンドウを開いた状態で始める（--screenshot-ui で見た目を確かめる）。
@@ -345,6 +349,9 @@ private:
         float jumpQueued = 0.0f;
         // 歩容（足の置き場所と脚の IK から姿勢を組む）。
         character::Locomotion locomotion;
+        // いまの姿勢（人形の座標系）と、車を降りた直後になじませる元の姿勢、その残り（秒）。
+        character::Pose pose{}, blendFrom{};
+        float blendLeft = 0.0f;
         // 合成のハイトの写し（合成の解像度そのまま）。評価器が持つ 512² の写しは、足元には粗い。
         compositor::CpuHeightfield heightfield;
         uint64_t heightRevision = 0;  // 写したときの評価の版
@@ -384,6 +391,10 @@ private:
     struct DriveMode {
         bool active = false;
         bool requested = false;  // 次に歩行モードへ入るとき、運転で始める
+        bool present = false;    // 車がある（運転中か、降りて置いてある）。歩行モードを抜けると消える
+        bool callRequested = false;  // 歩いている人形のそばへ車を出す（メッシュの用意があるので、フレームの外で行う）
+        bool exitQueued = false;     // 止まったら降りる
+        float still = 0.0f;          // 置いた車が止まってからの時間（秒）
         vehicle::Vehicle car;
         std::array<DirectX::XMFLOAT4X4, vehicle::kMovingPartCount> parts{};
         bool driverView = false;
@@ -399,6 +410,26 @@ private:
         float pilotWorst = 0.0f, pilotUpright = 0.0f;
     } m_drive;
     renderer::ActorRenderer m_car, m_carGlass;
+    // --- 乗り降り（ApplicationBoardMode.cpp） ---
+    struct BoardMode {
+        // 車へ歩く、ドアへ向く、乗り降りの動き。
+        enum class Phase { None, Approach, Turn, Move };
+        Phase phase = Phase::None;
+        bool entering = false, left = false;
+        vehicle::BoardingGround ground;
+        // ドアの横までの道筋（車の座標）、次の点、進めていない時間（秒）、次の点に一番近づいた距離（m）。
+        std::vector<DirectX::XMFLOAT2> route;
+        size_t step = 0;
+        float stuck = 0.0f, closest = 0.0f;
+        float time = 0.0f;
+        // 動きの始まりの姿勢（車の座標）、カメラ、腕の長さ。
+        character::Pose start{};
+        renderer::CameraState from;
+        float fromBoom = 0.0f;
+        // 乗り降りできない理由などの短い知らせと、消す時刻（ImGui の時計）。
+        std::string notice;
+        double noticeUntil = 0.0;
+    } m_board;
     // 1 フレームの入力。look は見回す量（ラジアン）。
     struct DriveModeInput {
         float lookX = 0.0f, lookY = 0.0f, wheel = 0.0f, seconds = 0.0f;
@@ -412,7 +443,34 @@ private:
     bool CreateCarMeshes();
     vehicle::TerrainContact DriveContact();
     void BeginDrive(float x, float z, float heading);
+    // 置いてある車を運転し始める。state は、いまのカメラ（向きと腕の長さを引き継ぐ）。
+    void StartDriving(const renderer::CameraState& state);
     void EndDrive();
+    // 地形が変わって、車が浮くか埋まっていれば置き直す。
+    void ReseatCar(const vehicle::Surroundings& around);
+    // 後ろから追うカメラの軸、画角、見回していないときの状態。
+    DirectX::XMFLOAT3 ChasePivot() const;
+    float ChaseFovY() const;
+    renderer::CameraState ChaseCamera() const;
+    // 追跡カメラの、入った直後の腕の長さ（m）と、歩行のカメラの軸の高さ（足元から。m）。
+    static constexpr float kChaseEntryBoom = 6.6f;
+    static constexpr float kWalkPivotHeight = 1.4f;
+    // 軸から伸ばした腕を、地形に潜る手前まで縮めた長さ（m）。
+    float CameraReach(const DirectX::XMFLOAT3& pivot, const DirectX::XMFLOAT3& toEye, float boom, float step, float clearance, float shortest);
+    DirectX::XMFLOAT3 WalkerInCar() const;
+    bool NearCar() const;  // 乗れる距離に車がある
+    // left は、はじめに試す側。
+    bool ChooseBoardDoor(bool left = false);
+    void NotifyBoard(const char* text);
+    void UpdateParkedCar(float deltaSeconds);
+    void KeepOutOfCar();
+    void CallCar();
+    void BeginEnter();
+    // 車へ歩いている間の入力を作る。
+    void ApproachCar(float deltaSeconds, character::WalkInput& input);
+    bool BeginExit();
+    void UpdateBoarding(const DriveModeInput& input, const ImVec2& viewportMin, const ImVec2& viewportMax);
+    character::Pose BlendWalkPose(const character::Pose& pose, float deltaSeconds);
     void UpdateDrive(const DriveModeInput& input, const ImVec2& viewportMin, const ImVec2& viewportMax);
     void DrawSpeedometer(const ImVec2& viewportMin, const ImVec2& viewportMax) const;
     void DrawCar(ID3D12GraphicsCommandList* commandList, const renderer::ActorFrame& frame, bool glass);

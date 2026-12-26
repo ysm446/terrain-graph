@@ -134,11 +134,12 @@ set(tg_sources
     src/character/WalkSurface.cpp
     src/character/WalkSurface.h
     src/app/ApplicationWalkMode.cpp
+    src/app/ApplicationBoardMode.cpp
     src/app/ApplicationDriveMode.cpp
     src/vehicle/CarShape.cpp
     src/vehicle/CarShape.h
-    src/vehicle/DrivingPose.cpp
-    src/vehicle/DrivingPose.h
+    src/vehicle/Boarding.cpp
+    src/vehicle/Boarding.h
     src/vehicle/PathPilot.cpp
     src/vehicle/PathPilot.h
     src/vehicle/TerrainContact.cpp
@@ -501,7 +502,7 @@ add_executable(vehicle_tests
     tests/VehicleTests.cpp
     src/character/Mannequin.cpp
     src/vehicle/CarShape.cpp
-    src/vehicle/DrivingPose.cpp
+    src/vehicle/Boarding.cpp
     src/vehicle/PathPilot.cpp
     src/vehicle/TerrainContact.cpp
     src/vehicle/Vehicle.cpp

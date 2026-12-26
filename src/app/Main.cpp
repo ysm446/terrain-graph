@@ -110,6 +110,10 @@ tg::StartupOptions ParseCommandLine() {
         } else if (argument == L"--drive-path" && (i + 1) < argc) {
             options.walk = options.drive = true;
             options.drivePath = argv[++i];
+        } else if ((argument == L"--board" || argument == L"--board-left") && (i + 1) < argc) {
+            options.walk = options.drive = true;
+            options.boardLeft = argument == L"--board-left";
+            options.boardTime = static_cast<float>(::_wtof(argv[++i]));
         } else if (argument == L"--walk-gait" && (i + 1) < argc) {
             const std::wstring gait = argv[++i];
             options.walkAutoWalk = gait == L"walk";

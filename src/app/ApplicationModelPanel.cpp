@@ -141,7 +141,7 @@ void Application::PrepareModelScatters() {
     };
     // 車の窓は、空と大気を合成した後に重ねる。運転席からは描かない（視界を曇らせない）。
     m_renderer.drawTransparent = nullptr;
-    if (m_drive.active && !m_drive.driverView)
+    if (m_drive.present && !(m_drive.active && m_drive.driverView))
         m_renderer.drawTransparent = [this](auto* list,const auto& matrix) { DrawCar(list,MakeActorFrame(matrix,false),true); };
 }
 float Application::TerrainBaseElevation() const {

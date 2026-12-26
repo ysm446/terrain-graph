@@ -2,7 +2,7 @@
 
 #include "building/Evaluator.h"
 #include "building/GraphJson.h"
-#include "vehicle/DrivingPose.h"
+#include "vehicle/Boarding.h"
 
 #include <algorithm>
 #include <iterator>
@@ -60,9 +60,8 @@ bool BuildRenderMeshes(const ModelParts& parts, RenderMeshes& out, std::string& 
         }
         return true;
     };
-    for (const ModelPart part : {ModelPart::Body, ModelPart::RightDoor, ModelPart::LeftDoor, ModelPart::Interior}) {
-        if (!add(part, kBodyPart)) return false;
-    }
+    if (!add(ModelPart::Body, kBodyPart) || !add(ModelPart::Interior, kBodyPart)) return false;
+    if (!add(ModelPart::RightDoor, kRightDoorPart) || !add(ModelPart::LeftDoor, kLeftDoorPart)) return false;
     if (!add(ModelPart::Steering, kSteeringPart)) return false;
     for (uint32_t wheel = 0; wheel < 4; ++wheel) {
         if (!add(ModelPart::Wheel, kFirstWheelPart + wheel)) return false;
@@ -70,10 +69,12 @@ bool BuildRenderMeshes(const ModelParts& parts, RenderMeshes& out, std::string& 
     return true;
 }
 
-std::array<XMFLOAT4X4, kMovingPartCount> PartMatrices(const CarShape& shape, const VehiclePose& pose, float steeringAngle) {
+std::array<XMFLOAT4X4, kMovingPartCount> PartMatrices(const CarShape& shape, const VehiclePose& pose, float steeringAngle, float rightDoor, float leftDoor) {
     std::array<XMFLOAT4X4, kMovingPartCount> out;
     out[kBodyPart] = pose.body;
     XMStoreFloat4x4(&out[kSteeringPart], XMMatrixMultiply(SteeringTransform(shape, steeringAngle), XMLoadFloat4x4(&pose.body)));
+    XMStoreFloat4x4(&out[kRightDoorPart], XMMatrixMultiply(DoorTransform(shape, false, rightDoor), XMLoadFloat4x4(&pose.body)));
+    XMStoreFloat4x4(&out[kLeftDoorPart], XMMatrixMultiply(DoorTransform(shape, true, leftDoor), XMLoadFloat4x4(&pose.body)));
     std::copy(pose.wheels.begin(), pose.wheels.end(), out.begin() + kFirstWheelPart);
     return out;
 }

@@ -40,8 +40,6 @@ constexpr float kMinBoom = 1.2f;
 constexpr float kMaxBoom = 60.0f;
 // 入った直後の仰角（rad）。少し見下ろして、人形の全身と足元の地面が入る。
 constexpr float kEntryPitch = 0.25f;
-// カメラの軸（人形の足元からの高さ。m）。胸のあたりを回る。
-constexpr float kPivotHeight = 1.4f;
 // カメラを地形から離しておく高さ（m）と、腕を縮めるときに調べる刻み（m）。
 constexpr float kCameraClearance = 0.3f;
 constexpr float kBoomProbeStep = 0.2f;
@@ -268,6 +266,8 @@ void Application::PrepareWalkMode() {
         m_walk.gamepad = {};
         m_walk.showPadControls = false;
         m_walk.jumpQueued = 0.0f;
+        m_walk.blendLeft = 0.0f;
+        m_drive.boom = kChaseEntryBoom;
         m_walk.mouse = {};
         m_walk.takesKeys = true;
         m_walk.wasFocused = false;
@@ -280,7 +280,9 @@ void Application::PrepareWalkMode() {
         camera.SetState(entry);
         if (drive) BeginDrive(m_walk.controller.X(), m_walk.controller.Z(), m_walk.controller.Heading());
         m_walk.active = true;
-    } else if (m_walk.active && canRead && evaluator.EvaluatedRevision() != m_walk.heightRevision) {
+    }
+    if (std::exchange(m_drive.callRequested, false) && m_walk.active && m_walk.heightRead) CallCar();
+    if (m_walk.active && canRead && evaluator.EvaluatedRevision() != m_walk.heightRevision) {
         // 地形が変わった。読み直して、足元の高さだけ取り直す。
         if (readHeight()) {
             m_drive.groundChanged = true;
@@ -378,8 +380,13 @@ bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const 
 
     const auto& settings = m_settings.Character();
     const float sensitivity = kLookRadiansPerPixel * settings.sensitivity;
-    if (m_drive.active) {
-        UpdateDrive({lookX * sensitivity, lookY * sensitivity, wheel, padDt, focused, keys, pad}, viewportMin, viewportMax);
+    if (m_drive.active || m_board.phase == BoardMode::Phase::Move) {
+        const DriveModeInput drive{lookX * sensitivity, lookY * sensitivity, wheel, padDt, focused, keys, pad};
+        if (m_board.phase == BoardMode::Phase::Move) {
+            UpdateBoarding(drive, viewportMin, viewportMax);
+        } else {
+            UpdateDrive(drive, viewportMin, viewportMax);
+        }
         if (mouse.Hidden(m_walk.showPadControls, hovered)) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
         return true;
     }
@@ -438,7 +445,14 @@ bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const 
             input.gait = character::Gait::Run;
             if (!keys || !io.KeyShift) input.runSpeed = std::lerp(settings.walkSpeed, settings.runSpeed, pad.run);
         }
+        const auto pressed = [&](ImGuiKey key) { return keys && !io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(key, false); };
+        if (m_board.phase == BoardMode::Phase::None) {
+            if ((pressed(ImGuiKey_F) || pad.board) && NearCar()) BeginEnter();
+            if (pressed(ImGuiKey_G) || pad.recover) m_drive.callRequested = true;
+        }
     }
+    UpdateParkedCar(std::clamp(deltaSeconds, 0.0f, 0.1f));
+    if (m_board.phase != BoardMode::Phase::None) ApproachCar(std::clamp(deltaSeconds, 0.0f, 0.1f), input);
     // ゲームパッドで歩いている間に放したカーソルは、触らなければ隠す。
     if (mouse.Hidden(m_walk.showPadControls, hovered)) ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     const character::GroundHeight ground = [this](float x, float z) { return WalkGroundHeight(x, z); };
@@ -462,6 +476,8 @@ bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const 
                                             controller.VelocityY(), controller.Airborne()};
             pose = m_walk.locomotion.Update(dt, body, ground);
         }
+        KeepOutOfCar();
+        m_walk.pose = pose = BlendWalkPose(pose, elapsed);
         const XMMATRIX root = XMMatrixRotationY(controller.Heading()) *
                               XMMatrixTranslation(controller.X(), controller.Y(), controller.Z());
         m_walk.parts = character::PartTransforms(pose, root);
@@ -475,18 +491,10 @@ bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const 
     // --- カメラ。人形の軸から腕を伸ばし、地形に潜る手前まで縮める ---
     m_walk.pivotY += (controller.Y() - m_walk.pivotY) * (1.0f - std::exp(-kPivotResponse * deltaSeconds));
     m_walk.pivotY = std::clamp(m_walk.pivotY, controller.Y() - kPivotMaxLag, controller.Y() + kPivotMaxLag);
-    const XMFLOAT3 pivot{controller.X(), m_walk.pivotY + kPivotHeight, controller.Z()};
+    const XMFLOAT3 pivot{controller.X(), m_walk.pivotY + kWalkPivotHeight, controller.Z()};
     const XMFLOAT3 toEye{std::cos(state.pitch) * std::sin(state.yaw), std::sin(state.pitch),
                          std::cos(state.pitch) * std::cos(state.yaw)};
-    float allowed = m_walk.boom;
-    for (float t = kBoomProbeStep; t <= m_walk.boom + kBoomProbeStep * 0.5f; t += kBoomProbeStep) {
-        const float reach = std::min(t, m_walk.boom);
-        const float x = pivot.x + toEye.x * reach, y = pivot.y + toEye.y * reach, z = pivot.z + toEye.z * reach;
-        if (y < WalkGroundHeight(x, z) + kCameraClearance) {
-            allowed = std::max(reach - kBoomProbeStep, kBlockedMinBoom);
-            break;
-        }
-    }
+    const float allowed = CameraReach(pivot, toEye, m_walk.boom, kBoomProbeStep, kCameraClearance, kBlockedMinBoom);
     if (allowed < m_walk.boomCurrent) {
         m_walk.boomCurrent = allowed;
     } else {
@@ -512,6 +520,14 @@ bool Application::HandleWalkMode(bool hovered, const ImVec2& viewportMin, const 
                      "WASD: walk / Shift: run / Right-drag: look / Click or Tab: mouse look / Esc: exit")
             : ui::Tr("WASD: 歩く / Shift: 走る / Ctrl: 高速移動 / Space: ジャンプ / マウス: 見回す / ホイール: カメラの距離 / Tab: カーソルを出す / Esc: 終了",
                      "WASD: walk / Shift: run / Ctrl: fast travel / Space: jump / Mouse: look / Wheel: camera distance / Tab: free cursor / Esc: exit");
+        const bool driving = m_board.phase != BoardMode::Phase::None, notice = ImGui::GetTime() < m_board.noticeUntil;
+        const bool tipped = m_drive.present && m_drive.car.Upright() < 0.8f;
+        const char* car = !m_walk.takesKeys ? "" : driving ? ui::Tr("車へ向かっています（動かすと、やめる） / ", "Walking to the vehicle (move to cancel) / ")
+            : !NearCar() ? (m_walk.showPadControls ? ui::Tr("X: 車を呼ぶ / ", "X: call the vehicle / ") : ui::Tr("G: 車を呼ぶ / ", "G: call the vehicle / "))
+            : tipped ? (m_walk.showPadControls ? ui::Tr("Y: 車を起こす / ", "Y: recover the vehicle / ") : ui::Tr("F: 車を起こす / ", "F: recover the vehicle / "))
+                     : (m_walk.showPadControls ? ui::Tr("Y: 車に乗る / ", "Y: get in / ") : ui::Tr("F: 車に乗る / ", "F: get in / "));
+        const std::string line = notice ? m_board.notice : std::string(car) + controls;
+        controls = line.c_str();
         std::snprintf(text, sizeof(text), ui::Tr("歩行モード  %.1f m/s  傾斜 %+.0f°   %s", "Walk mode  %.1f m/s  slope %+.0f°   %s"),
                       controller.Speed(), std::atan(controller.Grade()) * (360.0f / kTwoPi), controls);
         DrawWalkNote(text, viewportMin, viewportMax);
@@ -564,7 +580,7 @@ void Application::DrawWalkActors(ID3D12GraphicsCommandList* commandList, const X
     std::copy_n(settings.jointColor, 3, materials[1].color);
     materials[0].roughness = materials[1].roughness = settings.roughness;
     m_renderer.RecordInstanceDrawCalls(m_character.Draw(m_device, m_pipelineCache, commandList, frame, m_walk.parts, materials));
-    if (m_drive.active) DrawCar(commandList, frame, false);
+    if (m_drive.present) DrawCar(commandList, frame, false);
 }
 
 }  // namespace tg

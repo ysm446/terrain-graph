@@ -2,7 +2,7 @@
 
 #include <DirectXMath.h>
 
-// 車の形の寸法。物理（Vehicle）、座った人形（DrivingPose）、運転者の目が、同じ表を見る。
+// 車の形の寸法。物理（Vehicle）、乗り降り（Boarding）、運転者の目が、同じ表を見る。
 // assets/vehicles の形と揃える。いまはオフロード車（車高の高い 2 ドア）の 1 つだけ。
 //
 // 座標は車の座標（m。原点が前後の車軸の真ん中の地面、+Z が前、+Y が上、右が -X）。運転席は右。
@@ -26,6 +26,11 @@ struct CarShape {
     float wheelRadius;
     float frontZ, rearZ;  // 車体の前後の端
     float halfWidth, height;
+
+    float hingeX, hingeZ;  // ドアの蝶番の軸
+    float doorLength;
+    float doorOpen;        // 開ききった角度（ラジアン）
+    DirectX::XMFLOAT3 outerHandle, innerHandle;  // 右のドアの取っ手（閉じた所）
 
     DirectX::XMFLOAT3 steeringWheel;             // ハンドルの中心
     float steeringTilt, steeringRadius;

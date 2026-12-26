@@ -229,13 +229,13 @@ void RunWalkModeTests() {
         raw = {};
         gamepad.Poll(dt, read);
         raw.bLeftTrigger = 255;
-        raw.wButtons = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_X;
+        raw.wButtons = XINPUT_GAMEPAD_A | XINPUT_GAMEPAD_LEFT_SHOULDER | XINPUT_GAMEPAD_X | XINPUT_GAMEPAD_Y;
         const auto drive = gamepad.Poll(dt, read);
         const auto held = gamepad.Poll(dt, read);
         Check(drive.brake == 1 && held.brake == 1 && drive.handbrake && held.handbrake,
               "LT はブレーキ、A は押している間サイドブレーキになる");
-        Check(drive.view && drive.recover && !held.view && !held.recover,
-              "LB の視点の切り替えと X の起こす操作は、押した瞬間にだけ効く");
+        Check(drive.view && drive.recover && drive.board && !held.view && !held.recover && !held.board,
+              "LB の視点の切り替え、X の起こす操作、Y の乗り降りは、押した瞬間にだけ効く");
         connected = false;
         Check(!gamepad.Poll(dt, read).Active() && !gamepad.Connected(), "切断したフレームで移動・視点・ボタンの入力が消える");
     }
